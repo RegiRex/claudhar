@@ -13,7 +13,8 @@ uber CPU-vertex, building specialized/GPU-vertex-uber, waits/skipped, GPU MiB, p
 available MiB.
 --frame adds a second table per session from the Claudhar frame lines: ms per frame, guest,
 GPU commands, CPU vertex ms and vertices, presenting, limiter, waits (GPU ms and count,
-worker, present frame), render passes (same target), uploads, downloads (KiB).
+worker, present frame), render passes (same target), uploads, downloads (KiB); and, from
+0.0.8-alpha, a third table of what ended the render passes.
 """
 import re
 import sys
@@ -41,7 +42,8 @@ frame = re.compile(
     rf"(?P<wg>{N}) ms, the Vulkan worker (?P<ww>{N}) ms, a free presentation frame "
     rf"(?P<wp>{N}) ms; per frame (?P<rp>{N}) render passes \((?P<rps>{N}) on the same target "
     rf"as the one before\) and (?P<up>{N}) texture uploads; in all (?P<wgn>\d+) GPU waits and "
-    rf"(?P<dn>\d+) texture downloads \((?P<kib>\d+) KiB\)")
+    rf"(?P<dn>\d+) texture downloads \((?P<kib>\d+) KiB\)"
+    rf"(?:; passes ended per frame by:(?P<ends>.*))?")
 memory = re.compile(r"Claudhar memory: GPU (\d+) MiB(?:.*process (\d+) MiB resident)?"
                     r"(?:.*device (\d+) MiB available)?")
 
@@ -61,7 +63,7 @@ frame_header = frame_fmt.format(t="t", ms="ms", guest="guest", gpu="gpu", cpuv="
 
 prev = None
 pending = None
-rows, frame_rows = [], []
+rows, frame_rows, end_rows = [], [], []
 
 
 def flush():
@@ -71,8 +73,12 @@ def flush():
     if show_frame and frame_rows:
         print(frame_header)
         print("\n".join(frame_rows))
+    if show_frame and end_rows:
+        print("      t  passes ended per frame by (0.0.8-alpha on)")
+        print("\n".join(end_rows))
     rows.clear()
     frame_rows.clear()
+    end_rows.clear()
 
 
 for line in open(sys.argv[1], encoding="utf-8", errors="replace"):
@@ -106,7 +112,11 @@ for line in open(sys.argv[1], encoding="utf-8", errors="replace"):
                           f"{float(g['lkmax']):.0f}")
         continue
     if (m := frame.search(line)) and pending is not None and "t" in pending:
-        frame_rows.append(frame_fmt.format(t=pending["t"], **m.groupdict()))
+        g = m.groupdict()
+        ends = g.pop("ends")
+        frame_rows.append(frame_fmt.format(t=pending["t"], **g))
+        if ends:
+            end_rows.append(f"{pending['t']:>7} {ends.strip()}")
         continue
     if (m := memory.search(line)) and pending is not None and "t" in pending:
         pending.update(mem=m.group(1), proc=m.group(2) or "", avail=m.group(3) or "")

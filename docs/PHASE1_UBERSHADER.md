@@ -142,7 +142,9 @@ Claudhar frame: 11.1 ms per frame: guest CPU and services 6.0, GPU commands 3.9 
 vertex shading 0.4 for 310 vertices), presenting 1.1, frame limiter 0.1; waits per frame
 for the GPU 0.05 ms, the Vulkan worker 0.40 ms, a free presentation frame 0.10 ms; per
 frame 14.2 render passes (6.1 on the same target as the one before) and 3.1 texture
-uploads; in all 12 GPU waits and 3 texture downloads (48 KiB)
+uploads; in all 12 GPU waits and 3 texture downloads (48 KiB); passes ended per frame by:
+another target 6.0, a clear or load change 2.1, uploads 3.1, submits 2.0, presenting 1.0,
+draw area changes inside a pass 4.0
 Claudhar memory: GPU 224 MiB allocated by the renderer (no driver total); process 1630 MiB
 resident, device 9504 MiB available
 ```
@@ -460,3 +462,31 @@ What it means. Ubershader draws cost GPU time in every game where they stay on s
 on the Thor works on Turnip; on Qualcomm's driver it fails two ways, by memory with
 Accurate Multiplication and by a lost device without it, which matters for the Duo.
 Xenoblade's 4x cost is in render passes, not shaders or the guest.
+
+### Render passes that span draw areas, and what ends a pass (0.0.8-alpha)
+
+Xenoblade began 200–500 render passes per frame, nearly all on the target of the pass
+before, and paid 7 ms more per frame at 4x than at 2x (the 2026-11-28 results above). Two
+things in Azahar's renderer can do that on one target: a pass was keyed on the draw's
+rectangle, so a draw with another viewport ended it; and several steps end the open pass
+before they run (a copy of a target that a draw samples, clears, copies, uploads). The
+0.0.7 log cannot say which.
+
+- **The pass covers the whole framebuffer.** `RenderManager::BeginRendering` no longer
+  takes the draw's rectangle as the render area, so moving the viewport between draws
+  keeps the pass open. Each draw is still confined by the dynamic scissor, which the
+  rasterizer already set to the same rectangle. Clearing passes keep their own area.
+- **Every pass end is counted by its cause** (`Claudhar::Diagnostics::PassEnd`), and the
+  frame line lists the causes that occurred, per frame, after the downloads: another
+  target, a clear or load change, a copy of a sampled target, clears, texture copies,
+  blits, mipmaps, uploads, downloads, new surfaces, submits, presenting. It ends with the
+  number of draw area changes inside a pass, which are the pass ends this build removed.
+  If Xenoblade's passes were ended by draw areas, its pass count falls to a handful and
+  that last figure is in the hundreds; if not, the list names the step to change next.
+- **Turbo.** Every game starts with turbo off: its state carried over from the last game
+  while the game's speed limit did not, so it showed as on and did nothing. Each toggle
+  is logged as `[Turbo] turbo on` or `off` with its time.
+- **Share Log** sends the current session's log once a game has started in it. The flag
+  that says so was never set, so the previous session's log was always sent.
+
+Checked on the host only: the build and the C++ tests. Not yet run on a device.
