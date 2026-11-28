@@ -1,6 +1,7 @@
 // Copyright 2023-2026 Citra Emulator Project / Azahar Emulator Project
 // Licensed under GPLv2 or any later version
 // Refer to the license.txt file included.
+// Modified by the Claudhar Project in 2026; changes are marked "Claudhar:".
 
 #include "common/assert.h"
 #include "common/logging/log.h"
@@ -193,7 +194,7 @@ void RendererVulkan::PrepareDraw(Frame* frame, const Layout::FramebufferLayout& 
                                      sampler);
     }
 
-    renderpass_cache.EndRendering();
+    renderpass_cache.EndRendering(Claudhar::Diagnostics::PassEnd::Present); // Claudhar: counted.
     scheduler.Record([this, layout, frame, present_set,
                       renderpass = main_present_window.Renderpass(),
                       index = current_pipeline](vk::CommandBuffer cmdbuf) {
@@ -684,7 +685,7 @@ void RendererVulkan::FillScreen(Common::Vec3<u8> color, const TextureInfo& textu
             },
     };
 
-    renderpass_cache.EndRendering();
+    renderpass_cache.EndRendering(Claudhar::Diagnostics::PassEnd::Present); // Claudhar: counted.
     scheduler.Record([image = texture.image, clear_color](vk::CommandBuffer cmdbuf) {
         const vk::ImageSubresourceRange range = {
             .aspectMask = vk::ImageAspectFlagBits::eColor,

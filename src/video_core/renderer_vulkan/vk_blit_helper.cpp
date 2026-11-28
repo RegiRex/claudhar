@@ -1,6 +1,7 @@
 // Copyright 2022-2026 Citra Emulator Project / Azahar Emulator Project
 // Licensed under GPLv2 or any later version
 // Refer to the license.txt file included.
+// Modified by the Claudhar Project in 2026; changes are marked "Claudhar:".
 
 #include "common/hash.h"
 #include "common/settings.h"
@@ -408,7 +409,7 @@ bool BlitHelper::ConvertDS24S8ToRGBA8(Surface& source, Surface& dest,
                                  vk::ImageLayout::eDepthStencilReadOnlyOptimal);
     update_queue.AddStorageImage(descriptor_set, 2, dest.ImageView());
 
-    renderpass_cache.EndRendering();
+    renderpass_cache.EndRendering(Claudhar::Diagnostics::PassEnd::Blit); // Claudhar: counted.
     scheduler.Record([this, descriptor_set, copy, src_image = source.Image(),
                       dst_image = dest.Image()](vk::CommandBuffer cmdbuf) {
         const std::array pre_barriers = {
@@ -520,7 +521,7 @@ bool BlitHelper::DepthToBuffer(Surface& source, vk::Buffer buffer,
     update_queue.AddBuffer(descriptor_set, 2, buffer, copy.buffer_offset, copy.buffer_size,
                            vk::DescriptorType::eStorageBuffer);
 
-    renderpass_cache.EndRendering();
+    renderpass_cache.EndRendering(Claudhar::Diagnostics::PassEnd::Download); // Claudhar: counted.
     scheduler.Record([this, descriptor_set, copy, src_image = source.Image(),
                       extent = source.RealExtent(false)](vk::CommandBuffer cmdbuf) {
         const vk::ImageMemoryBarrier pre_barrier = {

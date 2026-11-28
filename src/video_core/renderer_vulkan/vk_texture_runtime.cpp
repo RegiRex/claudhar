@@ -347,7 +347,7 @@ bool TextureRuntime::Reinterpret(Surface& source, Surface& dest,
 }
 
 bool TextureRuntime::ClearTexture(Surface& surface, const VideoCore::TextureClear& clear) {
-    renderpass_cache.EndRendering();
+    renderpass_cache.EndRendering(Claudhar::Diagnostics::PassEnd::Clear); // Claudhar: counted.
 
     const RecordParams params = {
         .aspect = surface.Aspect(),
@@ -497,7 +497,7 @@ void TextureRuntime::ClearTextureWithRenderpass(Surface& surface,
 
 bool TextureRuntime::CopyTextures(Surface& source, Surface& dest,
                                   std::span<const VideoCore::TextureCopy> copies) {
-    renderpass_cache.EndRendering();
+    renderpass_cache.EndRendering(Claudhar::Diagnostics::PassEnd::Copy); // Claudhar: counted.
 
     const RecordParams params = {
         .aspect = source.Aspect(),
@@ -605,7 +605,7 @@ bool TextureRuntime::BlitTextures(Surface& source, Surface& dest,
         return blit_helper.BlitDepthStencil(source, dest, blit);
     }
 
-    renderpass_cache.EndRendering();
+    renderpass_cache.EndRendering(Claudhar::Diagnostics::PassEnd::Blit); // Claudhar: counted.
 
     const RecordParams params = {
         .aspect = source.Aspect(),
@@ -713,7 +713,7 @@ void TextureRuntime::GenerateMipmaps(Surface& surface) {
         return;
     }
 
-    renderpass_cache.EndRendering();
+    renderpass_cache.EndRendering(Claudhar::Diagnostics::PassEnd::Mipmaps); // Claudhar: counted.
 
     auto [width, height] = surface.RealExtent();
     const u32 levels = surface.levels;
@@ -804,7 +804,8 @@ Surface::Surface(TextureRuntime& runtime_, const VideoCore::SurfaceParams& param
 
     current = res_scale != 1 ? Type::Scaled : Type::Base;
 
-    runtime.renderpass_cache.EndRendering();
+    runtime.renderpass_cache.EndRendering(
+        Claudhar::Diagnostics::PassEnd::NewSurface); // Claudhar: counted.
     scheduler.Record([raw_images, num_images, aspect = traits.aspect](vk::CommandBuffer cmdbuf) {
         std::array<vk::ImageMemoryBarrier, 3> barriers;
         MakeInitBarriers(aspect, num_images, raw_images, barriers);
@@ -853,7 +854,8 @@ Surface::Surface(TextureRuntime& runtime_, const VideoCore::SurfaceBase& surface
 
     current = res_scale != 1 ? Type::Scaled : Type::Base;
 
-    runtime.renderpass_cache.EndRendering();
+    runtime.renderpass_cache.EndRendering(
+        Claudhar::Diagnostics::PassEnd::NewSurface); // Claudhar: counted.
     scheduler.Record([raw_images, num_images, aspect = traits.aspect](vk::CommandBuffer cmdbuf) {
         std::array<vk::ImageMemoryBarrier, 3> barriers;
         MakeInitBarriers(aspect, num_images, raw_images, barriers);
@@ -869,7 +871,8 @@ Surface::Surface(TextureRuntime& runtime_, const VideoCore::SurfaceBase& surface
 void Surface::Upload(const VideoCore::BufferTextureCopy& upload,
                      const VideoCore::StagingData& staging) {
     Claudhar::Diagnostics::Profile().CountUpload(); // Claudhar: for the frame profile.
-    runtime.renderpass_cache.EndRendering();
+    runtime.renderpass_cache.EndRendering(
+        Claudhar::Diagnostics::PassEnd::Upload); // Claudhar: counted.
 
     const RecordParams params = {
         .aspect = Aspect(),
@@ -1038,7 +1041,8 @@ void Surface::Download(const VideoCore::BufferTextureCopy& download,
         runtime.download_buffer.Commit(staging.size);
     });
 
-    runtime.renderpass_cache.EndRendering();
+    runtime.renderpass_cache.EndRendering(
+        Claudhar::Diagnostics::PassEnd::Download); // Claudhar: counted.
 
     if (pixel_format == PixelFormat::D24S8) {
         runtime.blit_helper.DepthToBuffer(*this, runtime.download_buffer.Handle(), download);
@@ -1141,7 +1145,8 @@ void Surface::ScaleUp(u32 new_scale) {
 
     handles[Type::Copy].Destroy();
 
-    runtime.renderpass_cache.EndRendering();
+    runtime.renderpass_cache.EndRendering(
+        Claudhar::Diagnostics::PassEnd::NewSurface); // Claudhar: counted.
     scheduler.Record(
         [raw_images = std::array{Image()}, aspect = traits.aspect](vk::CommandBuffer cmdbuf) {
             std::array<vk::ImageMemoryBarrier, 1> barriers;
@@ -1212,7 +1217,8 @@ vk::ImageView Surface::CopyImageView() noexcept {
         copy_layout = vk::ImageLayout::eUndefined;
     }
 
-    runtime.renderpass_cache.EndRendering();
+    runtime.renderpass_cache.EndRendering(
+        Claudhar::Diagnostics::PassEnd::SampledCopy); // Claudhar: counted.
 
     const RecordParams params = {
         .aspect = Aspect(),

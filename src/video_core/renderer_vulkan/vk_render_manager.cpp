@@ -25,14 +25,16 @@ RenderManager::~RenderManager() = default;
 
 void RenderManager::BeginRendering(const Framebuffer* framebuffer,
                                    Common::Rectangle<u32> draw_rect) {
+    // Claudhar: the pass covers the whole framebuffer instead of the draw's rectangle, so a
+    // game that moves its viewport between draws no longer ends the pass and begins another
+    // for each move. Each draw is still confined to its rectangle by the dynamic scissor the
+    // rasterizer sets. On a tiled GPU every pass loads and stores its targets, and Xenoblade
+    // Chronicles 3D began 200-500 passes per frame on one target.
     const vk::Rect2D render_area = {
-        .offset{
-            .x = static_cast<s32>(draw_rect.left),
-            .y = static_cast<s32>(draw_rect.bottom),
-        },
+        .offset{.x = 0, .y = 0},
         .extent{
-            .width = draw_rect.GetWidth(),
-            .height = draw_rect.GetHeight(),
+            .width = framebuffer->Width(),
+            .height = framebuffer->Height(),
         },
     };
     const RenderPass new_pass = {
@@ -45,6 +47,11 @@ void RenderManager::BeginRendering(const Framebuffer* framebuffer,
     images = framebuffer->Images();
     aspects = framebuffer->Aspects();
     shadow_rendering = framebuffer->shadow_rendering;
+    // Claudhar: counted when the pass goes on with another draw area, which used to end it.
+    if (pass == new_pass && draw_rect != last_draw_rect) {
+        Claudhar::Diagnostics::Profile().CountDrawAreaChange();
+    }
+    last_draw_rect = draw_rect;
     BeginRendering(new_pass);
 }
 
@@ -54,10 +61,12 @@ void RenderManager::BeginRendering(const RenderPass& new_pass) {
         return;
     }
 
-    EndRendering();
     // Claudhar: counted for the frame profile. EndRendering keeps the framebuffer of the pass
     // it ended, so this tells a pass that resumes the same target from a new one.
-    Claudhar::Diagnostics::Profile().CountRenderPass(pass.framebuffer == new_pass.framebuffer);
+    const bool same_target = pass.framebuffer == new_pass.framebuffer;
+    using Claudhar::Diagnostics::PassEnd;
+    EndRendering(same_target ? PassEnd::LoadChange : PassEnd::OtherTarget);
+    Claudhar::Diagnostics::Profile().CountRenderPass(same_target);
     scheduler.Record([info = new_pass](vk::CommandBuffer cmdbuf) {
         const vk::RenderPassBeginInfo renderpass_begin_info = {
             .renderPass = info.render_pass,
@@ -72,10 +81,11 @@ void RenderManager::BeginRendering(const RenderPass& new_pass) {
     pass = new_pass;
 }
 
-void RenderManager::EndRendering() {
+void RenderManager::EndRendering(Claudhar::Diagnostics::PassEnd reason) {
     if (!pass.render_pass) {
         return;
     }
+    Claudhar::Diagnostics::Profile().CountPassEnd(reason); // Claudhar: a pass was open.
 
     scheduler.Record([images = images, aspects = aspects,
                       shadow_rendering = shadow_rendering](vk::CommandBuffer cmdbuf) {

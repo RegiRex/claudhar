@@ -16,7 +16,9 @@
 // (texture downloads, full stream buffers), for the Vulkan worker thread to record the
 // commands queued so far (once per frame), and for a presentation frame to render into. Render
 // passes, texture uploads and downloads are counted, since on tiled phone GPUs every render
-// pass loads and stores its targets, which costs more the higher the resolution.
+// pass loads and stores its targets, which costs more the higher the resolution. Each pass
+// that ends is counted under what ended it, so a game with hundreds of passes per frame
+// shows which of the renderer's steps to change.
 //
 // Everything is counted on the emulation thread. A timed step costs two clock reads; nothing
 // is timed per vertex or per pixel.
@@ -50,6 +52,23 @@ enum class WaitFor : u8 {
     Count,
 };
 
+/// What ended a render pass. The order is the order of the names in the summary.
+enum class PassEnd : u8 {
+    OtherTarget, ///< The next draw goes to another framebuffer.
+    LoadChange,  ///< Same framebuffer, but a clearing pass follows a drawing one or the reverse.
+    SampledCopy, ///< A draw samples its own target, which is copied for it first.
+    Clear,       ///< A memory fill cleared a texture outside a pass.
+    Copy,        ///< A texture copy.
+    Blit,        ///< A scaled or converting copy, a display transfer among them.
+    Mipmaps,     ///< Mipmaps were generated.
+    Upload,      ///< A texture was uploaded from guest memory.
+    Download,    ///< A texture was downloaded to guest memory.
+    NewSurface,  ///< A texture was created or rescaled.
+    Submit,      ///< The command buffer was submitted to the GPU.
+    Present,     ///< The frame was shown.
+    Count,
+};
+
 class FrameProfile {
 public:
     using Clock = std::chrono::steady_clock;
@@ -64,10 +83,21 @@ public:
     }
 
     /// A render pass began; `same_target` when it draws into the same framebuffer as the
-    /// pass before it, which ended for a transfer or a different draw area.
+    /// pass before it, which ended for one of the reasons in PassEnd.
     void CountRenderPass(bool same_target) {
         ++render_passes;
         same_target_passes += same_target;
+    }
+
+    /// A render pass that was open ended, for `reason`.
+    void CountPassEnd(PassEnd reason) {
+        ++pass_ends[static_cast<std::size_t>(reason)];
+    }
+
+    /// A draw used another draw area than the draw before it in the same pass. Until
+    /// 0.0.8-alpha that ended the pass; it is counted to show how often a game does it.
+    void CountDrawAreaChange() {
+        ++draw_area_changes;
     }
 
     void CountVertices(u32 count) {
@@ -99,6 +129,8 @@ private:
     u64 cpu_vertices = 0;
     u32 render_passes = 0;
     u32 same_target_passes = 0;
+    std::array<u32, static_cast<std::size_t>(PassEnd::Count)> pass_ends{};
+    u32 draw_area_changes = 0;
     u32 uploads = 0;
     u32 downloads = 0;
     u64 download_bytes = 0;

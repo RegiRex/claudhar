@@ -116,7 +116,10 @@ RasterizerVulkan::RasterizerVulkan(Memory::MemorySystem& memory, Pica::PicaCore&
         .range = VK_WHOLE_SIZE,
     });
 
-    scheduler.RegisterOnSubmit([&renderpass_cache] { renderpass_cache.EndRendering(); });
+    // Claudhar: the reason is passed for the frame profile's counts.
+    scheduler.RegisterOnSubmit([&renderpass_cache] {
+        renderpass_cache.EndRendering(Claudhar::Diagnostics::PassEnd::Submit);
+    });
 
     // Prepare the static buffer descriptor set.
     const auto buffer_set = pipeline_cache.Acquire(DescriptorHeapType::Buffer);

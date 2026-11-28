@@ -1,11 +1,13 @@
 // Copyright 2024-2026 Citra Emulator Project / Azahar Emulator Project
 // Licensed under GPLv2 or any later version
 // Refer to the license.txt file included.
+// Modified by the Claudhar Project in 2026; changes are marked "Claudhar:".
 
 #pragma once
 
 #include <mutex>
 
+#include "claudhar/diagnostics/frame_profile.h"
 #include "common/math_util.h"
 #include "video_core/renderer_vulkan/vk_common.h"
 
@@ -48,8 +50,9 @@ public:
     /// Begins a new renderpass with the provided render state.
     void BeginRendering(const RenderPass& new_pass);
 
-    /// Exits from any currently active renderpass instance
-    void EndRendering();
+    /// Exits from any currently active renderpass instance.
+    /// Claudhar: the caller says what ends the pass, for the frame profile's counts.
+    void EndRendering(Claudhar::Diagnostics::PassEnd reason);
 
     /// Returns the renderpass associated with the color-depth format pair
     vk::RenderPass GetRenderpass(VideoCore::PixelFormat color, VideoCore::PixelFormat depth,
@@ -69,6 +72,8 @@ private:
     std::array<vk::ImageAspectFlags, 2> aspects;
     bool shadow_rendering{};
     RenderPass pass{};
+    /// Claudhar: the draw area of the last draw, to count changes of it inside a pass.
+    Common::Rectangle<u32> last_draw_rect{};
     u32 num_draws{};
 };
 

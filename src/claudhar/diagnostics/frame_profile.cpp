@@ -45,6 +45,30 @@ std::string FrameProfile::TakeSummary(u32 frames, Clock::duration frame_time) {
         (presenting - limiter) / n, limiter / n, wait(WaitFor::Gpu), wait(WaitFor::VulkanWorker),
         wait(WaitFor::PresentFrame), render_passes / n, same_target_passes / n, uploads / n,
         wait_counts[static_cast<std::size_t>(WaitFor::Gpu)], downloads, download_bytes >> 10);
+
+    // What ended the passes, per frame, in PassEnd's order; reasons that never occurred in
+    // the interval are left out to keep the line short.
+    static constexpr std::array<const char*, static_cast<std::size_t>(PassEnd::Count)> names = {
+        "another target",
+        "a clear or load change",
+        "a copy of a sampled target",
+        "clears",
+        "texture copies",
+        "blits",
+        "mipmaps",
+        "uploads",
+        "downloads",
+        "new surfaces",
+        "submits",
+        "presenting",
+    };
+    summary += "; passes ended per frame by:";
+    for (std::size_t i = 0; i < names.size(); ++i) {
+        if (pass_ends[i] != 0) {
+            summary += fmt::format(" {} {:.1f},", names[i], pass_ends[i] / n);
+        }
+    }
+    summary += fmt::format(" draw area changes inside a pass {:.1f}", draw_area_changes / n);
     Reset();
     return summary;
 }

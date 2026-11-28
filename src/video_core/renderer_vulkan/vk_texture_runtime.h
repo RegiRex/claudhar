@@ -1,6 +1,7 @@
 // Copyright 2023-2026 Citra Emulator Project / Azahar Emulator Project
 // Licensed under GPLv2 or any later version
 // Refer to the license.txt file included.
+// Modified by the Claudhar Project in 2026; changes are marked "Claudhar:".
 
 #pragma once
 
@@ -355,6 +356,15 @@ public:
 
     u32 Scale() const noexcept {
         return res_scale;
+    }
+
+    /// Claudhar: the framebuffer's size in host pixels, for a render pass that covers it.
+    u32 Width() const noexcept {
+        return width;
+    }
+
+    u32 Height() const noexcept {
+        return height;
     }
 
 private:
