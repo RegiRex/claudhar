@@ -35,6 +35,8 @@ env:
   # The version this run publishes, or empty: the tag that was pushed, or the version
   # given to a run started by hand.
   RELEASE: ${{ github.ref_type == 'tag' && github.ref_name || inputs.alpha }}
+  # The file that pins the SHA-256 of the certificate every published APK must carry.
+  SIGNING_PIN: docs/releases/signing-cert.sha256
 
 jobs:
   # Compile the emulator core for Linux and run its C++ test suite.
@@ -98,10 +100,11 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 150
     env:
-      # True when the owner has stored a permanent signing key as repository secrets.
-      HAS_KEY_SECRET: ${{ secrets.CLAUDHAR_KEYSTORE_B64 != '' }}
-      # Outside the checkout, at the same absolute path every run for the cache.
+      # Outside the checkout, so no artifact or cache step can pick the key up.
       KEYSTORE: /home/runner/.android/claudhar.keystore
+    outputs:
+      # "permanent" or "throwaway": which key signed this run's APK.
+      signing: ${{ steps.key.outputs.signing }}
     steps:
       - uses: actions/checkout@v6
         with:
@@ -118,45 +121,61 @@ jobs:
           key: claudhar-android-v1-${{ github.run_id }}
           restore-keys: claudhar-android-v1-
 
-      # Every build must be signed with the same key, or a new APK cannot install
-      # over the previous one. The repository secrets CLAUDHAR_KEYSTORE_B64 and
-      # CLAUDHAR_KEYSTORE_PASS hold a permanent key when set. Otherwise the key
-      # made by the first main-branch build is kept in the Actions cache, which
-      # every branch can read; only main saves it, so branches never fork the key.
-      - name: Restore cached signing key
-        id: key
-        if: env.HAS_KEY_SECRET != 'true'
-        uses: actions/cache/restore@v5
-        with:
-          path: ${{ env.KEYSTORE }}
-          key: claudhar-signing-v1
+      # Every published build must be signed with the same key, or a new APK cannot
+      # install over the previous one. That key is the owner's PKCS12 keystore, held in
+      # the repository secrets CLAUDHAR_KEYSTORE_B64 (the file in base64) and
+      # CLAUDHAR_KEYSTORE_PASS, with the key under the alias "claudhar". The SHA-256 of
+      # its certificate is pinned in the file SIGNING_PIN names.
+      # A run that cannot read the secrets (a pull request from a fork, or secrets that
+      # are not set) signs with a key made for that run alone: its APK is named
+      # "throwaway-key", installs over nothing and is never published. No key is kept in
+      # the Actions cache: a cache entry is deleted after 7 days without use, which is
+      # how two test keys were lost and 0.0.8-alpha could not install over 0.0.7.
       - name: Prepare signing key
+        id: key
         env:
           KEYSTORE_B64: ${{ secrets.CLAUDHAR_KEYSTORE_B64 }}
           KEYSTORE_PASS: ${{ secrets.CLAUDHAR_KEYSTORE_PASS }}
-          CACHE_HIT: ${{ steps.key.outputs.cache-hit }}
         run: |
+          set -euo pipefail
+          KEYTOOL="$JAVA_HOME_17_X64/bin/keytool"
           mkdir -p "$(dirname "$KEYSTORE")"
-          if [[ "$HAS_KEY_SECRET" == "true" ]]; then
-            base64 --decode <<< "$KEYSTORE_B64" > "$KEYSTORE"
-            echo "KEY_PASS=$KEYSTORE_PASS" >> "$GITHUB_ENV"
-            echo "KEY_ALIAS=claudhar" >> "$GITHUB_ENV"
+          if [[ -z "$KEYSTORE_B64" ]]; then
+            if [[ -n "$RELEASE" ]]; then
+              echo "::error title=No signing key::A release must be signed with the permanent key, but this run cannot read the secret CLAUDHAR_KEYSTORE_B64. Nothing was built or published."
+              exit 1
+            fi
+            "$KEYTOOL" -genkeypair -noprompt -keystore "$KEYSTORE" -storetype PKCS12 \
+              -storepass android -alias claudhar -keyalg RSA -keysize 2048 \
+              -validity 10000 -dname "CN=Claudhar THROWAWAY KEY,O=Claudhar,C=US"
+            echo "signing=throwaway" >> "$GITHUB_OUTPUT"
+            echo '::warning title=Throwaway signing key::This run cannot read the permanent signing key, so its APK is signed with a key made for this run alone. It installs over no other Claudhar build and is never published.'
             exit 0
           fi
-          echo "KEY_PASS=android" >> "$GITHUB_ENV"
-          echo "KEY_ALIAS=claudhartest" >> "$GITHUB_ENV"
-          if [[ "$CACHE_HIT" != "true" ]]; then
-            "$JAVA_HOME_17_X64/bin/keytool" -genkeypair -noprompt -keystore "$KEYSTORE" \
-              -storepass android -alias claudhartest -keypass android -keyalg RSA \
-              -keysize 2048 -validity 10000 -dname "CN=Claudhar Test,O=Claudhar,C=US"
-            echo '::warning title=New Claudhar signing key::This APK is signed with a new test key. Uninstall any earlier Claudhar build before installing it.'
+          if [[ -z "$KEYSTORE_PASS" ]]; then
+            echo "::error title=Signing secrets incomplete::CLAUDHAR_KEYSTORE_B64 is set but CLAUDHAR_KEYSTORE_PASS is empty."
+            exit 1
           fi
-      - name: Save signing key
-        if: env.HAS_KEY_SECRET != 'true' && steps.key.outputs.cache-hit != 'true' && github.ref == 'refs/heads/main'
-        uses: actions/cache/save@v5
-        with:
-          path: ${{ env.KEYSTORE }}
-          key: claudhar-signing-v1
+          # --ignore-garbage accepts a value stored with line breaks or carriage returns.
+          if ! printf '%s' "$KEYSTORE_B64" | base64 --decode --ignore-garbage > "$KEYSTORE"; then
+            echo "::error title=Signing key unreadable::CLAUDHAR_KEYSTORE_B64 is not valid base64."
+            exit 1
+          fi
+          # Fail here, in seconds, on a damaged keystore, a wrong password, a missing
+          # alias or a key other than the pinned one, instead of after the build.
+          if ! LIST="$("$KEYTOOL" -list -keystore "$KEYSTORE" -alias claudhar -storepass:env KEYSTORE_PASS 2>&1)" \
+              || [[ "$LIST" != *PrivateKeyEntry* ]]; then
+            echo "$LIST"
+            echo "::error title=Signing key unusable::The keystore in CLAUDHAR_KEYSTORE_B64 does not open with CLAUDHAR_KEYSTORE_PASS, or holds no private key named claudhar."
+            exit 1
+          fi
+          CERT="$("$KEYTOOL" -exportcert -keystore "$KEYSTORE" -alias claudhar -storepass:env KEYSTORE_PASS | sha256sum | cut -d' ' -f1)"
+          PIN="$(grep -E -x '[0-9a-f]{64}' "$SIGNING_PIN" || true)"
+          if [[ -z "$PIN" || "$CERT" != "$PIN" ]]; then
+            echo "::error title=Wrong signing key::The key in the repository secrets has certificate $CERT, but $SIGNING_PIN pins ${PIN:-nothing}. An APK signed with it would not install over published builds."
+            exit 1
+          fi
+          echo "signing=permanent" >> "$GITHUB_OUTPUT"
 
       - name: Install build tools
         run: |
@@ -167,11 +186,21 @@ jobs:
 
       - name: Build Android ARM64
         working-directory: src/android
+        env:
+          SIGNING: ${{ steps.key.outputs.signing }}
+          # Only this step and "Prepare signing key" are given the password; it is not put
+          # in the job's environment, so no other step sees it.
+          KEYSTORE_PASS: ${{ secrets.CLAUDHAR_KEYSTORE_PASS }}
         run: |
           set -o pipefail
           export JAVA_HOME="$JAVA_HOME_17_X64" NDK_CCACHE="$(command -v ccache)"
-          export ANDROID_KEYSTORE_FILE="$KEYSTORE" ANDROID_KEYSTORE_PASS="$KEY_PASS"
-          export ANDROID_KEY_ALIAS="$KEY_ALIAS"
+          # The throwaway key's password is public; the permanent key's is the secret.
+          if [[ "$SIGNING" != "permanent" ]]; then
+            KEYSTORE_PASS=android
+          fi
+          # Gradle uses the one password for both the keystore and the key, as PKCS12 does.
+          export ANDROID_KEYSTORE_FILE="$KEYSTORE" ANDROID_KEYSTORE_PASS="$KEYSTORE_PASS"
+          export ANDROID_KEY_ALIAS=claudhar
           # A release build is named after its version; others use git describe.
           if [[ -n "$RELEASE" ]]; then
             export GIT_TAG_NAME="$RELEASE"
@@ -181,6 +210,8 @@ jobs:
       # Check the package identity and signature, and name the APK after the run.
       - name: Validate package
         id: package
+        env:
+          SIGNING: ${{ steps.key.outputs.signing }}
         run: |
           set -euo pipefail
           TOOLS="$ANDROID_SDK_ROOT/build-tools/35.0.0"
@@ -188,17 +219,35 @@ jobs:
           SHA="$(git rev-parse --short=9 HEAD)"
           if [[ -n "$RELEASE" ]]; then
             APK="artifacts/claudhar-$RELEASE-arm64.apk"
-          else
+          elif [[ "$SIGNING" == "permanent" ]]; then
             APK="artifacts/claudhar-${{ github.run_number }}-$SHA-arm64.apk"
+          else
+            APK="artifacts/claudhar-${{ github.run_number }}-$SHA-arm64-throwaway-key.apk"
           fi
           cp "$(find src/android/app/build/outputs/apk/vanilla/release -name '*.apk' -print -quit)" "$APK"
           "$TOOLS/aapt" dump badging "$APK" > artifacts/package.txt
-          grep "package: name='io.github.regirex.claudhar'" artifacts/package.txt
+          grep "package: name='io.github.regirex.claudhar.app'" artifacts/package.txt
           grep -F "application-label:'Claudhar'" artifacts/package.txt
           if [[ -n "$RELEASE" ]]; then
             grep -F "versionName='$RELEASE-vanilla'" artifacts/package.txt
           fi
           "$TOOLS/apksigner" verify --verbose --print-certs "$APK" > artifacts/signature.txt
+          # The certificate in the finished APK decides, whatever key the build was given:
+          # a permanent-key build must carry the pinned certificate, and a release is
+          # never a throwaway-key build. Failing here stops the run before any upload.
+          # apksigner's label for this line differs between versions, so match its end;
+          # two signers with different certificates give two lines, which equal no pin.
+          CERT="$(sed -n 's/^.*certificate SHA-256 digest: //p' artifacts/signature.txt | sort -u)"
+          PIN="$(grep -E -x '[0-9a-f]{64}' "$SIGNING_PIN" || true)"
+          if [[ "$SIGNING" == "permanent" ]]; then
+            if [[ -z "$PIN" || "$CERT" != "$PIN" ]]; then
+              echo "::error title=Wrong signing certificate::The APK is signed with ${CERT:-an unreadable certificate}, but $SIGNING_PIN pins ${PIN:-nothing}."
+              exit 1
+            fi
+          elif [[ -n "$RELEASE" ]]; then
+            echo "::error title=Throwaway key::A release cannot be signed with a throwaway key."
+            exit 1
+          fi
           (cd artifacts && sha256sum "$(basename "$APK")" > apk-sha256.txt)
           git rev-parse HEAD > artifacts/source-commit.txt
           echo "apk=$APK" >> "$GITHUB_OUTPUT"
@@ -239,6 +288,7 @@ jobs:
       - name: Link APK download
         env:
           ARTIFACT_URL: ${{ steps.upload_apk.outputs.artifact-url }}
+          SIGNING: ${{ steps.key.outputs.signing }}
         run: |
           {
             echo "### Claudhar test APK"
@@ -246,6 +296,13 @@ jobs:
             echo "**[Download the Claudhar APK]($ARTIFACT_URL)** (the APK file itself, no unzipping)."
             echo "It installs next to Azahar and Uberhar as a separate app."
             echo "Use it only when the native-tests and android jobs of this run are both green."
+            echo ""
+            if [[ "$SIGNING" == "permanent" ]]; then
+              echo "Signed with the permanent Claudhar key: it installs over any build signed with that key."
+            else
+              echo "**Signed with a throwaway key made for this run.** It installs over no other Claudhar build:"
+              echo "uninstall Claudhar first, and uninstall this build before installing a release."
+            fi
           } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Upload build log
@@ -269,7 +326,8 @@ jobs:
 
   # Publishes a release build as a prerelease once the tests and the APK are green. The
   # release notes are docs/releases/<version>.md in the commit being built. A run started
-  # by hand creates the tag on that commit.
+  # by hand creates the tag on that commit. It publishes only an APK that carries the
+  # pinned signing certificate, which it reads from the APK file itself.
   release:
     if: github.ref_type == 'tag' || inputs.alpha != ''
     needs: [native-tests, android]
@@ -286,6 +344,7 @@ jobs:
       - name: Publish prerelease
         env:
           GH_TOKEN: ${{ github.token }}
+          SIGNING: ${{ needs.android.outputs.signing }}
         run: |
           set -euo pipefail
           NOTES="docs/releases/$RELEASE.md"
@@ -295,6 +354,22 @@ jobs:
           fi
           gh run download "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY" \
             --name claudhar-release-apk --dir dist
+          # Refuse a throwaway-key build and any APK whose certificate is not the pinned
+          # one. The runner image ships the Android build-tools: use the version the
+          # android job checks the APK with, or the newest if the image no longer has it.
+          # No apksigner means no release.
+          APK=(dist/*.apk)
+          APKSIGNER="$ANDROID_SDK_ROOT/build-tools/35.0.0/apksigner"
+          if [[ ! -x "$APKSIGNER" ]]; then
+            APKSIGNER="$(ls "$ANDROID_SDK_ROOT"/build-tools/*/apksigner | sort -V | tail -n 1)"
+          fi
+          CERT="$("$APKSIGNER" verify --print-certs "${APK[0]}" \
+            | sed -n 's/^.*certificate SHA-256 digest: //p' | sort -u)"
+          PIN="$(grep -E -x '[0-9a-f]{64}' "$SIGNING_PIN" || true)"
+          if [[ "$SIGNING" != "permanent" || ${#APK[@]} -ne 1 || -z "$PIN" || "$CERT" != "$PIN" ]]; then
+            echo "::error title=Release not published::The APK is signed with ${CERT:-an unreadable certificate} (key: ${SIGNING:-unknown}), but $SIGNING_PIN pins ${PIN:-nothing}."
+            exit 1
+          fi
           # A pushed tag already exists; otherwise the release creates it on this commit.
           if [[ "$GITHUB_REF_TYPE" == "tag" ]]; then
             TARGET=(--verify-tag)

@@ -1,0 +1,6 @@
+# SHA-256 of the certificate that signs every published Claudhar APK, in lowercase hex
+# as "apksigner verify --print-certs" prints it (certificate SHA-256 digest).
+# The Claudhar workflow refuses to publish a release whose APK carries another
+# certificate. A different value makes every installed copy refuse the update, so
+# change the line below only when the signing key itself is deliberately replaced.
+ba94c8bc069f3e61fcf98c11a033bd00d98af63c4752c2dc62adfcd790b2e780

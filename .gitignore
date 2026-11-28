@@ -64,3 +64,11 @@ GIT-TAG
 
 # verify-release.sh downloads
 verify/
+
+# Claudhar: signing keys never belong in the repository; the permanent key lives only in
+# the repository secrets and with the owner.
+*.p12
+*.pfx
+*.jks
+*.keystore
+*.pem

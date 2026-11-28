@@ -25,6 +25,14 @@ The design and its phases are in [docs/PLAN.md](docs/PLAN.md).
   and its CI run is green. Never push to Azahar's repository or to `RegiRex/uberhar`.
 - `.github/workflows/claudhar.yml` builds the APK as a direct download and runs the
   C++ tests. Only call a build ready when both of its jobs are green.
+- Every published APK is signed with the owner's permanent key, held in the repository
+  secrets `CLAUDHAR_KEYSTORE_B64` and `CLAUDHAR_KEYSTORE_PASS`; the owner keeps the only
+  other copies. Its certificate is pinned in `docs/releases/signing-cert.sha256`, and the
+  workflow refuses to publish an APK that carries another. Never edit that file to make a
+  release pass, never keep a signing key in the Actions cache (two test keys were
+  lost that way, and 0.0.8-alpha could not install over 0.0.7), and read a run's warnings
+  before calling its APK ready. The application ID is `io.github.regirex.claudhar.app`;
+  changing it or the key makes every installed copy refuse the update.
 - Versions are `full.beta.alpha`. To publish an alpha, commit its notes as
   `docs/releases/<version>.md` (for example `docs/releases/0.0.2-alpha.md`), push the
   branch, and run the Claudhar workflow by hand on that branch with `alpha` set to the
