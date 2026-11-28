@@ -447,6 +447,13 @@ ledger line had `compile_waits 0` and `skipped 0`. Two of the log files held no 
   throughout), no crash, no glitches seen. After the first 20 seconds of a cold run
   10–18% of draws still use the GPU-vertex ubershader, and the worker wait is 4–8 ms
   against 2 ms warm.
+- **Dark Moon at 2x on Turnip, Accurate Multiplication on,** cold, three minutes: no
+  crash and no memory loss, but 16–35% in most intervals and 98–131% in only three. After
+  the first 40 seconds the cost is not CPU vertex shading but the wait for the Vulkan
+  worker, 15–50 ms per frame, in intervals where 40,000–85,000 draws (up to 92%) use the
+  GPU-vertex ubershader and 20–53 specialized pipelines are building. With the setting
+  off the same scenes had 16,000–39,000 such draws and a wait of 4–8 ms. Accurate
+  Multiplication makes Dark Moon much slower on both drivers; Android's default is off.
 
 What it means. Ubershader draws cost GPU time in every game where they stay on screen
 (Fire Emblem cold, Dark Moon cold on Turnip), and that shows as the worker wait. Dark Moon
