@@ -16,3 +16,21 @@ Turbo cap 400%. Turbo toggles are not written to the log; the last toggles were:
 - Some short runs had the on-screen FPS/speed display missing or plainly wrong (speed over
   1000% with a 400% cap). Those sessions may be in the logs.
 - **Dark Moon** comes as a separate log, since it tends to crash.
+
+## Dark Moon runs (owner, noted 2026-11-28), in order
+
+Save file deleted before each cutscene run unless noted.
+
+1. Qualcomm's driver (presumed), Accurate Multiplication on: numerous graphical glitches,
+   then a crash.
+2. A run only to delete the save file (deleting it had crashed before with Accurate
+   Multiplication on).
+3. Accurate Multiplication on again, straight into gameplay.
+4. Save deleted, opening cutscene, Accurate Multiplication off: crashed immediately.
+5. Turnip, save deleted, cutscene: often at full speed, some drops, no graphical
+   glitches. The owner had never seen Dark Moon run like this.
+6. Turnip, cold again; turbo was off by mistake until near the end.
+7. Turnip, cold, turbo on. The on-screen FPS and speed displays were broken in this run.
+8. Turnip, warm, turbo on.
+
+The opening screen is very slow cold and very fast warm.
