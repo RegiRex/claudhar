@@ -70,7 +70,10 @@ android {
     defaultConfig {
         // Claudhar: a separate application ID so Claudhar installs next to Azahar
         // and Uberhar with its own data, instead of replacing either of them.
-        applicationId = "io.github.regirex.claudhar"
+        // Builds up to 0.0.8-alpha were io.github.regirex.claudhar, signed with a test
+        // key that was lost, so nothing could ever update them. Builds signed with the
+        // permanent key carry this ID and install next to those old builds.
+        applicationId = "io.github.regirex.claudhar.app"
         minSdk = 29
         targetSdk = 37
         versionCode = autoVersion

@@ -52,16 +52,21 @@ with the game exactly as Azahar does.
 1. Open [Releases](https://github.com/RegiRex/claudhar/releases) and download the
    `.apk` attached to the newest alpha. No GitHub sign-in is needed.
 2. Install it on a **64-bit ARM Android device running Android 10 or newer**.
-   Claudhar is a separate app (`io.github.regirex.claudhar`), so it installs next
-   to Azahar and Uberhar without replacing either.
-3. On first launch choose a new, empty data folder such as `Claudhar`. Copy keys,
-   saves or system files into it if you want them.
+   Claudhar is a separate app (`io.github.regirex.claudhar.app`), so it installs next
+   to Azahar and Uberhar without replacing either. It also installs next to Claudhar
+   0.0.8-alpha and older, which were signed with a test key that was lost and cannot
+   be updated: point the new app at the same data folder, then uninstall the old one.
+3. On first launch choose a data folder: the one an older Claudhar build used, or a
+   new, empty one such as `Claudhar`. Copy keys, saves or system files into a new one
+   if you want them.
 
 An installed alpha offers the next alpha when one is published. Versions are
 `full.beta.alpha`: `0.0.1-alpha` is the first alpha before any beta. Every push also
 builds an APK on the [workflow runs](https://github.com/RegiRex/claudhar/actions/workflows/claudhar.yml)
-page (sign-in needed, kept 30 days), for testing between alphas. If a run warns about a
-new signing key, uninstall the previous Claudhar build before installing the new one.
+page (sign-in needed, kept 30 days), for testing between alphas. Releases and the branch
+builds of this repository are signed with one permanent key, so each installs over the
+last. A build whose file name ends in `throwaway-key` (from a fork, which cannot read the
+key) installs over no other build.
 
 ## Checking the no-pause rules
 
