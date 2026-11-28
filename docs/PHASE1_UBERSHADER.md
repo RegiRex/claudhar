@@ -369,3 +369,31 @@ shading and, until 0.0.7, pointless lookups; 0.0.7 spreads the first over four t
 removes the second. Xenoblade's limit at 2x, and what it loses at 4x, is not shader work;
 0.0.7's frame line shows whether it is the guest CPU, the GPU commands or waits for the
 GPU.
+
+### 0.0.7-alpha on the Thor (2026-11-10)
+
+One log, read on 2026-11-28; tables in
+`docs/device_logs/2026-11-10_0.0.7_thor_fire-emblem_dark-moon.md`, crash report in
+`docs/device_reports/2026-11-10_thor_crash_dark_moon_0.0.7.txt`. Both sessions used
+Qualcomm's driver, a cold cache, Prepare graphics before starting, Accurate
+Multiplication on and the SPIR-V optimizer off, with turbo. Every ledger line had
+`compile_waits 0` and `skipped 0`.
+
+- **Fire Emblem Awakening at 4x, Depth 1%**, 70 seconds: 106–283%. In the two fastest
+  intervals a frame took 5.9–7.4 ms: guest 2.0–2.5, GPU commands 1.4–1.9, presenting
+  2.2–3.2 (nearly all of it the wait for the Vulkan worker). In the last 20 seconds speed
+  fell to 141% and then 106%, with 39 and 61 frames over 50 ms. Guest and GPU command time
+  did not grow; the wait for the Vulkan worker went from 2–3 ms to 6.0 and 11.3 ms per
+  frame. In the same intervals 8,244 and 9,908 draws used the GPU-vertex ubershader
+  (200–1,549 before) while 28 and 5 specialized pipelines were building. So the drop sits
+  on the Vulkan worker or the GPU, not the emulation thread, and it came with ubershader
+  draws at 4x. Whether those draws are the cause is not shown; a warm run would tell.
+- **Dark Moon at 2x, Depth 0%**, 41 seconds: 60%, then 24, 21 and 20%. A frame took
+  70–83 ms, of which CPU vertex shading took 48–53 ms for 300,000–340,000 vertices in
+  about 50 render passes; the guest took 0.2–14 ms. Shading on four threads did not make
+  the cold start playable. The device's available memory fell from 7,447 to 5,753, 3,839
+  and 2,353 MiB in 30 seconds, about 1.7 GB per 10 seconds, while the process's resident
+  memory stayed at 1,246–1,314 MiB and the renderer's own allocations at 224 MiB. Then
+  Android stopped the game, and the crash report says "low memory". That confirms the
+  guess made for 0.0.6. What takes the memory is not in the process's resident figure;
+  the driver's or the kernel's graphics memory is the candidate, and it is not measured.

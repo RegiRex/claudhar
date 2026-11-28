@@ -1,0 +1,87 @@
+== Claudhar crash report ==
+app: io.github.regirex.claudhar 0.0.7-alpha-vanilla (c36e4fe)
+time: Tue Nov 10 17:01:34 EST 2026  kind: stopped by Android: low memory  status: 0
+description: null
+memory: pss 246 MiB, rss 377 MiB
+Android kept no trace for this exit.
+last lines of the crashed session's log:
+[  50.152071] Render.Vulkan <Info> video_core/renderer_vulkan/vk_rasterizer.cpp:TickFrame:163: Claudhar memory: GPU 480 MiB allocated by the renderer (no driver total); process 1397 MiB resident, device 6722 MiB available
+[  60.203306] Render.Vulkan <Info> claudhar/shading/draw_ledger.cpp:LogPeriodically:111: Claudhar shading: requested 474261, drawn 474261 (specialized GPU-vertex 437092, specialized CPU-vertex 16855, ubershader GPU-vertex 11768, ubershader CPU-vertex 8546), empty 0, invalid 0, CPU-vertex fallbacks 8316, building: specialized 28, GPU-vertex ubershader 0, compile_waits 0, skipped 0
+[  60.203553] Render.Vulkan <Info> claudhar/shading/draw_ledger.cpp:LogPeriodically:117: Claudhar timing: 845 frames in 10.1 s, speed 141%, slowest second 43%; slowest frame 217 ms, 39 over 50 ms; CPU vertex shading of fallbacks 835 ms; pipeline cache lookups on the emulation thread 5 (5 found) in 200.3 ms, 5 over 2 ms, slowest 182.7 ms
+[  60.203588] Render.Vulkan <Info> claudhar/shading/draw_ledger.cpp:LogPeriodically:120: Claudhar frame: 11.9 ms per frame: guest CPU and services 2.9, GPU commands 2.7 (CPU vertex shading 1.1 for 5281 vertices), presenting 6.3, frame limiter 0.0; waits per frame for the GPU 0.01 ms, the Vulkan worker 6.01 ms, a free presentation frame 0.02 ms; per frame 7.0 render passes (2.9 on the same target as the one before) and 0.1 texture uploads; in all 4 GPU waits and 4 texture downloads (1520 KiB)
+[  60.203758] Render.Vulkan <Info> video_core/renderer_vulkan/vk_rasterizer.cpp:TickFrame:163: Claudhar memory: GPU 480 MiB allocated by the renderer (no driver total); process 1539 MiB resident, device 5863 MiB available
+[  70.219805] Render.Vulkan <Info> claudhar/shading/draw_ledger.cpp:LogPeriodically:111: Claudhar shading: requested 547369, drawn 547369 (specialized GPU-vertex 495821, specialized CPU-vertex 20930, ubershader GPU-vertex 21676, ubershader CPU-vertex 8942), empty 0, invalid 0, CPU-vertex fallbacks 8341, building: specialized 5, GPU-vertex ubershader 0, compile_waits 0, skipped 0
+[  70.219968] Render.Vulkan <Info> claudhar/shading/draw_ledger.cpp:LogPeriodically:117: Claudhar timing: 638 frames in 10.0 s, speed 106%, slowest second 31%; slowest frame 110 ms, 61 over 50 ms; CPU vertex shading of fallbacks 6 ms; pipeline cache lookups on the emulation thread 4 (4 found) in 22.9 ms, 4 over 2 ms, slowest 11.2 ms
+[  70.220014] Render.Vulkan <Info> claudhar/shading/draw_ledger.cpp:LogPeriodically:120: Claudhar frame: 15.7 ms per frame: guest CPU and services 2.5, GPU commands 1.6 (CPU vertex shading 0.2 for 130 vertices), presenting 11.6, frame limiter 0.0; waits per frame for the GPU 0.00 ms, the Vulkan worker 11.27 ms, a free presentation frame 0.02 ms; per frame 8.7 render passes (3.2 on the same target as the one before) and 0.1 texture uploads; in all 0 GPU waits and 0 texture downloads (0 KiB)
+[  70.220370] Render.Vulkan <Info> video_core/renderer_vulkan/vk_rasterizer.cpp:TickFrame:163: Claudhar memory: GPU 480 MiB allocated by the renderer (no driver total); process 1630 MiB resident, device 5522 MiB available
+[  73.145011] Render.Vulkan <Info> video_core/renderer_vulkan/vk_pipeline_cache.cpp:~PipelineCache:187: Claudhar shading at exit: requested 569502, drawn 569502 (specialized GPU-vertex 516631, specialized CPU-vertex 22128, ubershader GPU-vertex 21801, ubershader CPU-vertex 8942), empty 0, invalid 0, CPU-vertex fallbacks 8341, building: specialized 0, GPU-vertex ubershader 0, compile_waits 0, skipped 0
+[  73.324151] Kernel <Info> core/hle/kernel/process.cpp:~Process:692: Cleaning up process 11
+[  73.390315] Frontend <Warning> main/jni/native_log.cpp:Java_org_citra_citra_1emu_utils_Log_warning:15: [EmulationFragment] Surface cleared while emulation stopped.
+[  73.407383] Frontend <Info> main/jni/native.cpp:Java_org_citra_citra_1emu_NativeLibrary_secondarySurfaceDestroyed:539: Secondary Surface Destroyed
+[  73.423640] Frontend <Warning> main/jni/native_log.cpp:Java_org_citra_citra_1emu_utils_Log_warning:15: [EmulationFragment] Stop called while already stopped.
+[  77.714737] Frontend <Info> main/jni/native.cpp:operator():1391: Deleting shader file: /shaders/vulkan/pipeline/00040000000A0500-514343050A01.drivers
+[  77.722086] Frontend <Info> main/jni/native.cpp:operator():1391: Deleting shader file: /shaders/vulkan/pipeline/00040000000A0500-514343050A01-11C64C1EA379D940.bin
+[  82.161726] Frontend <Info> main/jni/native.cpp:operator():1391: Deleting shader file: /shaders/vulkan/pipeline/0004000000055F00-514343050A01.drivers
+[ 164.457343] Frontend <Info> main/jni/native_log.cpp:Java_org_citra_citra_1emu_utils_Log_info:19: [EmulationFragment] Starting application !/storage/emulated/0/Roms/U-Claudhar/Luigi's Mansion - Dark Moon (USA) (En,Fr,Es).cci
+[ 164.470650] Frontend <Warning> main/jni/native.cpp:Java_org_citra_citra_1emu_NativeLibrary_secondarySurfaceChanged:520: Second Window does not exist in native.cpp but surface changed. Ignoring.
+[ 164.470664] Frontend <Info> main/jni/native.cpp:Java_org_citra_citra_1emu_NativeLibrary_secondarySurfaceChanged:527: Secondary Surface changed
+[ 164.484176] Frontend <Info> main/jni/native.cpp:Java_org_citra_citra_1emu_NativeLibrary_surfaceChanged:490: Surface changed
+[ 164.542524] Frontend <Info> main/jni/native.cpp:RunCitra:206: Azahar starting...
+[ 164.548756] Config <Info> common/settings.cpp:LogSettings:89: Azahar Configuration:
+[ 164.548839] Config <Info> common/settings.cpp:operator():86: Claudhar_PrepareBeforeStart: true
+[ 164.764618] Service.HTTP <Error> core/hle/service/http/http_c.cpp:DecryptClCertA:2282: ClCertA file missing, using default
+[ 164.768933] Render.Vulkan <Warning> video_core/renderer_vulkan/vk_instance.cpp:CreateFormatTable:304: Format B8G8R8Unorm unsupported, falling back unconditionally to R8G8B8A8Unorm
+[ 164.768957] Render.Vulkan <Info> video_core/renderer_vulkan/vk_instance.cpp:CollectToolingInfo:729: VK_DRIVER: Qualcomm Technologies Inc. Adreno Vulkan Driver 512.676.53
+[ 164.768958] Render.Vulkan <Info> video_core/renderer_vulkan/vk_instance.cpp:CollectToolingInfo:730: VK_DEVICE: Adreno (TM) 740
+[ 164.768959] Render.Vulkan <Info> video_core/renderer_vulkan/vk_instance.cpp:CollectToolingInfo:731: VK_VERSION: 1.3.128
+[ 164.796538] Audio.Sink <Info> audio_core/cubeb_sink.cpp:StateCallback:136: Cubeb Audio Stream Started
+[ 164.845968] Loader <Info> core/loader/ncch.cpp:Load:300: Program ID: 0004000000055F00
+[ 164.847434] Service.FS <Warning> core/file_sys/ncch_container.cpp:OpenFile:192: Failed to open /sdmc/Nintendo 3DS/00000000000000000000000000000000/00000000000000000000000000000000/title/0004000e/00055f00/content/00000000.app
+[ 164.884902] Loader <Info> core/hle/kernel/process.cpp:ParseKernelCaps:201: ExHeader kernel version: 2.33
+[ 164.888793] Service.FS <Info> core/file_sys/ncch_container.cpp:LoadSectionExeFS:458: Attempting to load logo from the ExeFS
+[ 164.909136] Core.Cheats <Info> core/cheats/cheats.cpp:LoadCheatFile:92: Attempting to load cheats file: /cheats/0004000000055F00.txt
+[ 164.909622] Core.Cheats <Info> core/cheats/gateway_cheat.cpp:LoadFile:491: GatewayCheat::LoadFile failed, file doesn't exist: /cheats/0004000000055F00.txt
+[ 164.916969] Render.Vulkan <Info> video_core/renderer_vulkan/vk_pipeline_cache.cpp:LoadDriverPipelineDiskCache:332: No pipeline cache found for title_id=0004000000055F00
+[ 164.917189] Render.Vulkan <Info> video_core/renderer_vulkan/vk_shader_disk_cache.cpp:InitVSCache:618: Loading VS disk shader cache for title 0004000000055F00
+[ 164.917484] Render.Vulkan <Info> video_core/renderer_vulkan/vk_shader_disk_cache.cpp:InitVSCache:623: Missing VS disk shader cache for title 0004000000055F00
+[ 164.927725] Render.Vulkan <Info> video_core/renderer_vulkan/vk_shader_disk_cache.cpp:InitFSCache:929: Loading FS disk shader cache for title 0004000000055F00
+[ 164.928249] Render.Vulkan <Info> video_core/renderer_vulkan/vk_shader_disk_cache.cpp:InitFSCache:934: Missing FS disk shader cache for title 0004000000055F00
+[ 164.935797] Render.Vulkan <Info> video_core/renderer_vulkan/vk_shader_disk_cache.cpp:InitGSCache:1146: Loading GS disk shader cache for title 0004000000055F00
+[ 164.936286] Render.Vulkan <Info> video_core/renderer_vulkan/vk_shader_disk_cache.cpp:InitGSCache:1151: Missing GS disk shader cache for title 0004000000055F00
+[ 164.943943] Render.Vulkan <Info> video_core/renderer_vulkan/vk_shader_disk_cache.cpp:InitPLCache:1365: Loading PL disk shader cache for title 0004000000055F00
+[ 164.944467] Render.Vulkan <Info> video_core/renderer_vulkan/vk_shader_disk_cache.cpp:InitPLCache:1370: Missing PL disk shader cache for title 0004000000055F00
+[ 165.092963] Render.Vulkan <Info> video_core/renderer_vulkan/vk_pipeline_cache.cpp:PrepareUbershaders:797: Claudhar: prepared 8 ubershader variants and 112 pipelines in 141 ms
+[ 165.500953] Service.SRV <Warning> core/hle/service/sm/srv.cpp:RegisterClient:64: (STUBBED) called. Caller PID=11
+[ 165.501148] Service.SRV <Warning> core/hle/service/sm/srv.cpp:EnableNotification:86: (STUBBED) called
+[ 165.504807] Service.NDM <Warning> core/hle/service/ndm/ndm_u.cpp:OverrideDefaultDaemons:195: (STUBBED) bit_mask=0x0000000F
+[ 165.505328] Service.NDM <Warning> core/hle/service/ndm/ndm_u.cpp:SuspendDaemons:74: (STUBBED) bit_mask=0x00000006
+[ 165.506390] Service.APT <Warning> core/hle/service/apt/apt.cpp:NotifyToWait:362: (STUBBED) app_id=768
+[ 165.508617] Service.FS <Warning> core/hle/service/fs/fs_user.cpp:InitializeWithSdkVersion:1092: (STUBBED) called, version: 0x040203C8
+[ 165.577905] Service.DSP <Info> audio_core/hle/hle.cpp:LoadComponent:514: Firmware hash: 0xe031661c89e654ee
+[ 165.577945] Service.DSP <Info> audio_core/hle/hle.cpp:LoadComponent:519: Structures hash: 0x228655de1258d999
+[ 165.577948] Service.DSP <Info> core/hle/service/dsp/dsp_dsp.cpp:LoadComponent:192: called size=0xC234, prog_mask=0x00FF, data_mask=0x00FF
+[ 165.579030] Service.DSP <Info> core/hle/service/dsp/dsp_dsp.cpp:RegisterInterruptEvents:259: Registered interrupt=2, channel=2, event=event-001077b4
+[ 165.579386] Service.DSP <Warning> core/hle/service/dsp/dsp_dsp.cpp:GetSemaphoreEventHandle:275: (STUBBED) called
+[ 165.579734] Service.DSP <Warning> core/hle/service/dsp/dsp_dsp.cpp:SetSemaphoreMask:285: (STUBBED) called mask=0x2000
+[ 165.580216] Audio.DSP <Info> audio_core/hle/hle.cpp:PipeWrite:235: Application has requested initialization of DSP hardware
+[ 165.721797] Service.CFG <Info> core/hle/service/cfg/cfg.cpp:UpdatePreferredRegionCode:1162: Preferred region code set to 1
+[ 165.728278] Service.DLP <Info> core/hle/service/dlp/dlp_srvr.cpp:IsChild:187: Checked on tid high: 40000 (low 55f00). Is child: false
+[ 166.635460] Service.FS <Warning> core/file_sys/archive_ncch.cpp:OpenFile:187: Shared Font file missing. Loading open source replacement from memory
+[ 175.351927] Render.Vulkan <Info> claudhar/shading/draw_ledger.cpp:LogPeriodically:111: Claudhar shading: requested 20007, drawn 20007 (specialized GPU-vertex 315, specialized CPU-vertex 0, ubershader GPU-vertex 837, ubershader CPU-vertex 18855), empty 0, invalid 0, CPU-vertex fallbacks 18855, building: specialized 0, GPU-vertex ubershader 44, compile_waits 0, skipped 0
+[ 175.351953] Render.Vulkan <Info> claudhar/shading/draw_ledger.cpp:LogPeriodically:117: Claudhar timing: 363 frames in 10.0 s, speed 60%, slowest second 13%; slowest frame 241 ms, 60 over 50 ms; CPU vertex shading of fallbacks 3048 ms; pipeline cache lookups on the emulation thread 21 (21 found) in 90.0 ms, 21 over 2 ms, slowest 12.6 ms
+[ 175.351961] Render.Vulkan <Info> claudhar/shading/draw_ledger.cpp:LogPeriodically:120: Claudhar frame: 27.7 ms per frame: guest CPU and services 6.2, GPU commands 10.5 (CPU vertex shading 8.4 for 50332 vertices), presenting 1.3, frame limiter 9.6; waits per frame for the GPU 0.04 ms, the Vulkan worker 1.09 ms, a free presentation frame 0.01 ms; per frame 9.5 render passes (0.3 on the same target as the one before) and 0.6 texture uploads; in all 11 GPU waits and 1 texture downloads (32 KiB)
+[ 175.352297] Render.Vulkan <Info> video_core/renderer_vulkan/vk_rasterizer.cpp:TickFrame:163: Claudhar memory: GPU 224 MiB allocated by the renderer (no driver total); process 1259 MiB resident, device 7447 MiB available
+[ 185.354781] Render.Vulkan <Info> claudhar/shading/draw_ledger.cpp:LogPeriodically:111: Claudhar shading: requested 81515, drawn 81515 (specialized GPU-vertex 15713, specialized CPU-vertex 0, ubershader GPU-vertex 1057, ubershader CPU-vertex 64745), empty 0, invalid 0, CPU-vertex fallbacks 64745, building: specialized 0, GPU-vertex ubershader 34, compile_waits 0, skipped 0
+[ 185.354884] Render.Vulkan <Info> claudhar/shading/draw_ledger.cpp:LogPeriodically:117: Claudhar timing: 144 frames in 10.0 s, speed 24%, slowest second 15%; slowest frame 204 ms, 127 over 50 ms; CPU vertex shading of fallbacks 7473 ms; pipeline cache lookups on the emulation thread 0 (0 found) in 0.0 ms, 0 over 2 ms, slowest 0.0 ms
+[ 185.354914] Render.Vulkan <Info> claudhar/shading/draw_ledger.cpp:LogPeriodically:120: Claudhar frame: 69.5 ms per frame: guest CPU and services 6.8, GPU commands 60.9 (CPU vertex shading 51.8 for 337445 vertices), presenting 1.7, frame limiter 0.0; waits per frame for the GPU 0.11 ms, the Vulkan worker 1.20 ms, a free presentation frame 0.02 ms; per frame 51.0 render passes (1.3 on the same target as the one before) and 0.3 texture uploads; in all 3 GPU waits and 0 texture downloads (0 KiB)
+[ 185.355113] Render.Vulkan <Info> video_core/renderer_vulkan/vk_rasterizer.cpp:TickFrame:163: Claudhar memory: GPU 224 MiB allocated by the renderer (no driver total); process 1246 MiB resident, device 5753 MiB available
+[ 195.914773] Render.Vulkan <Info> claudhar/shading/draw_ledger.cpp:LogPeriodically:111: Claudhar shading: requested 161238, drawn 161238 (specialized GPU-vertex 57459, specialized CPU-vertex 0, ubershader GPU-vertex 6572, ubershader CPU-vertex 97207), empty 0, invalid 0, CPU-vertex fallbacks 97207, building: specialized 3, GPU-vertex ubershader 22, compile_waits 0, skipped 0
+[ 195.914814] Render.Vulkan <Info> claudhar/shading/draw_ledger.cpp:LogPeriodically:117: Claudhar timing: 135 frames in 10.6 s, speed 21%, slowest second 10%; slowest frame 1062 ms, 116 over 50 ms; CPU vertex shading of fallbacks 6525 ms; pipeline cache lookups on the emulation thread 0 (0 found) in 0.0 ms, 0 over 2 ms, slowest 0.0 ms
+[ 195.914820] Render.Vulkan <Info> claudhar/shading/draw_ledger.cpp:LogPeriodically:120: Claudhar frame: 78.2 ms per frame: guest CPU and services 13.9, GPU commands 59.5 (CPU vertex shading 48.3 for 325699 vertices), presenting 4.9, frame limiter 0.0; waits per frame for the GPU 2.27 ms, the Vulkan worker 11.32 ms, a free presentation frame 0.02 ms; per frame 48.0 render passes (1.3 on the same target as the one before) and 0.2 texture uploads; in all 41 GPU waits and 0 texture downloads (0 KiB)
+[ 195.915466] Render.Vulkan <Info> video_core/renderer_vulkan/vk_rasterizer.cpp:TickFrame:163: Claudhar memory: GPU 224 MiB allocated by the renderer (no driver total); process 1258 MiB resident, device 3839 MiB available
+[ 198.469665] Service.FS <Warning> ./core/file_sys/archive_backend.h:Control:213: (STUBBED) called, archive=SaveDataArchive: /sdmc/Nintendo 3DS/00000000000000000000000000000000/00000000000000000000000000000000/title/00040000/00055f00/data/00000001/, action=00000000, input_size=00000001, output_size=00000001
+[ 205.913243] Service.FS <Warning> ./core/file_sys/archive_backend.h:Control:213: (STUBBED) called, archive=SaveDataArchive: /sdmc/Nintendo 3DS/00000000000000000000000000000000/00000000000000000000000000000000/title/00040000/00055f00/data/00000001/, action=00000000, input_size=00000001, output_size=00000001
+[ 205.917085] Render.Vulkan <Info> claudhar/shading/draw_ledger.cpp:LogPeriodically:111: Claudhar shading: requested 237350, drawn 237350 (specialized GPU-vertex 113696, specialized CPU-vertex 0, ubershader GPU-vertex 6883, ubershader CPU-vertex 116771), empty 0, invalid 0, CPU-vertex fallbacks 116771, building: specialized 1, GPU-vertex ubershader 15, compile_waits 0, skipped 0
+[ 205.917106] Render.Vulkan <Info> claudhar/shading/draw_ledger.cpp:LogPeriodically:117: Claudhar timing: 121 frames in 10.0 s, speed 20%, slowest second 18%; slowest frame 180 ms, 100 over 50 ms; CPU vertex shading of fallbacks 6473 ms; pipeline cache lookups on the emulation thread 0 (0 found) in 0.0 ms, 0 over 2 ms, slowest 0.0 ms
+[ 205.917113] Render.Vulkan <Info> claudhar/shading/draw_ledger.cpp:LogPeriodically:120: Claudhar frame: 82.7 ms per frame: guest CPU and services 0.2, GPU commands 65.6 (CPU vertex shading 53.4 for 296618 vertices), presenting 16.9, frame limiter 0.0; waits per frame for the GPU 1.90 ms, the Vulkan worker 8.00 ms, a free presentation frame 0.02 ms; per frame 47.5 render passes (1.2 on the same target as the one before) and 0.0 texture uploads; in all 45 GPU waits and 0 texture downloads (0 KiB)
+[ 205.917209] Render.Vulkan <Info> video_core/renderer_vulkan/vk_rasterizer.cpp:TickFrame:163: Claudhar memory: GPU 224 MiB allocated by the renderer (no driver total); process 1314 MiB resident, device 2353 MiB available
