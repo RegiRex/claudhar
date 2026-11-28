@@ -83,6 +83,7 @@ import org.citra.citra_emu.utils.GameDrivers
 import org.citra.citra_emu.utils.GameHelper
 import org.citra.citra_emu.utils.GameIconUtils
 import org.citra.citra_emu.utils.Log
+import org.citra.citra_emu.utils.TurboHelper
 import org.citra.citra_emu.utils.ViewUtils
 import org.citra.citra_emu.viewmodel.EmulationViewModel
 
@@ -160,6 +161,13 @@ class EmulationFragment :
         NativeLibrary.setInsertedCartridge(insertedCartridge ?: "")
 
         Log.info("[EmulationFragment] Starting application " + launchPath)
+        // Claudhar: Share Log sends this session's log once a game has started in it; the
+        // flag was never set, so the previous session's log was always sent.
+        Log.gameLaunched = true
+        // Claudhar: every game starts with turbo off. Turbo's state used to carry over from
+        // the last game while the new game's speed limit did not, so turbo showed as on and
+        // did nothing.
+        TurboHelper.setTurboEnabled(false, false)
 
         // So this fragment doesn't restart on configuration changes; i.e. rotation.
         retainInstance = true

@@ -1,7 +1,8 @@
 // Copyright 2025-2026 Citra Emulator Project / Azahar Emulator Project
 // Licensed under GPLv3 or any later version
 // Refer to the LICENSE.txt file included.
-// Modified by the Claudhar Project in 2026: Azahar's per-application settings ported onto 2126.2.
+// Modified by the Claudhar Project in 2026: Azahar's per-application settings ported onto 2126.2;
+// later changes are marked "Claudhar:".
 
 package org.citra.citra_emu.utils
 
@@ -36,7 +37,12 @@ object TurboHelper {
         }
     }
 
+    // Claudhar: each change is logged, since the owner toggles turbo to mark a battle or a
+    // race and the 10-second log lines cannot show the moment.
     fun setTurboEnabled(state: Boolean, showToast: Boolean) {
+        if (state != turboSpeedEnabled) {
+            Log.info("[Turbo] turbo " + if (state) "on" else "off")
+        }
         turboSpeedEnabled = state
         reloadTurbo(showToast)
     }
