@@ -397,3 +397,59 @@ Multiplication on and the SPIR-V optimizer off, with turbo. Every ledger line ha
   Android stopped the game, and the crash report says "low memory". That confirms the
   guess made for 0.0.6. What takes the memory is not in the process's resident figure;
   the driver's or the kernel's graphics memory is the candidate, and it is not measured.
+
+### 0.0.7-alpha on the Thor (2026-11-28)
+
+Six logs and two crash reports, tabulated in `docs/device_logs/2026-11-28_*.md`; crash
+reports in `docs/device_reports/2026-11-28_*`. Turbo throughout unless noted. Every
+ledger line had `compile_waits 0` and `skipped 0`. Two of the log files held no game.
+
+- **Xenoblade on Qualcomm's driver, 2x and 4x, two runs each** (opening cutscene and
+  battle; then the same save and route through the open world). Open world: 109–216% at
+  2x, 70–95% at 4x. No shader work was involved. The game issues 200–500 render passes per
+  frame, and all but 2–4 of them resume the target of the pass before. The guest takes
+  4–5 ms per frame at either resolution. Going from 2x to 4x, "GPU commands" on the
+  emulation thread goes from 2–4 ms to 7–9 ms and the wait for the Vulkan worker from 3–5
+  to 4–7 ms; the fit over steady intervals has the same slope (8 µs per draw above 400
+  draws) and a constant 7 ms more per frame at 4x. A cost that grows with resolution and
+  with the pass count, not with the draw count, is what ending and resuming a pass costs
+  on a tiled GPU: the target is stored and loaded each time. `RenderManager::BeginRendering`
+  starts a new pass whenever the draw rectangle differs from the last pass's, which is the
+  likely source; the next build should count the reasons to confirm it.
+  Available device memory also fell through each session (about 6.8 GB to 2.9 GB in four
+  to five minutes) with the process's resident memory flat at 1.2 GB. Sonic on Turnip
+  shows no such fall. Not explained.
+- **Fire Emblem Awakening at 4x on Qualcomm's driver, Depth 0%.** Cold: 161–358%, the
+  low figure in an interval with 11,583 GPU-vertex ubershader draws, 59 specialized
+  pipelines building and the worker wait at 4.7 ms. Warm, same battle: 375–400%, at the
+  cap, worker wait 0.3–0.6 ms, including the interval where the battle sequence began
+  (377%, 21 pipelines built, 3 frames over 50 ms). The battle drop is cold-cache
+  ubershader work on the GPU; it does not appear warm.
+- **Sonic at 4x on Turnip,** cold and warm: 123–155% in the race at about 1,700 draws per
+  frame. A frame is 12–13 ms: guest 5.5–6.5, GPU commands 4.5–5.8, worker wait 1–2. Sonic
+  is limited by the emulation thread, not the GPU. Memory is flat.
+- **Dark Moon at 2x on Qualcomm's driver, Accurate Multiplication on,** cold: as on
+  2026-11-10. 22–25% with 48–57 ms of CPU vertex shading per frame, the queue of
+  GPU-vertex ubershader pipelines falling slowly (44, 34, 22, 22), and available memory
+  falling 1.4–1.7 GB per 10 seconds to 2.3 GB, where the log stops.
+- **The same with Accurate Multiplication off,** two sessions: the pipelines are built
+  within 20 seconds (94% of draws specialized in the second interval, 100% in the third)
+  and memory stops falling after the first 10 seconds. So the slow builds and the memory
+  loss both belong to the vertex shaders with accurate multiplication on Qualcomm's
+  compiler. Speed is still only 48–60%, because the wait for the Vulkan worker is
+  16–17 ms per frame, and 37 seconds in the driver reports `ErrorDeviceLost` on a present
+  submit. Both crash reports are this error; the first report's log was not received.
+  The owner saw numerous graphical glitches on this driver.
+- **Dark Moon at 2x on Turnip, Accurate Multiplication off,** three cold runs and one
+  warm. Cold: 59% and 20–26% in the first 20 seconds (CPU vertex shading 21–35 ms per
+  frame and 12–17 ms of waits for the GPU), then 76–100% with the limiter on and 107–174%
+  with turbo. Warm with turbo: 131–265%. No memory loss (10.7–10.9 GB available
+  throughout), no crash, no glitches seen. After the first 20 seconds of a cold run
+  10–18% of draws still use the GPU-vertex ubershader, and the worker wait is 4–8 ms
+  against 2 ms warm.
+
+What it means. Ubershader draws cost GPU time in every game where they stay on screen
+(Fire Emblem cold, Dark Moon cold on Turnip), and that shows as the worker wait. Dark Moon
+on the Thor works on Turnip; on Qualcomm's driver it fails two ways, by memory with
+Accurate Multiplication and by a lost device without it, which matters for the Duo.
+Xenoblade's 4x cost is in render passes, not shaders or the guest.

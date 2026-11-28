@@ -1,0 +1,23 @@
+== Claudhar crash report ==
+app: io.github.regirex.claudhar 0.0.7-alpha-vanilla (c36e4fe)
+time: Sat Nov 28 15:39:58 EST 2026  kind: native crash  status: 5
+description: crash
+memory: pss 118 MiB, rss 232 MiB
+signal: SIGTRAP (TRAP_BRKPT) fault address 0x6dbbe2d3ec
+abort: [  89.768671] Render.Vulkan <Critical> video_core/renderer_vulkan/vk_present_window.cpp:CopyToSwapchain:512: Device lost during present submit: vk::Queue::submit: ErrorDeviceLost
+threads: 6576 DefaultDispatch, 6578 Okio Watchdog, 6727 binder:6524_5, 7001 Thread-18, 7002 NativeEmulation, 7003 InsetsAnimation, 7007 NativeEmulation, 7008 NativeEmulation, 7009 NativeEmulation, 7012 AudioTrack, 7013 Thread-17, 7015 Claudhar vertic, 7016 Claudhar vertic, 7017 Claudhar vertic, 7018 NativeEmulation, 7019 VulkanWorker, 7020 VulkanPresent, 7021 Pipeline worker, 7022 Pipeline worker, 7023 Pipeline worker, 7024 Pipeline worker, 7025 Shader workers, 7026 Shader workers, 7027 Shader workers, 7028 Shader workers, 7029 Claudhar ubersh, 7030 Claudhar ubersh, 7031 Claudhar ubersh, 7032 Claudhar ubersh, 7033 VulkanPresent, 7034 Disk Shader Cac, 7035 Disk Shader Cac, 7036 Disk Shader Cac, 6524 egirex.claudhar, 7037 Disk Shader Cac, 6782 binder:6524_6, 6531 Signal Catcher, 6532 perfetto_hprof_, 6533 Jit thread pool, 6789 binder:6524_7, 6534 HeapTaskDaemon, 6790 binder:6524_8, 6535 ReferenceQueueD, 6536 FinalizerDaemon, 6537 FinalizerWatchd, 6538 binder:6524_1, 6539 binder:6524_2, 6541 binder:6524_3, 6542 binder:6524_4, 6543 Profile Saver, 6544 WM.task-1, 6548 WM.task-2, 7190 binder:6524_9, 6551 RenderThread, 6937 pool-2-thread-2, 7196 binder:6524_A, 6556 TcmReceiver, 6559 DefaultDispatch, 6560 DefaultDispatch, 6561 DefaultDispatch, 6562 hwuiTask0, 6563 hwuiTask1, 6564 VsyncReceiver, 6566 binder:6524_1, 6567 OkHttp Connecti, 6568 queued-work-loo, 6569 pool-2-thread-1, 6570 ConnectivityThr, 6571 DefaultDispatch, 6572 DefaultDispatch, 6574 DefaultDispatch, 6575 DefaultDispatch
+crashing thread 7033 "VulkanPresent":
+  #00 rel_pc 0x221f3ec /data/app/~~dzEWw_fWOpoI2-Hez0xfHA==/io.github.regirex.claudhar-Np9irDlLIi4p5Vr6wI1gsA==/lib/arm64/libcitra-android.so (Vulkan::PresentWindow::CopyToSwapchain(Vulkan::Frame*)::$_1::operator()() const+68) BuildId ee5b5085ec4b6d5c83ae878808067b7a3a13becf
+  #01 rel_pc 0x221ed88 /data/app/~~dzEWw_fWOpoI2-Hez0xfHA==/io.github.regirex.claudhar-Np9irDlLIi4p5Vr6wI1gsA==/lib/arm64/libcitra-android.so (Vulkan::PresentWindow::CopyToSwapchain(Vulkan::Frame*)+9800) BuildId ee5b5085ec4b6d5c83ae878808067b7a3a13becf
+  #02 rel_pc 0x221f1d0 /data/app/~~dzEWw_fWOpoI2-Hez0xfHA==/io.github.regirex.claudhar-Np9irDlLIi4p5Vr6wI1gsA==/lib/arm64/libcitra-android.so (Vulkan::PresentWindow::PresentThread(std::stop_token)+796) BuildId ee5b5085ec4b6d5c83ae878808067b7a3a13becf
+  #03 rel_pc 0x22206e0 /data/app/~~dzEWw_fWOpoI2-Hez0xfHA==/io.github.regirex.claudhar-Np9irDlLIi4p5Vr6wI1gsA==/lib/arm64/libcitra-android.so (void* std::__ndk1::__thread_proxy[abi:ne180000]<std::__ndk1::tuple<std::__ndk1::unique_ptr<std::__ndk1::__thread_struct, std::__ndk1::default_delete<std::__ndk1::__thread_struct> >, Vulkan::PresentWindow::PresentWindow(Frontend::EmuWindow&, Vulkan::Instance const&, Vulkan::Scheduler&, bool)::$_0, std::stop_token> >(void*)+104) BuildId ee5b5085ec4b6d5c83ae878808067b7a3a13becf
+  #04 rel_pc 0xba650 /apex/com.android.runtime/lib64/bionic/libc.so (__pthread_start(void*)+208) BuildId bf5f1ce73f89cca7d6a062eb7877e86a
+  #05 rel_pc 0x53ffc /apex/com.android.runtime/lib64/bionic/libc.so (__start_thread+68) BuildId bf5f1ce73f89cca7d6a062eb7877e86a
+last lines of the crashed session's log:
+[   0.000105] Frontend <Info> main/jni/native.cpp:Java_org_citra_citra_1emu_NativeLibrary_createLogFile:1038: Logging backend initialised
+[   0.000150] Frontend <Info> main/jni/native.cpp:Java_org_citra_citra_1emu_NativeLibrary_logUserDirectory:1045: User directory path: content://com.android.externalstorage.documents/tree/primary%3ARoms%2FU-Claudhar
+[   0.001733] Config <Info> main/jni/config.cpp:LoadINI:60: Successfully loaded /config/config.ini
+[   0.013654] Frontend <Info> main/jni/native.cpp:InitializeGpuDriver:453: Claudhar: GPU driver loaded: system
+[   0.013686] Frontend <Info> main/jni/native.cpp:Java_org_citra_citra_1emu_NativeLibrary_logDeviceInfo:1283: Azahar Version: c36e4fe | claude/wizardly-newton-14cvfa-c36e4fe
+[   0.013750] Frontend <Info> main/jni/native.cpp:Java_org_citra_citra_1emu_NativeLibrary_logDeviceInfo:1284: Host CPU: Unknown
+[   0.013766] Frontend <Info> main/jni/native.cpp:Java_org_citra_citra_1emu_NativeLibrary_logDeviceInfo:1286: Host OS: Android API level 33
