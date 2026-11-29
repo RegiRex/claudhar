@@ -1,0 +1,14 @@
+
+== Xenoblade Chronicles 3D (USA | build 7418221 | Qualcomm | 4x | cache cold | 3D depth 1 mode 2 display 0 | accurate mul false | limit 100 | log 0.0.10-a
+      t frames  spd%   drawn  drw/fr  ms/fr us/drw slow >50  cpuV   lk  lkms uber% cpuDrw  bld
+     18   1011   169  444840     440    9.9   22.5  180   9   453    1     2   5.4   2832   2/0
+     28   1201   201  515000     429    8.3   19.4   38   0     0    2     3   0.0      0   0/0
+     38   1191   199  524040     440    8.4   19.1   38   0     0    2     3   0.0      0   0/0
+     48   1239   207  545160     440    8.1   18.3   38   0     0    2     3   0.0      0   0/0
+
+== Luigi's Mansion - Dark Moon  | build 7418221 | Turnip | 4x | cache warm 54091K | 3D depth 0 mode 2 display 0 | accurate mul false | limit 100 | log 0.0.10-a
+      t frames  spd%   drawn  drw/fr  ms/fr us/drw slow >50  cpuV   lk  lkms uber% cpuDrw  bld
+     14    599   100  179700     300   16.7   55.6   17   0     0    0     0   0.0      0   0/0
+     24    599   100  179700     300   16.7   55.6   17   0     0    0     0   0.0      0   0/0
+     34    541    90  154980     286   18.5   64.5   25   0     0    0     0   0.0      0   0/0
+     44    586    98  174120     297   17.1   57.4   25   0     0    0     0   0.0      0   0/0

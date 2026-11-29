@@ -1,0 +1,3 @@
+build,game,driver,res,cache,scene,accurate_mul,depth_pct,intervals,speed_med,speed_min,speed_max,slowest_sec_min,ms_frame_med,guest_ms,gpu_cmd_ms,worker_wait_ms,passes_per_frame,draws_per_frame,over50_per_min,slowest_frame_max_ms,over50_startup,log_date
+0.0.10-alpha,Xenoblade Chronicles 3D,Qualcomm,4x,cold,,false,1,2,203,199,207,126,8.2,4.0,2.8,0.94,3.0,440,0.0,38,9,2026-11-29
+0.0.10-alpha,Luigi's Mansion Dark Moon,Turnip,4x,warm,,false,0,2,94,90,98,68,17.8,4.2,2.5,10.79,55.2,292,0.0,25,0,2026-11-29
