@@ -33,6 +33,12 @@ std::unique_ptr<MasterSemaphore> MakeMasterSemaphore(const Instance& instance) {
 #endif
 }
 
+/// Claudhar: the nanoseconds from `start` to `end`, for the worker's time sums.
+s64 Nanoseconds(std::chrono::steady_clock::time_point start,
+                std::chrono::steady_clock::time_point end) {
+    return std::chrono::duration_cast<std::chrono::nanoseconds>(end - start).count();
+}
+
 } // Anonymous namespace
 
 void Scheduler::CommandChunk::ExecuteAll(vk::CommandBuffer cmdbuf) {
@@ -160,12 +166,19 @@ void Scheduler::WorkerThread(std::stop_token stop_token) {
             // Perform the work, tracking whether the chunk was a submission
             // before executing.
             const bool has_submit = work->HasSubmit();
+            // Claudhar: the worker's own time is summed for the frame profile, which had only
+            // the emulation thread's wait for it: two clock reads for a chunk of commands
+            // (a chunk holds about a hundred draws), none for a command. Added while the
+            // execution lock is held, so WaitWorker returns after it.
+            const auto start = std::chrono::steady_clock::now();
             work->ExecuteAll(current_cmdbuf);
 
             // If the chunk was a submission, reallocate the command buffer.
             if (has_submit) {
                 AllocateWorkerCommandBuffers();
             }
+            worker_busy_ns.fetch_add(Nanoseconds(start, std::chrono::steady_clock::now()),
+                                     std::memory_order_relaxed);
         }
 
         {
@@ -194,8 +207,18 @@ void Scheduler::SubmitExecution(vk::Semaphore signal_semaphore, vk::Semaphore wa
 
     Record([signal_semaphore, wait_semaphore, signal_value, this](vk::CommandBuffer cmdbuf) {
         MICROPROFILE_SCOPE(Vulkan_Submit);
+        // Claudhar: runs on the worker thread. The wait for the lock and the submit are
+        // timed apart, with three clock reads per submit: the present threads hold this lock
+        // across their own submit and vkQueuePresentKHR, and a driver may hold the caller of
+        // vkQueueSubmit back while the GPU is behind; the log could not tell either from the
+        // worker simply having much to record.
+        const auto start = std::chrono::steady_clock::now();
         std::scoped_lock lock{submit_mutex};
+        const auto locked = std::chrono::steady_clock::now();
         master_semaphore->SubmitWork(cmdbuf, wait_semaphore, signal_semaphore, signal_value);
+        const auto done = std::chrono::steady_clock::now();
+        worker_lock_ns.fetch_add(Nanoseconds(start, locked), std::memory_order_relaxed);
+        worker_submit_ns.fetch_add(Nanoseconds(locked, done), std::memory_order_relaxed);
     });
 
     master_semaphore->Refresh();

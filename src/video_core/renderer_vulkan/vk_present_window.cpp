@@ -505,6 +505,12 @@ void PresentWindow::CopyToSwapchain(Frame* frame) {
     };
 
     std::scoped_lock submit_lock{scheduler.submit_mutex, recreate_surface_mutex};
+    // Claudhar: how long the submit lock is held here is timed, two clock reads per present,
+    // and the longest per log interval is kept. The Vulkan worker needs this lock for every
+    // queue submit of its own and the emulation thread waits for the worker once per frame,
+    // so a slow submit or vkQueuePresentKHR here can hold a frame up, and no figure showed
+    // it. This runs on the window's present thread; the locks are released right after.
+    const auto locked = std::chrono::steady_clock::now();
 
     try {
         graphics_queue.submit(submit_info, frame->present_done);
@@ -514,6 +520,7 @@ void PresentWindow::CopyToSwapchain(Frame* frame) {
     }
 
     swapchain.Present();
+    Claudhar::Diagnostics::Presents().NoteLockHeld(std::chrono::steady_clock::now() - locked);
 }
 
 vk::RenderPass PresentWindow::CreateRenderpass() {

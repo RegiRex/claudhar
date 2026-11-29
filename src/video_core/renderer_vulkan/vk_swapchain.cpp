@@ -1,9 +1,12 @@
 // Copyright 2023-2026 Citra Emulator Project / Azahar Emulator Project
 // Licensed under GPLv2 or any later version
 // Refer to the license.txt file included.
+// Modified by the Claudhar Project in 2026; changes are marked "Claudhar:".
 
 #include <algorithm>
+#include <chrono>
 #include <limits>
+#include "claudhar/diagnostics/frame_profile.h"
 #include "common/logging/log.h"
 #include "common/microprofile.h"
 #include "common/settings.h"
@@ -88,6 +91,18 @@ void Swapchain::Create(u32 width_, u32 height_, vk::SurfaceKHR surface_, bool lo
 
     SetupImages();
     RefreshSemaphores();
+
+    // Claudhar log line: one per swapchain created (at start, and when the surface or its
+    // size changes), not per frame. The present mode decides whether presenting or acquiring
+    // an image can wait for a display refresh, and the image count how many frames may be
+    // queued before the emulation thread waits for a free one; the log had neither. On
+    // Android the mode is chosen here and kept until the next swapchain, also when turbo
+    // changes the speed limit afterwards.
+    LOG_INFO(Render_Vulkan,
+             "Claudhar swapchain: {}x{}, {} images, present mode {} (VSync setting {}, frame "
+             "limit {:.0f}%)",
+             extent.width, extent.height, image_count, vk::to_string(present_mode),
+             Settings::values.use_vsync.GetValue() ? "on" : "off", Settings::GetFrameLimit());
 }
 
 bool Swapchain::AcquireNextImage() {
@@ -97,9 +112,14 @@ bool Swapchain::AcquireNextImage() {
 
     MICROPROFILE_SCOPE(Vulkan_Acquire);
     const vk::Device device = instance.GetDevice();
+    // Claudhar: vkAcquireNextImageKHR has no timeout here, so it can hold the present thread
+    // for as long as the display takes to hand an image back. It is timed, two clock reads
+    // per present, and the longest per log interval is kept. Present thread.
+    const auto start = std::chrono::steady_clock::now();
     const vk::Result result =
         device.acquireNextImageKHR(swapchain, std::numeric_limits<u64>::max(),
                                    image_acquired[frame_index], VK_NULL_HANDLE, &image_index);
+    Claudhar::Diagnostics::Presents().NoteAcquire(std::chrono::steady_clock::now() - start);
 
     switch (result) {
     case vk::Result::eSuccess:

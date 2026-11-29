@@ -1,9 +1,12 @@
 // Copyright 2019 yuzu Emulator Project
 // Licensed under GPLv2 or any later version
 // Refer to the license.txt file included.
+// Modified by the Claudhar Project in 2026; changes are marked "Claudhar:".
 
 #pragma once
 
+#include <atomic>
+#include <chrono>
 #include <functional>
 #include <memory>
 #include <utility>
@@ -95,6 +98,36 @@ public:
     /// Returns the master timeline semaphore.
     [[nodiscard]] MasterSemaphore* GetMasterSemaphore() noexcept {
         return master_semaphore.get();
+    }
+
+    /// Claudhar: the worker thread's time since the last call, for the frame profile.
+    struct WorkerTimes {
+        std::chrono::nanoseconds busy;    ///< Executing recorded chunks, the rest included.
+        std::chrono::nanoseconds submits; ///< Ending a command buffer and vkQueueSubmit.
+        std::chrono::nanoseconds lock;    ///< Waiting for submit_mutex before a submit.
+    };
+
+    /// Claudhar: takes the worker thread's times and starts them again at zero. Called by
+    /// the emulation thread once per frame, after WaitWorker, when the worker has added
+    /// everything the frame recorded. Each is one exchange, so no time is lost or counted
+    /// twice whenever it is called.
+    [[nodiscard]] WorkerTimes TakeWorkerTimes() noexcept {
+        const auto take = [](std::atomic<s64>& time) {
+            return std::chrono::nanoseconds{time.exchange(0, std::memory_order_relaxed)};
+        };
+        return {take(worker_busy_ns), take(worker_submit_ns), take(worker_lock_ns)};
+    }
+
+    /// Claudhar: submissions sent to the GPU that it is not known to have finished. Ticks
+    /// up to CurrentTick() - 1 have been handed to a submit. With fences (every Qualcomm and
+    /// Turnip driver, where timeline semaphores are not used) a thread of the master
+    /// semaphore raises the known tick as each fence signals, so the count is current; with
+    /// a timeline semaphore it is as old as the last submit or wait, which refresh it. Any
+    /// thread; reads two atomics.
+    [[nodiscard]] u64 UnfinishedSubmissions() const noexcept {
+        const u64 submitted = master_semaphore->CurrentTick() - 1;
+        const u64 finished = master_semaphore->KnownGpuTick();
+        return submitted > finished ? submitted - finished : 0;
     }
 
     std::mutex submit_mutex;
@@ -206,6 +239,13 @@ private:
     std::mutex reserve_mutex;
     std::mutex queue_mutex;
     std::condition_variable_any event_cv;
+    // Claudhar: written by the worker thread with fetch_add, taken by the emulation thread
+    // in TakeWorkerTimes. Relaxed order: they are sums read once per frame, and WaitWorker's
+    // locks already put the worker's additions before the read. Declared before the thread
+    // so that they outlive it.
+    std::atomic<s64> worker_busy_ns{0};
+    std::atomic<s64> worker_submit_ns{0};
+    std::atomic<s64> worker_lock_ns{0};
     std::jthread worker_thread;
     bool use_worker_thread;
 };

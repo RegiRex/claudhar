@@ -155,6 +155,13 @@ RasterizerVulkan::~RasterizerVulkan() = default;
 
 void RasterizerVulkan::TickFrame() {
     scheduler.WaitWorker();
+    // Claudhar: the worker is idle now, so its times for this frame are complete; they and
+    // the submissions the GPU still has to finish go to the frame profile. Three exchanges
+    // and two loads of atomics per frame.
+    const auto worker = scheduler.TakeWorkerTimes();
+    auto& profile = Claudhar::Diagnostics::Profile();
+    profile.AddWorker(worker.busy, worker.submits, worker.lock);
+    profile.AddUnfinishedSubmissions(scheduler.UnfinishedSubmissions());
     res_cache.TickFrame();
     // Claudhar: a summary of the draw counters and timings every few seconds, and the GPU
     // and process memory in use at the same moment.

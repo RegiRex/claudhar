@@ -134,12 +134,14 @@ bool DrawLedger::LogPeriodically(std::chrono::seconds interval, Clock::time_poin
     profile.MarkSecond(frames, frame_time, Drawn() - logged_drawn);
     const std::string seconds = profile.SecondsSummary();
     const std::string commands = profile.CommandsSummary(frames);
+    const std::string threads = profile.TakeThreadsSummary(frames);
     // Claudhar log line: where those frames' time went.
     LOG_INFO(Render_Vulkan, "Claudhar frame: {}", profile.TakeSummary(frames, frame_time));
     // Claudhar log lines, one each per interval: the same split second by second; the parts
-    // of "GPU commands" and the vertex data copied.
+    // of "GPU commands" and the vertex data copied; the renderer's other threads.
     LOG_INFO(Render_Vulkan, "Claudhar seconds: {}", seconds);
     LOG_INFO(Render_Vulkan, "Claudhar commands: {}", commands);
+    LOG_INFO(Render_Vulkan, "Claudhar threads: {}", threads);
     last_log = now;
     logged_drawn = Drawn();
     // second_frames and second_time are kept: the second in progress is rated when it ends.
