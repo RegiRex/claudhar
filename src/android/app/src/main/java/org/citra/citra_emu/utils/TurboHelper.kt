@@ -38,10 +38,15 @@ object TurboHelper {
     }
 
     // Claudhar: each change is logged, since the owner toggles turbo to mark a battle or a
-    // race and the 10-second log lines cannot show the moment.
+    // race and the 10-second log lines cannot show the moment. Since 0.0.10-alpha the
+    // renderer is also asked for a "Claudhar mark:" line, which holds its draw counters as
+    // they stand at the game's next frame, so that what was drawn between two marks, and
+    // with which shaders, can be read. The native side ignores the request while no game
+    // runs (a game start turns turbo off).
     fun setTurboEnabled(state: Boolean, showToast: Boolean) {
         if (state != turboSpeedEnabled) {
             Log.info("[Turbo] turbo " + if (state) "on" else "off")
+            NativeLibrary.requestLedgerMark()
         }
         turboSpeedEnabled = state
         reloadTurbo(showToast)

@@ -268,6 +268,11 @@ object NativeLibrary {
 
     external fun disableTemporaryFrameLimit()
 
+    // Claudhar: asks for one "Claudhar mark:" log line with the renderer's draw counters as
+    // they stand, written at the end of the game's next frame. Does nothing while no game
+    // runs. Any thread.
+    external fun requestLedgerMark()
+
     external fun playTimeManagerInit()
     external fun playTimeManagerStart(titleId: Long)
     external fun playTimeManagerStop()

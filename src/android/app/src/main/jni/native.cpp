@@ -1312,6 +1312,22 @@ void Java_org_citra_citra_1emu_NativeLibrary_disableTemporaryFrameLimit(JNIEnv* 
     Settings::is_temporary_frame_limit = false;
 }
 
+// Claudhar: asks the renderer for one "Claudhar mark:" log line with the draw ledger's
+// counters as they stand, so that a moment the player marks by toggling turbo can be read
+// between two of the 10-second lines. Called by TurboHelper when turbo changes, on the
+// thread that handled the button; any thread may call it. It reads one atomic and sets
+// another; the emulation thread writes the line at the end of its next frame. While no game
+// runs nothing is asked for: the flag would wait for the first frame of the next game and
+// mark a moment that had nothing to do with it. (Every game start turns turbo off, which is
+// such a change when the last game ended with turbo on.) A game that is paused writes the
+// line when it resumes.
+void Java_org_citra_citra_1emu_NativeLibrary_requestLedgerMark([[maybe_unused]] JNIEnv* env,
+                                                               [[maybe_unused]] jobject obj) {
+    if (!stop_run) {
+        Claudhar::Shading::RequestMark();
+    }
+}
+
 void Java_org_citra_citra_1emu_NativeLibrary_playTimeManagerInit(JNIEnv* env, jobject obj) {
     play_time_manager = std::make_unique<PlayTime::PlayTimeManager>();
 }
