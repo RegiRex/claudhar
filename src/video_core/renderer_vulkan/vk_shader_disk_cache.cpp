@@ -124,13 +124,15 @@ std::optional<std::pair<u64, Shader* const>> ShaderDiskCache::UseProgrammableVer
 
             shader.program = std::move(program);
             const vk::Device device = parent.instance.GetDevice();
-            parent.shader_workers.QueueWork([device, &shader, this, spirv_id] {
-                auto spirv = CompileGLSL(shader.program, vk::ShaderStageFlagBits::eVertex);
-                AppendVSSPIRV(vs_cache, spirv, spirv_id);
-                shader.program.clear();
-                shader.module = CompileSPV(spirv, device);
-                shader.MarkDone();
-            });
+            // Claudhar: timed for the builds line, as the two shader stages below are.
+            parent.shader_workers.QueueWork(
+                parent.ledger.building_shaders.Timed([device, &shader, this, spirv_id] {
+                    auto spirv = CompileGLSL(shader.program, vk::ShaderStageFlagBits::eVertex);
+                    AppendVSSPIRV(vs_cache, spirv, spirv_id);
+                    shader.program.clear();
+                    shader.module = CompileSPV(spirv, device);
+                    shader.MarkDone();
+                }));
         }
 
         AppendVSConfigProgram(vs_cache, config, setup, config_hash, spirv_id);
@@ -159,28 +161,30 @@ std::optional<std::pair<u64, Shader* const>> ShaderDiskCache::UseFragmentShader(
     if (new_shader) {
         LOG_NEW_OBJECT(Render_Vulkan, "New FS config {:016X}", fs_config_hash);
 
-        parent.shader_workers.QueueWork([fs_config, user, this, &shader, fs_config_hash]() {
-            std::vector<u32> spirv;
-            const bool use_spirv = parent.profile.vk_use_spirv_generator;
-            if (use_spirv && !fs_config.UsesSpirvIncompatibleConfig()) {
-                spirv = SPIRV::GenerateFragmentShader(fs_config, parent.profile);
-                shader.module = CompileSPV(spirv, parent.instance.GetDevice());
-            } else {
-                const std::string code =
-                    GLSL::GenerateFragmentShader(fs_config, user, parent.profile);
-                spirv = CompileGLSL(code, vk::ShaderStageFlagBits::eFragment);
-                shader.module = CompileSPV(spirv, parent.instance.GetDevice());
-            }
-            shader.MarkDone();
+        // Claudhar: timed for the builds line.
+        parent.shader_workers.QueueWork(parent.ledger.building_shaders.Timed(
+            [fs_config, user, this, &shader, fs_config_hash]() {
+                std::vector<u32> spirv;
+                const bool use_spirv = parent.profile.vk_use_spirv_generator;
+                if (use_spirv && !fs_config.UsesSpirvIncompatibleConfig()) {
+                    spirv = SPIRV::GenerateFragmentShader(fs_config, parent.profile);
+                    shader.module = CompileSPV(spirv, parent.instance.GetDevice());
+                } else {
+                    const std::string code =
+                        GLSL::GenerateFragmentShader(fs_config, user, parent.profile);
+                    spirv = CompileGLSL(code, vk::ShaderStageFlagBits::eFragment);
+                    shader.module = CompileSPV(spirv, parent.instance.GetDevice());
+                }
+                shader.MarkDone();
 
-            if (user.IsCacheable()) {
-                // Only cache to disk if the user config is cacheable
-                AppendFSSPIRV(fs_cache, spirv, fs_config_hash);
-                FSConfigEntry entry{.version = FSConfigEntry::EXPECTED_VERSION,
-                                    .fs_config = fs_config};
-                AppendFSConfig(fs_cache, entry, fs_config_hash);
-            }
-        });
+                if (user.IsCacheable()) {
+                    // Only cache to disk if the user config is cacheable
+                    AppendFSSPIRV(fs_cache, spirv, fs_config_hash);
+                    FSConfigEntry entry{.version = FSConfigEntry::EXPECTED_VERSION,
+                                        .fs_config = fs_config};
+                    AppendFSConfig(fs_cache, entry, fs_config_hash);
+                }
+            }));
     }
 
     return std::make_pair(fs_config_hash, &shader);
@@ -214,23 +218,25 @@ std::optional<std::pair<u64, Shader* const>> ShaderDiskCache::UseFixedGeometrySh
         if (new_shader) {
             LOG_NEW_OBJECT(Render_Vulkan, "New GS config {:016X}", gs_config_hash);
 
-            parent.shader_workers.QueueWork([gs_config, this, &shader, gs_config_hash]() {
-                ExtraFixedGSConfig extra;
-                extra.use_clip_planes = parent.profile.has_clip_planes;
-                extra.separable_shader = true;
+            // Claudhar: timed for the builds line.
+            parent.shader_workers.QueueWork(
+                parent.ledger.building_shaders.Timed([gs_config, this, &shader, gs_config_hash]() {
+                    ExtraFixedGSConfig extra;
+                    extra.use_clip_planes = parent.profile.has_clip_planes;
+                    extra.separable_shader = true;
 
-                const auto code = GLSL::GenerateFixedGeometryShader(gs_config, extra);
-                const auto spirv = CompileGLSL(code, vk::ShaderStageFlagBits::eGeometry);
-                shader.module = CompileSPV(spirv, parent.instance.GetDevice());
-                shader.MarkDone();
+                    const auto code = GLSL::GenerateFixedGeometryShader(gs_config, extra);
+                    const auto spirv = CompileGLSL(code, vk::ShaderStageFlagBits::eGeometry);
+                    shader.module = CompileSPV(spirv, parent.instance.GetDevice());
+                    shader.MarkDone();
 
-                AppendGSSPIRV(gs_cache, spirv, gs_config_hash);
-                GSConfigEntry entry{
-                    .version = GSConfigEntry::EXPECTED_VERSION,
-                    .gs_config = gs_config,
-                };
-                AppendGSConfig(gs_cache, entry, gs_config_hash);
-            });
+                    AppendGSSPIRV(gs_cache, spirv, gs_config_hash);
+                    GSConfigEntry entry{
+                        .version = GSConfigEntry::EXPECTED_VERSION,
+                        .gs_config = gs_config,
+                    };
+                    AppendGSConfig(gs_cache, entry, gs_config_hash);
+                }));
         }
 
         return std::make_pair(gs_config_hash, &shader);

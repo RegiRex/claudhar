@@ -58,6 +58,14 @@ void DrawLedger::CountFrame(Clock::time_point now) {
         slow_frames += time > std::chrono::milliseconds{50};
         frames_over_100 += time > std::chrono::milliseconds{100};
         slowest_frame = std::max(slowest_frame, time);
+        if (time > std::chrono::milliseconds{50}) {
+            // What a frame that long drew, to test whether the long frames are the ones that
+            // draw with the ubershader.
+            slow_frame_time += time;
+            slow_drawn += Drawn() - frame_drawn;
+            slow_ubershader_gpu_vertices += ubershader_gpu_vertices - frame_ubershader_gpu_vertices;
+            slow_ubershader_cpu_vertices += ubershader_cpu_vertices - frame_ubershader_cpu_vertices;
+        }
         // The profile keeps what the frame was made of if it is the slowest so far.
         profile.EndFrame(now, time, frame_time);
         // The slowest whole second shows a short slowdown that the average hides.
@@ -79,6 +87,10 @@ void DrawLedger::CountFrame(Clock::time_point now) {
         }
     }
     last_frame = now;
+    // The next frame's draws are counted from here, whether or not this one was timed.
+    frame_drawn = Drawn();
+    frame_ubershader_gpu_vertices = ubershader_gpu_vertices;
+    frame_ubershader_cpu_vertices = ubershader_cpu_vertices;
 }
 
 std::string DrawLedger::Summary() const {
@@ -89,8 +101,7 @@ std::string DrawLedger::Summary() const {
         "compile_waits {}, skipped {}",
         requested, Drawn(), specialized_gpu_vertices, specialized_cpu_vertices,
         ubershader_gpu_vertices, ubershader_cpu_vertices, empty, invalid, cpu_vertex_fallbacks,
-        building.load(std::memory_order_relaxed),
-        building_ubershaders.load(std::memory_order_relaxed), compile_waits, Skipped());
+        building.Unfinished(), building_ubershaders.Unfinished(), compile_waits, Skipped());
 }
 
 std::string DrawLedger::Timings() const {
@@ -106,6 +117,33 @@ std::string DrawLedger::Timings() const {
                        pipelines_created, Ms(pipeline_time), slow_pipeline_creations,
                        Ms(slowest_pipeline), frames_over_20, frames_over_33, frames_over_100,
                        Diagnostics::Profile().SlowestFrameSummary());
+}
+
+std::string DrawLedger::TakeBuildsSummary() {
+    // A pipeline build waits for its shader modules on its builder thread, so its time is
+    // given with that part named; a shader module waits for nothing.
+    const auto pipelines = [](BuildTimes& builds) {
+        const BuildTimes::Finished done = builds.Take();
+        return fmt::format("{} built in {:.1f} ms of builder time, of that {:.1f} waiting for "
+                           "shader modules, the longest {:.1f} ms, the longest wait in the queue "
+                           "{:.1f} ms",
+                           done.builds, Ms(done.total), Ms(done.for_shaders), Ms(done.longest),
+                           Ms(done.longest_queued));
+    };
+    const std::string specialized = pipelines(building);
+    const std::string ubershaders = pipelines(building_ubershaders);
+    const BuildTimes::Finished shaders = building_shaders.Take();
+    return fmt::format(
+        "specialized pipelines: {}; GPU-vertex ubershader pipelines: {}; shader modules: {} "
+        "built in {:.1f} ms of builder time, the longest {:.1f} ms, the longest wait in the "
+        "queue {:.1f} ms; frames over 50 ms: {} lasting {:.0f} ms with {} draws, of them "
+        "ubershader GPU-vertex {} and ubershader CPU-vertex {}; the whole interval: {} draws, of "
+        "them ubershader GPU-vertex {} and ubershader CPU-vertex {}",
+        specialized, ubershaders, shaders.builds, Ms(shaders.total), Ms(shaders.longest),
+        Ms(shaders.longest_queued), slow_frames, Ms(slow_frame_time), slow_drawn,
+        slow_ubershader_gpu_vertices, slow_ubershader_cpu_vertices, Drawn() - logged_drawn,
+        ubershader_gpu_vertices - logged_ubershader_gpu_vertices,
+        ubershader_cpu_vertices - logged_ubershader_cpu_vertices);
 }
 
 bool DrawLedger::LogPeriodically(std::chrono::seconds interval, Clock::time_point now) {
@@ -143,16 +181,23 @@ bool DrawLedger::LogPeriodically(std::chrono::seconds interval, Clock::time_poin
     LOG_INFO(Render_Vulkan, "Claudhar seconds: {}", seconds);
     LOG_INFO(Render_Vulkan, "Claudhar commands: {}", commands);
     LOG_INFO(Render_Vulkan, "Claudhar threads: {}", threads);
+    // Claudhar log line, one per interval: the background builds that finished in it and the
+    // ubershader's share of the draws in its long frames.
+    LOG_INFO(Render_Vulkan, "Claudhar builds: {}", TakeBuildsSummary());
     if (!stalls.empty()) {
         // Claudhar log line: only in an interval in which a stream buffer stalled.
         LOG_INFO(Render_Vulkan, "Claudhar stream buffers: {}", stalls);
     }
     last_log = now;
     logged_drawn = Drawn();
+    logged_ubershader_gpu_vertices = ubershader_gpu_vertices;
+    logged_ubershader_cpu_vertices = ubershader_cpu_vertices;
     // second_frames and second_time are kept: the second in progress is rated when it ends.
     frames = slow_frames = frames_over_20 = frames_over_33 = frames_over_100 = pipeline_creations =
         pipelines_created = slow_pipeline_creations = 0;
-    frame_time = slowest_frame = cpu_vertex_time = pipeline_time = slowest_pipeline = {};
+    slow_drawn = slow_ubershader_gpu_vertices = slow_ubershader_cpu_vertices = 0;
+    frame_time = slow_frame_time = slowest_frame = cpu_vertex_time = pipeline_time =
+        slowest_pipeline = {};
     slowest_second = 0.0;
     return true;
 }

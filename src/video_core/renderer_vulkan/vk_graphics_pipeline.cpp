@@ -5,6 +5,7 @@
 
 #include <boost/container/static_vector.hpp>
 
+#include "claudhar/shading/draw_ledger.h"
 #include "common/alignment.h"
 #include "common/hash.h"
 #include "common/microprofile.h"
@@ -100,15 +101,32 @@ bool GraphicsPipeline::TryBuildCached() {
 }
 
 // Claudhar: replaces TryBuild; see the header. The worker waits for the shaders itself.
-void GraphicsPipeline::BuildInBackground(std::atomic<u32>& building) {
+// Claudhar: the build is timed for the builds line (0.0.10-alpha): nothing logged how long a
+// background build takes, and a draw uses the ubershader for as long as its specialized
+// pipeline is pending. One clock read here, once per pipeline, and two on the worker thread,
+// or three when it had to wait for a shader module.
+void GraphicsPipeline::BuildInBackground(Claudhar::Shading::BuildTimes& builds) {
     if (is_pending) {
         return;
     }
     is_pending = true;
-    building.fetch_add(1, std::memory_order_relaxed);
-    worker->QueueWork([this, &building] {
+    const auto queued = builds.Queue();
+    worker->QueueWork([this, &builds, queued] {
+        using Clock = Claudhar::Shading::BuildTimes::Clock;
+        const auto taken = Clock::now();
+        // Build waits for the shader modules itself. Waiting for them here first changes
+        // nothing in what the worker does and lets the time be split into waiting behind the
+        // shader workers and the driver creating the pipeline, which need different cures.
+        bool waited = false;
+        for (Shader* const shader : stages) {
+            if (shader && !shader->IsDone()) {
+                shader->WaitDone();
+                waited = true;
+            }
+        }
+        const auto ready = waited ? Clock::now() : taken;
         Build();
-        building.fetch_sub(1, std::memory_order_relaxed);
+        builds.Finish(queued, taken, ready, Clock::now());
     });
 }
 

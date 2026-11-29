@@ -6,9 +6,13 @@
 #include <algorithm>
 #include <chrono>
 #include <sstream>
+#include <string_view>
 #include <thread>
 #include <utility>
 #include <boost/container/static_vector.hpp>
+#ifdef __linux__
+#include <sys/resource.h> // Claudhar: getpriority, for the build threads' log lines.
+#endif
 
 #include "common/common_paths.h"
 #include "common/file_util.h"
@@ -93,6 +97,27 @@ std::string DriverName(std::span<const u8> pipeline_cache_uuid) {
         "{:016X}", Common::ComputeHash64(pipeline_cache_uuid.data(), pipeline_cache_uuid.size()));
 }
 
+/// Claudhar: has one thread of `workers`, the pool that builds `kind`, log how many threads
+/// the pool has and the nice value it runs at, read on that thread: a pool at normal priority
+/// sets none and keeps what its threads were started with, so only the thread itself knows.
+/// The 0.0.9 logs could not say why specialized builds were slow, and their four threads at
+/// nice 10 beside eight at nice 0 are one candidate. Called once per renderer, so once per
+/// game session, by the thread that creates it; the line is written from the worker thread.
+void LogBuildThreads(Common::ThreadWorker& workers, std::string_view kind) {
+    workers.QueueWork([kind, threads = workers.NumWorkers()] {
+#ifdef __linux__
+        // Linux and Android keep the nice value per thread; 0 names the calling one.
+        const int nice = getpriority(PRIO_PROCESS, 0);
+#else
+        const int nice = 0;
+#endif
+        // Claudhar log line: three per session, one for each pool that builds during play.
+        LOG_INFO(Render_Vulkan,
+                 "Claudhar build threads: {}: {} threads at nice {}, of {} hardware threads", kind,
+                 threads, nice, std::thread::hardware_concurrency());
+    });
+}
+
 template <u32 NumTex0>
 constexpr std::array<vk::DescriptorSetLayoutBinding, 3> TEXTURE_BINDINGS = {{
     {0, vk::DescriptorType::eCombinedImageSampler, NumTex0,
@@ -128,6 +153,10 @@ PipelineCache::PipelineCache(const Instance& instance_, Scheduler& scheduler_,
           instance, vk::ShaderStageFlagBits::eVertex,
           GLSL::GenerateTrivialVertexShader(instance.IsShaderClipDistanceSupported(), true)} {
     scheduler.RegisterOnDispatch([this] { update_queue.Flush(); });
+    // Claudhar: the pools whose builds the builds line times, named as that line names them.
+    LogBuildThreads(pipeline_workers, "specialized pipelines");
+    LogBuildThreads(uber_workers, "GPU-vertex ubershader pipelines");
+    LogBuildThreads(shader_workers, "shader modules");
     profile = Pica::Shader::Profile{
         .enable_accurate_mul = false,
         .has_separable_shaders = true,

@@ -46,6 +46,12 @@ private:
 
 } // namespace Common
 
+// Claudhar: the counts and times of one kind of background build; see
+// claudhar/shading/draw_ledger.h.
+namespace Claudhar::Shading {
+class BuildTimes;
+}
+
 namespace Vulkan {
 
 class Instance;
@@ -328,9 +334,11 @@ public:
     /// pipeline cache). Returns true when the pipeline is ready. Emulation thread only.
     bool TryBuildCached();
 
-    /// Queues the pipeline to be built on a worker thread, once; `building` counts queued
-    /// builds that have not finished. Emulation thread only.
-    void BuildInBackground(std::atomic<u32>& building);
+    /// Queues the pipeline to be built on a worker thread, once. Emulation thread only.
+    /// Claudhar: `builds` counts the queued builds that have not finished, as the counter
+    /// passed before did, and now also gets from the worker thread how long the build waited
+    /// in the queue, waited for its shader modules and took. It must outlive the build.
+    void BuildInBackground(Claudhar::Shading::BuildTimes& builds);
 
     /// Claudhar: true once BuildInBackground queued it, until IsDone. Emulation thread only.
     [[nodiscard]] bool IsQueued() noexcept {

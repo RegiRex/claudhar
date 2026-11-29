@@ -354,6 +354,19 @@ private:
 /// The emulation thread's profile. Emulation thread only.
 FrameProfile& Profile();
 
+/// Raises `longest`, a longest time kept as one atomic count of the clock's ticks, to `time`
+/// unless it is already as long. Any thread: several may raise the same value at once, and
+/// another may take it with an exchange that puts zero back. A take in between makes the
+/// compare-exchange fail, and the next round compares with zero, so no time is lost and none
+/// is put back over a longer one. The order is relaxed: nothing else depends on the value.
+inline void RaiseLongest(std::atomic<FrameProfile::Clock::rep>& longest,
+                         FrameProfile::Clock::duration time) {
+    FrameProfile::Clock::rep seen = longest.load(std::memory_order_relaxed);
+    while (seen < time.count() &&
+           !longest.compare_exchange_weak(seen, time.count(), std::memory_order_relaxed)) {
+    }
+}
+
 /// The longest times on the present threads, which run apart from the emulation thread: one
 /// per window, taking finished frames, copying each to a swapchain image and presenting it.
 /// They hold the lock that the Vulkan worker needs for its own queue submits while they
@@ -362,9 +375,9 @@ FrameProfile& Profile();
 ///
 /// Written by the present threads (by the emulation thread instead when asynchronous
 /// presentation is off); taken by the emulation thread once per log interval. Each value is
-/// one atomic: a writer raises it with a compare-exchange loop, since two windows may write
-/// at once, and the reader takes it with an exchange that puts zero back, so a time is
-/// reported in exactly one interval. The order is relaxed: nothing else depends on it.
+/// one atomic: a writer raises it with RaiseLongest, since two windows may write at once, and
+/// the reader takes it with an exchange that puts zero back, so a time is reported in exactly
+/// one interval.
 class PresentTimes {
 public:
     using Clock = FrameProfile::Clock;
@@ -372,12 +385,12 @@ public:
     /// A present thread held the submit lock for `time`, across its queue submit and
     /// vkQueuePresentKHR.
     void NoteLockHeld(Clock::duration time) {
-        Raise(longest_lock, time);
+        RaiseLongest(longest_lock, time);
     }
 
     /// A present thread's vkAcquireNextImageKHR took `time`.
     void NoteAcquire(Clock::duration time) {
-        Raise(longest_acquire, time);
+        RaiseLongest(longest_acquire, time);
     }
 
     /// The longest lock hold since the last call. Emulation thread.
@@ -391,19 +404,8 @@ public:
     }
 
 private:
-    using Ticks = Clock::duration::rep;
-
-    /// Raises `longest` to `time` unless it is already as long. A reader that takes the
-    /// value in between makes the exchange fail, and the next round compares with zero.
-    static void Raise(std::atomic<Ticks>& longest, Clock::duration time) {
-        Ticks seen = longest.load(std::memory_order_relaxed);
-        while (seen < time.count() &&
-               !longest.compare_exchange_weak(seen, time.count(), std::memory_order_relaxed)) {
-        }
-    }
-
-    std::atomic<Ticks> longest_lock{0};
-    std::atomic<Ticks> longest_acquire{0};
+    std::atomic<Clock::rep> longest_lock{0};
+    std::atomic<Clock::rep> longest_acquire{0};
 };
 
 /// The present threads' longest times; see PresentTimes for who may call what.
