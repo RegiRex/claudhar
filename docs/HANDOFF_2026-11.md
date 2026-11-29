@@ -1,6 +1,13 @@
 > Note (2026-11-28): the three log scripts this file says are "not in the repo" now live in
 > `tools/claudhar/logs/`. Tables made from device logs go in `docs/device_logs/`; raw logs are not kept.
 
+> Note (2026-11-29): three statements below are out of date since 0.0.10-alpha. Device logs
+> are `log/claudhar_<application ID>_<date>_<time>.txt`, one per start of the app and never
+> renamed, not `azahar_log.txt` and `azahar_log.old.txt`. Background build times are logged
+> again, in the `Claudhar builds:` line. And the raw 0.0.9 logs are kept, in
+> `docs/device_logs/raw`. The log lines are described under Counters in
+> `docs/PHASE1_UBERSHADER.md`.
+
 # Claudhar handoff summary (2026-11-28)
 
 Written by the cloud session for the local Claude Code session that asked for a handoff.

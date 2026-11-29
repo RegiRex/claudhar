@@ -128,63 +128,259 @@ the internal resolution.
 
 ## Counters
 
-Every 10 seconds the log has lines like
+Every 10 seconds of play the log has lines like these (0.0.10-alpha; the lines are from the
+made-up sample log in `tools/claudhar/logs/testdata`, written by the code that writes them
+in the app, and measure nothing):
 
 ```
-Claudhar shading: requested 120654, drawn 120344 (specialized GPU-vertex 101200, specialized
-CPU-vertex 15022, ubershader GPU-vertex 3890, ubershader CPU-vertex 232), empty 310,
-invalid 0, CPU-vertex fallbacks 120, building: specialized 4, GPU-vertex ubershader 0,
-compile_waits 0, skipped 0
-Claudhar timing: 897 frames in 10.0 s, speed 150%, slowest second 121%; slowest frame 21
-ms, 0 over 50 ms; CPU vertex shading of fallbacks 35 ms; pipeline cache lookups on the
-emulation thread 41 (38 found) in 9.6 ms, 0 over 2 ms, slowest 0.4 ms
-Claudhar frame: 11.1 ms per frame: guest CPU and services 6.0, GPU commands 3.9 (CPU
-vertex shading 0.4 for 310 vertices), presenting 1.1, frame limiter 0.1; waits per frame
-for the GPU 0.05 ms, the Vulkan worker 0.40 ms, a free presentation frame 0.10 ms; per
-frame 14.2 render passes (6.1 on the same target as the one before) and 3.1 texture
-uploads; in all 12 GPU waits and 3 texture downloads (48 KiB); passes ended per frame by:
-another target 6.0, a clear or load change 2.1, uploads 3.1, submits 2.0, presenting 1.0,
-draw area changes inside a pass 4.0
-Claudhar memory: GPU 224 MiB allocated by the renderer (no driver total); process 1630 MiB
-resident, device 9504 MiB available
+Claudhar shading: requested 444840, drawn 444840 (specialized GPU-vertex 420768, specialized
+CPU-vertex 0, ubershader GPU-vertex 21240, ubershader CPU-vertex 2832), empty 0, invalid 0,
+CPU-vertex fallbacks 2832, building: specialized 2, GPU-vertex ubershader 0, compile_waits
+0, skipped 0
+Claudhar timing: 1011 frames in 10.0 s, speed 169%, slowest second 123%; slowest frame 180
+ms, 9 over 50 ms; CPU vertex shading of fallbacks 453 ms; pipeline cache lookups on the
+emulation thread 1 (1 found) in 2.4 ms, 1 over 2 ms, slowest 2.4 ms; frames over 20 ms 11,
+over 33 ms 11, over 100 ms 9; the slowest frame ended 0.2 s into the interval: guest CPU and
+services 29.6 ms, GPU commands 30.4, presenting 120.0, frame limiter 0.0; in it waits for
+the GPU 2.5 ms, the Vulkan worker 118.0, a free presentation frame 0.0, 0 texture uploads
+and 2 new images
+Claudhar frame: 9.9 ms per frame: guest CPU and services 4.2, GPU commands 3.1 (CPU vertex
+shading 0.4 for 112 vertices), presenting 2.5, frame limiter 0.0; waits per frame for the
+GPU 0.02 ms, the Vulkan worker 2.22 ms, a free presentation frame 0.01 ms; per frame 3.0
+render passes (1.0 on the same target as the one before) and 0.0 texture uploads; in all 9
+GPU waits and 0 texture downloads (0 KiB); passes ended per frame by: another target 1.0,
+clears 1.0, blits 0.5, uploads 0.0, new surfaces 0.0, presenting 1.0, draw area changes
+inside a pass 0.3
+Claudhar seconds: frames, draws, then per frame ms, guest, GPU commands, CPU vertex shading,
+presenting, limiter, GPU wait, worker wait, presentation wait, worker busy, unfinished
+submissions, passes, draw area changes, vertex KiB: 74 32560 13.62 4.69 3.74 1.42 5.19 0.00
+0.07 4.84 0.01 6.13 1.2 3.0 0 380; 74 32560 13.62 4.69 3.74 1.42 5.19 0.00 0.07 4.84 0.01
+6.13 1.3 3.0 0 380; ...
+Claudhar commands: GPU commands per frame: command lists 2.72 ms, memory fills 0.30, display
+transfers and texture copies 0.10, DMA 0.00; vertex data copied for GPU-vertex draws per
+frame: 380 KiB, a span of 8360 vertices
+Claudhar threads: the Vulkan worker per frame: busy 4.45 ms, of that 1.19 in queue submits
+and 0.02 waiting for the submit lock; submissions the GPU had not finished at the end of a
+frame 1.2; longest single waits of the emulation thread: for the GPU 2.5 ms, the Vulkan
+worker 118.0, a free presentation frame 0.0; present threads: longest hold of the submit
+lock 2.7 ms, longest image acquire 0.6
+Claudhar builds: specialized pipelines: 4 built in 2548.0 ms of builder time, of that 900.0
+waiting for shader modules, the longest 862.0 ms, the longest wait in the queue 1200.0 ms;
+GPU-vertex ubershader pipelines: 1 built in 1900.0 ms of builder time, of that 1200.0
+waiting for shader modules, the longest 1900.0 ms, the longest wait in the queue 4.1 ms;
+shader modules: 8 built in 3240.0 ms of builder time, the longest 720.0 ms, the longest wait
+in the queue 105.0 ms; frames over 50 ms: 9 lasting 1620 ms with 3960 draws, of them
+ubershader GPU-vertex 2700 and ubershader CPU-vertex 360; the whole interval: 444840 draws,
+of them ubershader GPU-vertex 21240 and ubershader CPU-vertex 2832
+Claudhar stream buffers: waits for the GPU before a part of a stream buffer was used again,
+by buffer: vertices and indices 3, texture uploads 2
+Claudhar memory: GPU 480 MiB in use of a 10063 MiB budget; process 1094 MiB resident, device
+9887 MiB available
 ```
 
-(The figures are an illustration of the format, not a measurement.)
+The lines come in that order. The stream buffers line is written only in an interval in
+which a buffer stalled. Four more lines are written when something happens, not every 10
+seconds:
 
-`compile_waits` and `skipped` must be 0. Every draw the renderer is asked for is counted
-as requested and again by its outcome; `skipped` is the difference, so a draw dropped by
-any path shows up there. A compile wait also logs the pipeline state the driver could not
-create from its cache, so the preparation can be extended to cover it. `CPU-vertex
-fallbacks` counts GPU-vertex draws shaded on the CPU because no pipeline for them was
-built yet; each is requested and drawn once, on the CPU. `building` counts the pipelines
-queued on worker threads and not finished.
+```
+Claudhar mark: 3.3 s and 409 frames into the interval; requested 1139800, drawn 1139800
+(specialized GPU-vertex 1115728, ... compile_waits 0, skipped 0
+Claudhar build threads: specialized pipelines: 4 threads at nice 10, of 8 hardware threads
+Claudhar swapchain: 1920x1080, 4 images, present mode Immediate (VSync setting off, frame
+limit 100%)
+Claudhar image: creating a 1600x960 image with 1 levels and 1 layers (6144 KiB) took 3.4 ms;
+GPU memory: 736 MiB in use of a 10063 MiB budget
+```
 
-The timing line covers the same 10 seconds and shows what slows the game down without
-breaking a rule. The renderer presents a frame for every 3DS screen refresh (59.83 per
-second), so frames per second give the emulation speed; the slowest whole second shows a
-short slowdown that the average hides. Time the emulation spent paused is left out
+The shading, timing, frame and memory lines keep the text they had in 0.0.9-alpha; what is
+new in the timing line follows its old end, and the frame line has one more cause in its
+list. The scripts in `tools/claudhar/logs` read all of them (`ledger3.py`, with `--frame`
+and `--seconds`; `results.py` for a row of `docs/device_logs/results.csv`).
+
+**Shading.** `compile_waits` and `skipped` must be 0. Every draw the renderer is asked for
+is counted as requested and again by its outcome; `skipped` is the difference, so a draw
+dropped by any path shows up there. A compile wait also logs the pipeline state the driver
+could not create from its cache, so the preparation can be extended to cover it.
+`CPU-vertex fallbacks` counts GPU-vertex draws shaded on the CPU because no pipeline for
+them was built yet; each is requested and drawn once, on the CPU. `building` counts the
+pipelines queued on worker threads and not finished. The counters are cumulative; the
+emulation thread counts them.
+
+**Timing.** The timing line covers the same 10 seconds and shows what slows the game down
+without breaking a rule. The renderer presents a frame for every 3DS screen refresh (59.83
+per second), so frames per second give the emulation speed; the slowest whole second shows
+a short slowdown that the average hides. Time the emulation spent paused is left out
 (0.0.3-alpha; before, a pause showed as one long frame). Then come the time the emulation
 thread spent shading fallback draws' vertices, and the pipelines it created itself from the
-driver cache, which should each take well under a millisecond.
+driver cache, which should each take well under a millisecond. All of it is measured on the
+emulation thread, by the draw ledger at the end of each frame.
 
-The frame line (0.0.7-alpha) splits the same frames' time on the emulation thread, which
-until Phase 2 runs the whole 3DS: the GPU commands the game asked for (command lists, memory
-fills, display transfers, texture copies, DMA), with the CPU vertex shading inside them;
-presenting the frame, without the frame limiter's sleep, which is time to spare; and the
-rest, which is the guest CPU with the kernel and services. The waits are inside those
-phases: for the host GPU to finish work (texture downloads, full stream buffers), for the
-Vulkan worker thread to record what is queued (once per frame) and for a free presentation
-frame. Render passes count because a tiled phone GPU loads and stores a pass's targets,
-which costs more the higher the resolution; "on the same target" counts passes that resume
-the framebuffer of the pass before, ended by a transfer or a different draw area. Waits
-for the GPU and texture downloads are rare, so they are counted over the whole interval
-rather than per frame; each download waits for the GPU to finish everything before it. The
-memory line gives the GPU memory the process holds, from the driver
+From 0.0.10-alpha the line goes on:
+
+- **Frames over 20, 33 and 100 ms.** Each count includes the longer frames, as "over 50 ms"
+  always did, so the frames between 20 and 33 ms are the first less the second. A frame at
+  full speed is 16.7 ms; a frame over 33 ms took more than two refreshes. Until now only
+  frames over 50 ms were counted, and Xenoblade's 32-50 ms frames in an 8 ms average were
+  one maximum per interval.
+- **The slowest frame's make-up:** when it ended, counted in frame time from the interval's
+  start, and its own guest, GPU commands, presenting and limiter times, which add up to its
+  length; the three waits inside those; and the textures uploaded and Vulkan images created
+  in it. Read it to see which phase held a long frame: a wait for the worker or the GPU,
+  the game's own work, or a frame in which images were made. "New images" counts every
+  image created with its memory; the frame line's "new surfaces" counts only creations
+  that ended an open pass, so the two need not agree. The first frame of a session and a
+  frame that spans a pause are never the slowest. The renderer counts a frame from inside
+  the presenting phase, so the part of presenting after that point, with the limiter's
+  sleep, belongs to the next frame.
+- **The slowest second** now rates every second. Seconds are counted in frame time and run
+  on across a log line, so the second a line falls into is rated in the interval it ends
+  in. Before, the frames after an interval's last whole second were rated nowhere.
+
+**Frame.** The frame line (0.0.7-alpha) splits the same frames' time on the emulation
+thread, which until Phase 2 runs the whole 3DS: the GPU commands the game asked for (command
+lists, memory fills, display transfers, texture copies, DMA), with the CPU vertex shading
+inside them; presenting the frame, without the frame limiter's sleep, which is time to
+spare; and the rest, which is the guest CPU with the kernel and services. The waits are
+inside those phases: for the host GPU to finish work (texture downloads, full stream
+buffers), for the Vulkan worker thread to record what is queued (once per frame) and for a
+free presentation frame. Render passes count because a tiled phone GPU loads and stores a
+pass's targets, which costs more the higher the resolution; "on the same target" counts
+passes that resume the framebuffer of the pass before, ended by a transfer or a different
+draw area. Waits for the GPU and texture downloads are rare, so they are counted over the
+whole interval rather than per frame; each download waits for the GPU to finish everything
+before it.
+
+The causes that ended passes (0.0.8-alpha) are, in the line's order: another target, the
+same image with depth or colour added or dropped, a clear or load change, a copy of a
+sampled target, clears, texture copies, blits, mipmaps, uploads, downloads, new surfaces,
+submits, presenting. A cause that did not occur is left out. The second is new in
+0.0.10-alpha: the next draw went to a framebuffer with the same colour image and a depth
+image added or taken away, or the same depth image and the colour image added or taken
+away. Until then it was counted under "another target", so "another target" in an older
+log is the sum of the two in a new one. Its count per frame is how many passes a renderer
+that kept one pass across such draws could save at most. It compares images, not
+framebuffers, and neither pass may be a shadow pass.
+
+**Seconds** (0.0.10-alpha). The same split for every second of the interval, so that a slow
+second can be compared with its neighbours. The line states the order of its figures once
+and then gives sixteen figures per second, seconds separated by semicolons: the second's
+frames and draws, then per frame its length in ms, the guest's share, GPU commands, CPU
+vertex shading, presenting without the limiter, the limiter, the waits for the GPU, the
+worker and a presentation frame, the worker's busy time, the submissions the GPU had not
+finished, render passes, draw area changes and KiB of vertex data. A second's length is its
+frames times its ms per frame, and its speed 100 times its frames over 59.83 times that
+length. The draw ledger ends a second when a second of frame time has passed, so a second
+at 200% holds about 120 frames. The last row is usually short: the frames since the last
+whole second. The first row of the next line is the rest of that second, and "slowest
+second" rates the two together in the later interval; `ledger3.py --seconds` joins them. A
+line has at most 12 rows; in an interval much longer than 10 seconds (a game that draws
+nothing for a while) the twelfth covers the rest. A second that holds a pause has that
+frame's work without its time, and a session's first second counts the draws made before
+its first timed frame.
+
+**Commands** (0.0.10-alpha). "GPU commands" of the frame line in its four parts, per frame:
+command lists (the draws with their state, uniforms and textures), memory fills (the game
+clearing a buffer), display transfers and texture copies, and DMA requests. They are the
+four places where the phase was already timed, so they sum to the frame line's figure. Then
+the vertex data the emulation thread copied for GPU-vertex draws: KiB per frame, and the
+number of vertices that is. A draw copies every vertex from the lowest index it uses to the
+highest, whether it uses them or not, so a draw that picks a few vertices out of a large
+mesh copies as much as one that uses them all. If "command lists" rises and falls with
+vertex KiB at equal draws, that copy is a cost worth removing; if fills or transfers move,
+the time is not in the draws.
+
+**Threads** (0.0.10-alpha). The frame line only has the emulation thread's waits; this line
+has what the renderer's other threads did.
+
+- **The Vulkan worker**, per frame: the time it spent executing recorded commands, and
+  inside that the time in queue submits and the time it waited for the lock a submit needs.
+  The worker thread adds these up as it goes (three atomic sums) and the emulation thread
+  takes them once per frame, after its wait for the worker. "In queue submits" is ending
+  the command buffer, taking a fence and `vkQueueSubmit` together. A worker busy for most
+  of the frame is the limit itself; a large share in submits points at the driver holding
+  the submit back; a large lock wait points at the present threads, which hold that lock
+  while they submit and present.
+- **Unfinished submissions:** how many submissions the GPU had not finished at the end of a
+  frame, read once per frame by the emulation thread and averaged. A figure that climbs
+  with the wait for the worker says the GPU is behind. It counts submissions, not frames:
+  Qualcomm's driver is given a submit at the end of every pass of more than 20 draws, so
+  its figure is naturally higher than Turnip's and the two drivers cannot be compared by
+  it. On the Thor it is current with both drivers; on a device that uses timeline
+  semaphores it is only as fresh as the last submit or wait.
+- **The longest single wait** of each of the emulation thread's three kinds in the
+  interval. The frame line's averages cannot tell one wait of 100 ms from a thousand of
+  0.1 ms.
+- **The present threads:** the longest time one held the submit lock across its own submit
+  and `vkQueuePresentKHR`, and the longest `vkAcquireNextImageKHR`. The present threads
+  raise the two figures and the emulation thread takes them once per interval. Either at
+  10 ms or more is a display or driver stall on the present side.
+
+**Builds** (0.0.10-alpha). A draw uses the ubershader exactly while its specialized
+pipeline is being built, so these times set how long a cold start stalls. For specialized
+pipelines, GPU-vertex ubershader pipelines and shader modules the line gives the builds
+that finished in the interval: how many, the builder threads' time for them from taking a
+build to finishing it, for pipelines the part of that spent waiting for the build's shader
+modules, the longest single build, and the longest time a build waited in the queue before
+a thread took it. Builder time is summed over threads that work in parallel, so it can
+exceed the interval; a pipeline's own compile is its builder time less the wait for shader
+modules. Long builds with short queue waits mean the driver's compile is slow; long queue
+waits mean builds pile up behind too few or too slow threads; a large wait for shader
+modules means pipeline threads sit behind the shader pool. The builder threads write the
+figures (atomics) and the emulation thread takes them once per interval, one after another,
+so a build that finishes at that instant can show its count in one line and its time in the
+next. The first builds line of a session also covers the builds queued while the game
+loaded. Builds that finish after a session's last periodic line are not logged.
+
+The line ends with the frames over 50 ms (the same count as in the timing line), their
+total time, the draws in them and how many of those used the ubershader with GPU and with
+CPU vertices, and then the same three draw counts for the whole interval. If the
+ubershader's share of the draws in long frames is far above its share overall, the long
+frames are the ubershader's. "The whole interval" counts every draw since the last line,
+also those of a frame left out of the timings.
+
+**Stream buffers** (0.0.10-alpha). The renderer writes vertices, uniforms, lookup tables
+and texture data into seven ring buffers; one that has wrapped waits for the GPU before it
+reuses a part the GPU may still read. Each such wait is in the frame line's "GPU waits";
+this line names the buffer: vertices and indices, uniforms, procedural texture tables,
+lighting and fog tables, texture uploads, texture downloads, screen rectangles. It is
+written only when a count is not zero. Counted on the emulation thread.
+
+**Memory.** The memory line gives the GPU memory the process holds, from the driver
 (`VK_EXT_memory_budget`), or the renderer's own allocations where the driver does not
 report it, then the process's resident memory and the device's available memory.
 
-The log file is flushed whenever its queue runs empty (0.0.2-alpha), so after a crash it
-ends where the game stopped. It used to be flushed only at errors.
+**Mark** (0.0.10-alpha). Written when turbo is switched on or off during a game, at the end
+of the emulation thread's next frame, after the app's own `[Turbo] turbo on` or `off` line:
+how far into the interval the moment is, in seconds of frame time and in frames, and the
+shading line's counters as they stand. The difference between two marks, or between a mark
+and the shading lines around it, is what was drawn in the marked stretch and with which
+shaders; the frame count places the mark among the rows of the next seconds line. A toggle
+while no game runs, while one loads, or at a game's start (which switches turbo off) writes
+no mark; a toggle while paused writes it at the first frame after.
+
+**Build threads** (0.0.10-alpha). Three lines when a game's renderer is created, one for
+each pool that builds during play, written by a thread of that pool: its thread count, the
+nice value that thread reads for itself, and the device's hardware threads. The pools that
+only work while a game loads are not listed.
+
+**Swapchain** (0.0.10-alpha). One line for every swapchain created: its size, image count
+and present mode, with the VSync setting and the speed limit at that moment. The mode
+decides whether presenting can wait for a display refresh, and the image count how many
+frames can be queued before the emulation thread waits for a free one.
+
+**Image** (0.0.10-alpha). Written only when creating or destroying an image with its memory
+takes over 2 ms: what was done, the image's size, its memory in KiB, the time, and the GPU
+memory in use afterwards. The allocator hands images parts of blocks of up to 256 MiB, and
+a block coming or going shows in the last figure. Timed on the emulation thread, which
+creates and destroys every image.
+
+**The log files.** Since 0.0.10-alpha every process of the app writes its own file in the
+data folder's `log` directory, `claudhar_<application ID>_<start date and time>.txt`, which
+is never renamed; a start keeps this application's newest 8 and removes its older ones,
+naming each in the new log. The build and device lines (`Azahar Version:` and the lines
+after it) are written when the file is created, so every log has them. The file is flushed
+whenever its queue runs empty (0.0.2-alpha), so after a crash it ends where the game
+stopped. It used to be flushed only at errors.
 
 ## Matching Azahar's shaders
 
@@ -580,3 +776,127 @@ and not one long frame.
 - Each first interval after a cache deletion has `Run out of pools` bursts (253 lines in
   the first log), and the GPU figure in Xenoblade flips between 224 and 480 MiB as a
   256 MiB block is freed and allocated again. Their cost is not measured.
+
+### Measurements, log files and two fixes (0.0.10-alpha)
+
+0.0.9 moved the limit: Xenoblade and Sonic are held by the emulation thread, Dark Moon by
+the GPU, and what the owner feels (stalls in cold starts, long frames, slow seconds, a
+slowdown looking at the sky or the ground) happens inside the 10-second averages. The six
+investigations of the 0.0.9 logs found candidates for each and could prove none, because
+the log does not record them. So this build changes no speed on purpose. It makes the logs
+safe from each other, fixes two defects found by reading, and measures what the next
+changes need to be chosen by (`docs/PROPOSAL_0.0.10.md`).
+
+**Log files.**
+
+- **One file per process.** Each process of the app writes
+  `log/claudhar_<application ID>_<yyyy-mm-dd_hh-mm-ss>.txt` in the data folder, named with
+  its local start time and never renamed
+  (`claudhar_io.github.regirex.claudhar.app_2026-11-29_07-05-09.txt`). Until now every
+  build on a folder wrote `azahar_log.txt` and each start renamed the last log and deleted
+  the one before, which is how a Dark Moon session was lost when 0.0.7 and 0.0.9 shared a
+  folder. A start keeps its own file and the 7 other files of the same application ID that
+  were written last, and removes that ID's older ones, each named in the new log. It
+  touches nothing else: not `azahar_log.txt` or `azahar_log.old.txt`, not crash reports,
+  not another application ID's logs, not a copy with a changed name. Two starts within one
+  second share a file (it is opened for appending). The native side names and prunes
+  (`Common::Log::InitializeForProcess`), which is tested on the host. The app no longer
+  writes `azahar_log.txt`.
+- **Share Log** sends this process's file once a game has started in it, and before that
+  the newest other file of this application, which is the previous start's. **The crash
+  report** takes its log lines from this application's files only: the newest other than
+  the running process's that was last written before this process started and within 10
+  minutes of the crash.
+- **The build line is in every log.** `Azahar Version:` and the device lines are written
+  when the log file is created. They were written when the app started, which in the first
+  process after setup was before there was a log file, so that log named no build.
+- **A turbo toggle during a game writes a `Claudhar mark:` line** with the ledger's
+  counters ("Counters" above), one frame after the `[Turbo]` line.
+
+**Two defects, both in code inherited from Azahar. No log showed either and no visible
+effect is claimed for the fixes.**
+
+- **The barrier at the end of a pass named the wrong images.** When a pass ends, the
+  renderer records an access barrier for its attachments (writes as an attachment, or
+  image stores for a shadow pass, before later sampling and transfer reads). The images
+  for it were kept beside the pass and were set to the next framebuffer's before the open
+  pass was ended. So a draw to another target ended the pass with a barrier that named the
+  new target's images; the new pass then held none until its second draw, so a pass of one
+  draw ended by an upload, a clear, a copy, presenting or a submit got no barrier; and the
+  passes of the depth-stencil blit and the texture filters never got one. The images,
+  their aspects and the shadow flag are now part of the pass that is begun
+  (`RenderPass` in `vk_render_manager.h`), `EndRendering` reads them from the pass it
+  ends, and the blit helper names its passes' images. Dark Moon changes target 17-60
+  times per frame, each time with the wrong images. Which passes begin and end is
+  unchanged.
+- **A draw could be recorded outside its pass.** `RasterizerVulkan::Draw` began the pass
+  and then mapped the vertex and index stream buffer, for the indices of a GPU-vertex draw
+  or the vertices of a CPU-vertex draw. Once that buffer has wrapped, mapping waits for
+  the GPU, and if the part to reuse was written for commands not yet submitted it submits
+  them first, which ends the open pass and starts a command buffer with nothing bound. An
+  indexed GPU-vertex draw was then recorded outside a pass; a CPU-vertex draw also
+  without its pipeline, descriptor sets and dynamic state, which had been bound before
+  the map. It needs the whole 64 MiB buffer written between two submits, would not have
+  counted as `skipped`, and prints as "submits" among the pass ends, which none of the 133
+  frame lines of the 0.0.9 logs has. `Draw` now uploads the indices or the vertices first,
+  begins the pass again if it is no longer open (one comparison per draw), and only then
+  binds and records. When nothing is submitted the commands are the same as before, in
+  the same order.
+
+**Measurements.** Every one uses a timing point that existed or adds two clock reads to a
+step that happens a few times per frame or less; none logs or allocates per draw. Per draw
+the build adds two additions (the vertex data) and the comparison above. What each line
+and figure means is under "Counters"; what each is for:
+
+- **Each second** (`Claudhar seconds:`), with every second rated: where the time of a slow
+  second goes, for Xenoblade's seconds 30-45% below their interval and the sky and ground
+  report.
+- **The slowest frame's make-up and frames over 20, 33 and 100 ms** (timing line): which
+  phase holds the 32-50 ms frames that occur with no shader work.
+- **"GPU commands" in four parts and the vertex data copied** (`Claudhar commands:`):
+  whether Xenoblade's unexplained 1-2 ms per frame is in the draws, and whether it follows
+  the vertex copy. Decides whether to copy only the vertices a draw uses.
+- **The Vulkan worker, unfinished submissions, longest waits, the present threads**
+  (`Claudhar threads:`) and the present mode (`Claudhar swapchain:`): whether the worker,
+  the driver's submit, the present lock or the GPU holds a frame, for Dark Moon's worker
+  wait and for the long frames. Decides whether the per-frame wait for the worker has
+  room.
+- **Build times per pool and the ubershader's draws in frames over 50 ms**
+  (`Claudhar builds:`, `Claudhar build threads:`): how long a specialized pipeline takes
+  to build during play, how long it waits for a thread and for its shader modules, and
+  whether cold Dark Moon's frames of 150-590 ms are the ubershader's. Decides how to
+  shorten cold-start stalls.
+- **"Another target" split:** how many of Dark Moon's 17-60 target changes per frame only
+  add or drop depth or colour on the same image, which is the most one pass across such
+  draws could save.
+- **Rare events:** image memory that takes over 2 ms to create or free
+  (`Claudhar image:`), for the 256 MiB block Xenoblade frees and allocates again, and the
+  stream buffer behind a wait for the GPU (`Claudhar stream buffers:`).
+
+Values written by other threads are atomics: the worker's three sums (taken by the
+emulation thread once per frame), the present threads' two maxima and the builders'
+figures (taken once per interval). The two that are more than a sum, the shared maximum
+and the build figures, were run under ThreadSanitizer on the host.
+
+**Scripts.** `ledger3.py` tabulates the new lines (its tables for older logs are unchanged
+byte for byte on the two 0.0.9 logs) and `--seconds` prints one row per second, with a mark
+on seconds 15% or more below their interval's median. The new `results.py` prints a
+session's row of `docs/device_logs/results.csv`, leaving out the first 20 seconds of every
+session; it reproduces five of the ten 0.0.9 rows figure for figure and differs in the
+others for the reasons in its header. `check_parsers.py` runs all the scripts over a sample log in the new
+formats (`tools/claudhar/logs/testdata`).
+
+**Found and left alone.** On drivers that are given a submit at the end of a pass
+(Qualcomm's and ARM's), a pass of more than 20 draws that is ended from inside a submit
+begins a second submit, which is sent first with the later tick; the outer one then follows
+with the earlier tick. On a timeline semaphore that order is invalid; what follows from it
+with fences, which both of the Thor's drivers use, was not traced. It is inherited, needs
+the same rare submit with a pass open as the second defect, and is not changed in this
+build. Also not in this build: the game's own frame rate (the log counts
+screen refreshes), and build figures for the stretch after a session's last 10-second line.
+
+Checked on the host only: the build, 88 C++ tests (the frame profile, the ledger with made-up
+frame times and builds, the log file names and pruning) and the scripts over the sample
+log. No host test runs the Vulkan renderer, so the two fixes and the timing hooks in the
+renderer were checked by the compiler and by reading. The Kotlin and JNI changes were read,
+not compiled; CI builds them. Not yet run on a device.

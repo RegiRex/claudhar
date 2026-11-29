@@ -70,7 +70,7 @@ key) installs over no other build.
 
 ## Checking the no-pause rules
 
-While a game runs, the log (Options → Share log) gets three lines every 10 seconds:
+While a game runs, the log gets a group of lines every 10 seconds, among them:
 
 ```
 Claudhar shading: requested ..., drawn ... (specialized GPU-vertex ..., specialized
@@ -82,9 +82,17 @@ Claudhar memory: GPU ... MiB in use of a ... MiB budget
 
 `compile_waits` and `skipped` must stay 0. Anything else is a bug worth reporting with
 the log. The timing line shows the emulation speed, slow frames and what the emulation
-thread spent its time on, and the memory line the GPU memory in use; see
-[Phase 1](docs/PHASE1_UBERSHADER.md#counters). The first launch of a game spends a
-moment on the loading screen preparing the ubershader; later launches reuse it.
+thread spent its time on, and the memory line the GPU memory in use. The other lines
+split the frames' time by phase, by second and by thread and time the background shader
+builds; all of them are described in [Phase 1](docs/PHASE1_UBERSHADER.md#counters). The
+first launch of a game spends a moment on the loading screen preparing the ubershader;
+later launches reuse it.
+
+Each start of the app writes its own log file,
+`claudhar_<application ID>_<date>_<time>.txt` in the data folder's `log` directory, and
+keeps the newest 8 (0.0.10-alpha; before, all builds on a folder shared `azahar_log.txt`).
+Options → Share log sends this start's log once a game has been started, and the previous
+start's before that.
 
 ## Device probe
 
