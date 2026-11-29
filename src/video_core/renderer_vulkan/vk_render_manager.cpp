@@ -43,10 +43,11 @@ void RenderManager::BeginRendering(const Framebuffer* framebuffer,
         .render_area = render_area,
         .clear = {},
         .do_clear = false,
+        // Claudhar: carried by the pass for the barrier at its end; see RenderPass.
+        .images = framebuffer->Images(),
+        .aspects = framebuffer->Aspects(),
+        .shadow_rendering = framebuffer->shadow_rendering,
     };
-    images = framebuffer->Images();
-    aspects = framebuffer->Aspects();
-    shadow_rendering = framebuffer->shadow_rendering;
     // Claudhar: counted when the pass goes on with another draw area, which used to end it.
     if (pass == new_pass && draw_rect != last_draw_rect) {
         Claudhar::Diagnostics::Profile().CountDrawAreaChange();
@@ -87,8 +88,11 @@ void RenderManager::EndRendering(Claudhar::Diagnostics::PassEnd reason) {
     }
     Claudhar::Diagnostics::Profile().CountPassEnd(reason); // Claudhar: a pass was open.
 
-    scheduler.Record([images = images, aspects = aspects,
-                      shadow_rendering = shadow_rendering](vk::CommandBuffer cmdbuf) {
+    // Claudhar: the barrier is for the images of the pass that ends here. These were members
+    // that already held the next framebuffer's images when a draw to another target ended the
+    // pass, and were empty when a pass with a single draw followed such a change.
+    scheduler.Record([images = pass.images, aspects = pass.aspects,
+                      shadow_rendering = pass.shadow_rendering](vk::CommandBuffer cmdbuf) {
         u32 num_barriers = 0;
         vk::PipelineStageFlags pipeline_flags{};
         vk::AccessFlags src_access_flags{};
@@ -139,10 +143,9 @@ void RenderManager::EndRendering(Claudhar::Diagnostics::PassEnd reason) {
     });
 
     // Reset state.
+    // Claudhar: the rest of the pass is kept. Its framebuffer tells the next pass whether it
+    // resumes the same target, and its images are replaced when that pass begins.
     pass.render_pass = VK_NULL_HANDLE;
-    images = {};
-    aspects = {};
-    shadow_rendering = false;
 
     // The Mali guide recommends flushing at the end of each major renderpass
     // Testing has shown this has a significant effect on rendering performance

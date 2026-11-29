@@ -385,6 +385,10 @@ bool BlitHelper::BlitDepthStencil(Surface& source, Surface& dest,
         .render_pass =
             renderpass_cache.GetRenderpass(PixelFormat::Invalid, dest.pixel_format, false),
         .render_area = dst_render_area,
+        // Claudhar: the pass names the depth image it writes, in the depth slot, so that it
+        // gets the barrier every pass gets when it ends. It named none and got none.
+        .images = {vk::Image{}, dest.Image()},
+        .aspects = {vk::ImageAspectFlags{}, dest.Aspect()},
     };
     renderpass_cache.BeginRendering(depth_pass);
 
@@ -758,6 +762,10 @@ void BlitHelper::FilterPass(Surface& surface, vk::Pipeline pipeline, vk::Pipelin
                 .offset = {0, 0},
                 .extent = {surface.GetScaledWidth(), surface.GetScaledHeight()},
             },
+        // Claudhar: the pass names the colour image it writes, so that it gets the barrier
+        // every pass gets when it ends. It named none and got none.
+        .images = {surface.Image(), vk::Image{}},
+        .aspects = {surface.Aspect(), vk::ImageAspectFlags{}},
     };
     renderpass_cache.BeginRendering(render_pass);
     const float src_scale = static_cast<float>(surface.GetResScale());
@@ -843,6 +851,10 @@ void BlitHelper::FilterPassThreeTextures(Surface& surface, vk::Pipeline pipeline
                 .offset = {0, 0},
                 .extent = {surface.GetScaledWidth(), surface.GetScaledHeight()},
             },
+        // Claudhar: the pass names the colour image it writes, so that it gets the barrier
+        // every pass gets when it ends. It named none and got none.
+        .images = {surface.Image(), vk::Image{}},
+        .aspects = {surface.Aspect(), vk::ImageAspectFlags{}},
     };
     renderpass_cache.BeginRendering(render_pass);
 

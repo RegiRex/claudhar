@@ -27,6 +27,16 @@ struct RenderPass {
     vk::Rect2D render_area;
     vk::ClearValue clear;
     u32 do_clear;
+    // Claudhar: the images the pass draws to, colour first and depth second, each with its
+    // aspect, and whether it draws a shadow map with image stores instead of attachments. They
+    // are carried by the pass so that the barrier recorded when it ends names the images it
+    // wrote. They used to be members of RenderManager, which BeginRendering set to the next
+    // framebuffer's before it ended the open pass, so the barrier named the wrong images.
+    // An absent attachment is a null image. operator== leaves these out: while a pass is
+    // open its framebuffer handle fixes them, and a pass that has ended never compares equal.
+    std::array<vk::Image, 2> images;
+    std::array<vk::ImageAspectFlags, 2> aspects;
+    bool shadow_rendering;
 
     bool operator==(const RenderPass& other) const noexcept {
         return std::tie(framebuffer, render_pass, render_area, do_clear) ==
@@ -68,9 +78,8 @@ private:
     Scheduler& scheduler;
     vk::UniqueRenderPass cached_renderpasses[NumColorFormats + 1][NumDepthFormats + 1][2];
     std::mutex cache_mutex;
-    std::array<vk::Image, 2> images;
-    std::array<vk::ImageAspectFlags, 2> aspects;
-    bool shadow_rendering{};
+    /// Claudhar: the open pass, or the last one to end when render_pass is null. Emulation
+    /// thread only.
     RenderPass pass{};
     /// Claudhar: the draw area of the last draw, to count changes of it inside a pass.
     Common::Rectangle<u32> last_draw_rect{};
