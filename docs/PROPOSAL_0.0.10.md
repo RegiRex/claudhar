@@ -2,7 +2,50 @@
 
 From the first 0.0.9 logs (`docs/PHASE1_UBERSHADER.md`, "0.0.9-alpha on the Thor") and
 the six reviewed investigations in `docs/analysis/2026-11-28_0.0.9_investigations.md`,
-which hold the file and line for each item. Not started; the owner decides.
+which hold the file and line for each item. The owner has agreed to it; parts A to C are
+built as 0.0.10-alpha.
+
+## Status (0.0.10-alpha as built; nothing has run on a device)
+
+What was built is described in `docs/PHASE1_UBERSHADER.md`, "Measurements, log files and
+two fixes (0.0.10-alpha)" and "Counters".
+
+1. Done. The native side names and prunes the files; the newest 8 are judged by when they
+   were last written; two starts in one second share a file.
+2. Done. The build and device lines are written when the log file is created.
+3. Done, as a `Claudhar mark:` line one frame after the toggle. Only while a game runs.
+4. Done. The blit helper's three passes, which never had a barrier, now get one too.
+5. Done, by the second way: the uploads come first and the pass is begun again if a submit
+   ended it.
+6. Done, changed from the draft: sixteen figures per second, with the guest's share, the
+   worker's busy time, unfinished submissions and vertex KiB; without game frames,
+   ubershader draws and submit time per second.
+7. Done. The frame's "new images" are all images created, not the frame line's "new
+   surfaces"; frames over 50 ms were counted already.
+8. Done, in a line of its own (`Claudhar commands:`), not in the frame line.
+9. Done: the bytes copied and the vertices they span. The vertices a draw uses are not
+   counted.
+10. Done, with the worker's wait for the submit lock added. The unfinished count is not
+    refreshed per frame on devices that use timeline semaphores (the Thor does not).
+11. Done, changed: per pool and interval the builds finished, their builder time, the wait
+    for shader modules, the longest build and the longest wait in the queue, not a line
+    per build. One more clock read for a pipeline build that had to wait for a shader
+    module.
+12. Done.
+13. Done. There are seven stream buffers, not six.
+
+Scripts: `ledger3.py` reads the new lines and has `--seconds`. `results.py` prints the rows
+for `results.csv`, with the scene left to fill in; it does not write the file.
+`check_parsers.py` runs the scripts over a sample log in the new formats.
+
+14 to 18. Not started: held for 0.0.11 as planned, each waiting for its figure from a
+device log of this build.
+
+Found while tracing item 5 and left for the owner: a second submit begun inside a submit on
+drivers that are given a submit at the end of a pass (Qualcomm's, ARM's).
+
+Of the tests at the end of this page, the hold-the-pose test and the Dark Moon cold opening
+are in the 0.0.10-alpha notes, to be run on that build.
 
 0.0.9 moved the limit. Xenoblade and Sonic are now held by the emulation thread, Dark
 Moon by the GPU, and what the owner feels (stalls in cold starts, long frames, slow
