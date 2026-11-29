@@ -1,6 +1,7 @@
 // Copyright 2019 yuzu Emulator Project
 // Licensed under GPLv2 or any later version
 // Refer to the license.txt file included.
+// Modified by the Claudhar Project in 2026; changes are marked "Claudhar:".
 
 #pragma once
 
@@ -8,6 +9,7 @@
 #include <span>
 #include <tuple>
 #include <vector>
+#include "claudhar/diagnostics/frame_profile.h"
 #include "video_core/renderer_vulkan/vk_common.h"
 
 namespace Vulkan {
@@ -25,8 +27,11 @@ class StreamBuffer final {
     static constexpr std::size_t MAX_BUFFER_VIEWS = 3;
 
 public:
+    /// Claudhar: `stream` says which of the renderer's stream buffers this is, so that a
+    /// wait for the GPU in Map is counted under its name.
     explicit StreamBuffer(const Instance& instance, Scheduler& scheduler,
                           vk::BufferUsageFlags usage, u64 size,
+                          Claudhar::Diagnostics::Stream stream,
                           BufferType type = BufferType::Stream);
     ~StreamBuffer();
 
@@ -69,6 +74,7 @@ private:
     u64 stream_buffer_size{}; ///< Stream buffer size.
     vk::BufferUsageFlags usage{};
     BufferType type;
+    Claudhar::Diagnostics::Stream stream; ///< Claudhar: which buffer this is, for its stalls.
 
     u32 offset{};       ///< Buffer iterator.
     u32 mapped_size{};  ///< Size reserved for the current copy.

@@ -45,7 +45,9 @@ public:
     void WaitWorker();
 
     /// Waits for the given tick to trigger on the GPU.
-    void Wait(u64 tick);
+    /// Claudhar: returns whether it had to wait, so a caller can count its real waits (the
+    /// stream buffers do) without asking for the GPU's tick a second time.
+    bool Wait(u64 tick);
 
     /// Sends currently recorded work to the worker thread.
     void DispatchWork();

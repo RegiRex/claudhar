@@ -100,10 +100,10 @@ void Scheduler::WaitWorker() {
     std::scoped_lock el{execution_mutex};
 }
 
-void Scheduler::Wait(u64 tick) {
+bool Scheduler::Wait(u64 tick) {
     // Claudhar: a wait for work the GPU has already finished costs nothing and is not one.
     if (master_semaphore->IsFree(tick)) {
-        return;
+        return false;
     }
     // Claudhar: timed for the frame profile.
     const Claudhar::Diagnostics::ScopedWait timed{Claudhar::Diagnostics::WaitFor::Gpu};
@@ -112,6 +112,7 @@ void Scheduler::Wait(u64 tick) {
         Flush();
     }
     master_semaphore->Wait(tick);
+    return true;
 }
 
 void Scheduler::DispatchWork() {

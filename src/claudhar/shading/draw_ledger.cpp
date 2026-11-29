@@ -135,6 +135,7 @@ bool DrawLedger::LogPeriodically(std::chrono::seconds interval, Clock::time_poin
     const std::string seconds = profile.SecondsSummary();
     const std::string commands = profile.CommandsSummary(frames);
     const std::string threads = profile.TakeThreadsSummary(frames);
+    const std::string stalls = profile.StallsSummary();
     // Claudhar log line: where those frames' time went.
     LOG_INFO(Render_Vulkan, "Claudhar frame: {}", profile.TakeSummary(frames, frame_time));
     // Claudhar log lines, one each per interval: the same split second by second; the parts
@@ -142,6 +143,10 @@ bool DrawLedger::LogPeriodically(std::chrono::seconds interval, Clock::time_poin
     LOG_INFO(Render_Vulkan, "Claudhar seconds: {}", seconds);
     LOG_INFO(Render_Vulkan, "Claudhar commands: {}", commands);
     LOG_INFO(Render_Vulkan, "Claudhar threads: {}", threads);
+    if (!stalls.empty()) {
+        // Claudhar log line: only in an interval in which a stream buffer stalled.
+        LOG_INFO(Render_Vulkan, "Claudhar stream buffers: {}", stalls);
+    }
     last_log = now;
     logged_drawn = Drawn();
     // second_frames and second_time are kept: the second in progress is rated when it ends.

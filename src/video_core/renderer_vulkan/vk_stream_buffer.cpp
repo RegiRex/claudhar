@@ -1,6 +1,7 @@
 // Copyright 2023-2026 Citra Emulator Project / Azahar Emulator Project
 // Licensed under GPLv2 or any later version
 // Refer to the license.txt file included.
+// Modified by the Claudhar Project in 2026; changes are marked "Claudhar:".
 
 // Copyright 2019 yuzu Emulator Project
 // Licensed under GPLv2 or any later version
@@ -97,9 +98,10 @@ constexpr u64 WATCHES_RESERVE_CHUNK = 0x1000;
 } // Anonymous namespace
 
 StreamBuffer::StreamBuffer(const Instance& instance_, Scheduler& scheduler_,
-                           vk::BufferUsageFlags usage_, u64 size, BufferType type_)
+                           vk::BufferUsageFlags usage_, u64 size,
+                           Claudhar::Diagnostics::Stream stream_, BufferType type_)
     : instance{instance_}, scheduler{scheduler_}, device{instance.GetDevice()},
-      stream_buffer_size{size}, usage{usage_}, type{type_} {
+      stream_buffer_size{size}, usage{usage_}, type{type_}, stream{stream_} {
     CreateBuffers(size);
     ReserveWatches(current_watches, WATCHES_INITIAL_RESERVE);
     ReserveWatches(previous_watches, WATCHES_INITIAL_RESERVE);
@@ -275,7 +277,13 @@ void StreamBuffer::WaitPendingOperations(u64 requested_upper_bound) {
     while (requested_upper_bound > wait_bound && wait_cursor < *invalidation_mark) {
         auto& watch = previous_watches[wait_cursor];
         wait_bound = watch.upper_bound;
-        scheduler.Wait(watch.tick);
+        // Claudhar: a real wait is counted under this buffer, on the emulation thread, which
+        // is the only caller of Map. The log had the number of waits for the GPU (51 and 48
+        // in two Xenoblade intervals) and could not say which of the seven buffers stalled.
+        // No wait, which is every time but those, costs nothing more than before.
+        if (scheduler.Wait(watch.tick)) {
+            Claudhar::Diagnostics::Profile().CountStreamStall(stream);
+        }
         ++wait_cursor;
     }
 }

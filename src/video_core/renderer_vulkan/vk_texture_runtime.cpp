@@ -163,6 +163,25 @@ vk::ImageSubresourceRange MakeSubresourceRange(vk::ImageAspectFlags aspect, u32 
 constexpr u64 UPLOAD_BUFFER_SIZE = 512_MiB;
 constexpr u64 DOWNLOAD_BUFFER_SIZE = 16_MiB;
 
+/// Claudhar: creating or destroying an image with its memory is logged when it takes longer.
+constexpr std::chrono::milliseconds SLOW_IMAGE_MEMORY{2};
+
+/// Claudhar log line: only for an image whose memory took over SLOW_IMAGE_MEMORY to create or
+/// free, so nothing is logged in ordinary play. The allocator hands images parts of memory
+/// blocks of up to 256 MiB, and Xenoblade at 4x was seen to free such a block and allocate it
+/// again (the GPU memory figure moved between 224 and 480 MiB); what that costs the frame it
+/// happens in was unknown. The GPU memory in use is printed so that a block coming or going
+/// shows. Called on the emulation thread, which creates and destroys every image, a few
+/// hundred times in ten seconds at most and never per draw.
+void LogSlowImageMemory(const Instance& instance, std::string_view what, const Handle& handle,
+                        u64 bytes, std::chrono::steady_clock::duration time) {
+    LOG_INFO(Render_Vulkan,
+             "Claudhar image: {} a {}x{} image with {} levels and {} layers ({} KiB) took "
+             "{:.1f} ms; GPU memory: {}",
+             what, handle.width, handle.height, handle.levels, handle.layers, bytes >> 10,
+             std::chrono::duration<double, std::milli>(time).count(), instance.GpuMemoryReport());
+}
+
 } // Anonymous namespace
 
 void Handle::Create(u32 width, u32 height, u32 levels, TextureType type, vk::Format format,
@@ -215,15 +234,22 @@ void Handle::Create(u32 width, u32 height, u32 levels, TextureType type, vk::For
     VkImage unsafe_image{};
     VkImageCreateInfo unsafe_image_info = static_cast<VkImageCreateInfo>(image_info);
 
+    // Claudhar: timed, two clock reads per image created, and counted for the frame profile,
+    // which reports the images created in an interval's slowest frame. The allocator fills
+    // in the size it gave the image in the same call.
+    VmaAllocationInfo allocation_info{};
+    const auto start = std::chrono::steady_clock::now();
     VkResult result = vmaCreateImage(instance.GetAllocator(), &unsafe_image_info, &alloc_info,
-                                     &unsafe_image, &allocation, nullptr);
+                                     &unsafe_image, &allocation, &allocation_info);
+    const auto time = std::chrono::steady_clock::now() - start;
     if (result != VK_SUCCESS) [[unlikely]] {
         LOG_CRITICAL(Render_Vulkan, "Failed allocating image with error {}", result);
         UNREACHABLE();
     }
-    // Claudhar: counted for the frame profile, which reports the images created in an
-    // interval's slowest frame.
     Claudhar::Diagnostics::Profile().CountNewImage();
+    if (time > SLOW_IMAGE_MEMORY) [[unlikely]] {
+        LogSlowImageMemory(instance, "creating", *this, allocation_info.size, time);
+    }
 
     image = vk::Image{unsafe_image};
 
@@ -279,7 +305,17 @@ void Handle::Destroy() {
     }
 
     if (allocation) {
+        // Claudhar: timed like the creation, two clock reads per image destroyed. The size
+        // is read first, from the allocator's own record, since the record goes with the
+        // image.
+        VmaAllocationInfo allocation_info{};
+        vmaGetAllocationInfo(instance.GetAllocator(), allocation, &allocation_info);
+        const auto start = std::chrono::steady_clock::now();
         vmaDestroyImage(instance.GetAllocator(), image, allocation);
+        const auto time = std::chrono::steady_clock::now() - start;
+        if (time > SLOW_IMAGE_MEMORY) [[unlikely]] {
+            LogSlowImageMemory(instance, "destroying", *this, allocation_info.size, time);
+        }
     }
 
     image = VK_NULL_HANDLE;
@@ -291,12 +327,20 @@ TextureRuntime::TextureRuntime(const Instance& instance, Scheduler& scheduler,
                                u32 num_swapchain_images_)
     : instance{instance}, scheduler{scheduler}, renderpass_cache{renderpass_cache},
       blit_helper{instance, scheduler, renderpass_cache, update_queue},
-      upload_buffer{instance, scheduler, vk::BufferUsageFlagBits::eTransferSrc, UPLOAD_BUFFER_SIZE,
+      // Claudhar: each stream buffer is told which one it is, for the count of its stalls.
+      upload_buffer{instance,
+                    scheduler,
+                    vk::BufferUsageFlagBits::eTransferSrc,
+                    UPLOAD_BUFFER_SIZE,
+                    Claudhar::Diagnostics::Stream::Uploads,
                     BufferType::Upload},
-      download_buffer{instance, scheduler,
+      download_buffer{instance,
+                      scheduler,
                       vk::BufferUsageFlagBits::eTransferDst |
                           vk::BufferUsageFlagBits::eStorageBuffer,
-                      DOWNLOAD_BUFFER_SIZE, BufferType::Download},
+                      DOWNLOAD_BUFFER_SIZE,
+                      Claudhar::Diagnostics::Stream::Downloads,
+                      BufferType::Download},
       num_swapchain_images{num_swapchain_images_} {}
 
 TextureRuntime::~TextureRuntime() = default;

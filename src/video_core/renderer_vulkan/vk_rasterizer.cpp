@@ -70,13 +70,16 @@ RasterizerVulkan::RasterizerVulkan(Memory::MemorySystem& memory, Pica::PicaCore&
       pipeline_cache{instance, scheduler, renderpass_cache, update_queue},
       runtime{instance, scheduler, renderpass_cache, update_queue, image_count},
       res_cache{memory, custom_tex_manager, runtime, regs, renderer},
-      stream_buffer{instance, scheduler, BUFFER_USAGE, STREAM_BUFFER_SIZE},
+      // Claudhar: each stream buffer is told which one it is, for the count of its stalls.
+      stream_buffer{instance, scheduler, BUFFER_USAGE, STREAM_BUFFER_SIZE,
+                    Claudhar::Diagnostics::Stream::Vertices},
       uniform_buffer{instance, scheduler, vk::BufferUsageFlagBits::eUniformBuffer,
-                     UNIFORM_BUFFER_SIZE},
+                     UNIFORM_BUFFER_SIZE, Claudhar::Diagnostics::Stream::Uniforms},
       texture_buffer{instance, scheduler, vk::BufferUsageFlagBits::eUniformTexelBuffer,
-                     TextureBufferSize(instance)},
+                     TextureBufferSize(instance), Claudhar::Diagnostics::Stream::ProcTexTables},
       texture_lf_buffer{instance, scheduler, vk::BufferUsageFlagBits::eUniformTexelBuffer,
-                        TextureBufferSize(instance)} {
+                        TextureBufferSize(instance),
+                        Claudhar::Diagnostics::Stream::LightingTables} {
     // Claudhar: async_shaders (Settings::values.async_shader_compilation) chose between
     // waiting for compiles and skipping draws. Neither happens now, so it is not read.
 
