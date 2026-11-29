@@ -43,8 +43,15 @@ object DirectoryInitialization {
             directoryState = if (hasWriteAccess(context)) {
                 if (setCitraUserDirectory()) {
                     CitraApplication.documentsTree.setRoot(Uri.parse(userPath))
-                    // Claudhar: the log is a file of this process's own; Log keeps its name.
-                    Log.createFile()
+                    // Claudhar: the build and device lines are written here, once per
+                    // process, as soon as its log file exists. CitraApplication.onCreate
+                    // wrote them, which in the first process after setup is before the user
+                    // folder is chosen and so before there is a log: that log named no build
+                    // (the first 0.0.9-alpha log from the Thor had no "Azahar Version" line).
+                    if (Log.createFile()) {
+                        NativeLibrary.logDeviceInfo()
+                        CitraApplication.logDeviceInfo()
+                    }
                     NativeLibrary.logUserDirectory(userPath.toString())
                     NativeLibrary.createConfigFile()
                     GpuDriverHelper.initializeDriverParameters()

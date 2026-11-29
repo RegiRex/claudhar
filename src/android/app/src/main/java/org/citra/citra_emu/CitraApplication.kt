@@ -1,6 +1,7 @@
 // Copyright 2023-2026 Citra Emulator Project / Azahar Emulator Project
 // Licensed under GPLv2 or any later version
 // Refer to the license.txt file included.
+// Modified by the Claudhar Project in 2026; changes are marked "Claudhar:".
 
 package org.citra.citra_emu
 
@@ -55,21 +56,11 @@ class CitraApplication : Application() {
             DirectoryInitialization.start()
         }
 
-        NativeLibrary.logDeviceInfo()
-        logDeviceInfo()
+        // Claudhar: the build and device lines were logged here. DirectoryInitialization.start()
+        // now logs them, right after it creates the log file; here they were lost whenever
+        // the file did not exist yet, as in the first process after setup.
         createNotificationChannel()
         NativeLibrary.playTimeManagerInit()
-    }
-
-    fun logDeviceInfo() {
-        Log.info("Device Manufacturer - ${Build.MANUFACTURER}")
-        Log.info("Device Model - ${Build.MODEL}")
-        if (Build.VERSION.SDK_INT > Build.VERSION_CODES.R) {
-            Log.info("SoC Manufacturer - ${Build.SOC_MANUFACTURER}")
-            Log.info("SoC Model - ${Build.SOC_MODEL}")
-        }
-        Log.info("Total System Memory - ${MemoryUtil.getDeviceRAM()}")
-        Log.info("OpenGL ES Renderer - ${GraphicsUtil.openGLRendererString}")
     }
 
     companion object {
@@ -79,5 +70,19 @@ class CitraApplication : Application() {
 
         @SuppressLint("StaticFieldLeak")
         lateinit var documentsTree: DocumentsTree
+
+        // Claudhar: moved into the companion object, unchanged, so that
+        // DirectoryInitialization.start() can call it once the log file exists. Main thread;
+        // it only reads the device's properties and writes log lines.
+        fun logDeviceInfo() {
+            Log.info("Device Manufacturer - ${Build.MANUFACTURER}")
+            Log.info("Device Model - ${Build.MODEL}")
+            if (Build.VERSION.SDK_INT > Build.VERSION_CODES.R) {
+                Log.info("SoC Manufacturer - ${Build.SOC_MANUFACTURER}")
+                Log.info("SoC Model - ${Build.SOC_MODEL}")
+            }
+            Log.info("Total System Memory - ${MemoryUtil.getDeviceRAM()}")
+            Log.info("OpenGL ES Renderer - ${GraphicsUtil.openGLRendererString}")
+        }
     }
 }
