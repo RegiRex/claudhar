@@ -3,6 +3,7 @@
 // Refer to the license.txt file included.
 // Modified by the Claudhar Project in 2026; changes are marked "Claudhar:".
 
+#include "claudhar/diagnostics/frame_profile.h"
 #include "claudhar/diagnostics/process_memory.h"
 #include "common/alignment.h"
 #include "common/literals.h"
@@ -257,6 +258,11 @@ void RasterizerVulkan::SyncDrawState() {
 
 void RasterizerVulkan::SetupVertexArray() {
     const auto [vs_input_index_min, vs_input_index_max, vs_input_size] = vertex_info;
+    // Claudhar: the bytes copied below and the vertices they hold are counted, two additions
+    // per draw. Every vertex from the draw's lowest index to its highest is copied, whether
+    // the draw uses it or not, and nothing in the log showed how much that is.
+    Claudhar::Diagnostics::Profile().CountVertexData(vs_input_size,
+                                                     vs_input_index_max - vs_input_index_min + 1);
     auto [array_ptr, array_offset, invalidate] = stream_buffer.Map(vs_input_size, 16);
 
     /**
