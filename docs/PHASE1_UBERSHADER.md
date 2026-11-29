@@ -490,3 +490,93 @@ before they run (a copy of a target that a draw samples, clears, copies, uploads
   that says so was never set, so the previous session's log was always sent.
 
 Checked on the host only: the build and the C++ tests. Not yet run on a device.
+
+### 0.0.9-alpha on the Thor (2026-11-28)
+
+Two logs, tabulated in `docs/device_logs/2026-11-28_0.0.9_*.md` with the raw logs beside
+them; one row per build and scene in `docs/device_logs/results.csv`. 0.0.9 is 0.0.8's
+emulator code. Every ledger line had `compile_waits 0` and `skipped 0`. The findings were
+each checked by a second reader; the full records are in
+`docs/analysis/2026-11-28_0.0.9_investigations.md`. Turbo throughout.
+
+**The render pass change.**
+
+- **Xenoblade at 4x on Qualcomm's driver** issues 2–4 render passes per frame where 0.0.7
+  issued 200–500, with 130–480 draw area changes inside a pass: the draw rectangle was
+  what ended its passes. The opening cutscene and battle ran at a median 207–210% against
+  90% (the same content in 190–200 s against 420 s); the open-world route at 191–209%
+  against 84% (130 s against 280 s). A frame is 8.0–8.8 ms against 18.5–19.8. Over steady
+  intervals above 400 draws the fit is 6.97 ms + 2.41 µs per draw against 14.64 + 8.47.
+  One setting differs from the 0.0.7 runs: Accurate Multiplication was on then and is off
+  now. It changes vertex shader code, not pass counts, and the pass count is measured.
+- **Sonic (Turnip) and Fire Emblem (Qualcomm) at 4x are unchanged:** neither has draw
+  area changes inside a pass. Sonic's race is 118–152%, a frame of 12–12.6 ms.
+- In 0.0.7, 56 of 70 Xenoblade intervals at 4x averaged below 100%. In 0.0.9 it is 2 of
+  65, both the first 10 seconds of a session with turbo off, and after a session's first
+  30 seconds no second is below 101%. What the owner now sees as slowing is contrast:
+  seconds at 101–135% inside intervals that average 165–242%.
+
+**What limits each game now.**
+
+- **Xenoblade and Sonic are limited by the emulation thread.** Xenoblade: guest 4.3 ms and
+  GPU commands 2–4.4 ms of an 8 ms frame, worker wait 0.3–0.5 ms in the open world.
+  Sonic: guest 5.5–6, GPU commands about 5, worker wait 1.5–2 of 12 ms. In Sonic the GPU
+  command time is per draw (0.7–1.0 ms + 2.1–2.3 µs per draw). In Xenoblade it is not:
+  the same route walked twice differs by 1–2 ms per frame at equal draws, and no counter
+  explains it. Candidates are the copy of each draw's whole index-spanned vertex range
+  (not counted) and GPU or driver load reaching the emulation thread inside that phase:
+  in 0.0.7 the same figure rose from 1.9 ms at 2x to 7.9 ms at 4x in like scenes.
+- **Dark Moon at 4x on Turnip is limited by the GPU.** Warm it runs 68–150% with 6–18 ms
+  of an 11–25 ms frame spent waiting for the Vulkan worker; guest and GPU commands are
+  3–5 and 2–3 ms. The wait is 3.5–4.6 times the wait at 2x in the same scenes. It issues
+  17–60 passes per frame ended by "another target", but the wait does not follow the pass
+  count (9.7 ms at 4.5 passes, 5.9 ms at 37.6). Merging those passes would save between
+  nothing and 6.8 ms in the busiest scene; the log cannot narrow that. Its slowest warm
+  scene (68%) is the same speed cold with no shader work, so Dark Moon is not full speed
+  at 4x there on this device.
+- **Dark Moon's cold start at 4x has runs of frames of 150–590 ms** (slowest second 4–24%
+  in most intervals) while the 10-second speed is 55–106%. It is not the emulation
+  thread: of the 45 s the cold run lost against the warm run, 38 s is the worker wait.
+  The stalls occur only in intervals with ubershader draws (the two cold intervals with
+  almost none have slowest frames of 63 and 74 ms, like the warm run), and the excess
+  wait per ubershader draw is 394 µs at 4x against 91 µs at 2x in 0.0.7. That is GPU time
+  for ubershader draws, which a draw uses exactly while its specialized pipeline is
+  pending. How long each build takes is not logged; during play four threads at low
+  priority build them.
+
+**Long frames with no shader work.** Xenoblade's steady intervals have a slowest frame of
+32–50 ms in 20 of 28 (mean frame 8 ms), Sonic's 24–32 ms (mean 12 ms). Claudhar's periodic
+logging is not the cause (under 0.5 ms, measured from the log's own timestamps), nor the
+frame limiter, lookups or downloads. A log "frame" is one 3DS refresh, so a game below
+60 fps puts a game frame's work into one refresh in two or three; the 32–50 ms group is
+what is unexplained. A stall while presenting was the first suspect and is weakened:
+VSync is off, so a wait for the display is not expected, and 0.0.7's Fire Emblem ran 20 s
+on the same path with no frame over 11 ms. The log has one maximum and averages per
+interval, so the phase that holds the extra time cannot be named. Separately, whole
+seconds run 30–45% below their interval's average in Xenoblade, which is sustained load
+and not one long frame.
+
+**Other findings.**
+
+- The owner's "slows when the camera looks at the sky or the ground" in Xenoblade cannot
+  be placed in 10-second averages. A hold-the-pose test on 0.0.9 (30 s per pose, turbo
+  toggled at each change, at 4x and at 2x) separates GPU-side from emulation-thread cost.
+- **Pop-in for a frame in Xenoblade: undetermined.** No path was found by which the pass
+  change leaves stale viewport, scissor or other dynamic state. Candidates: draws shaded
+  on the CPU first and on the GPU afterwards differ when Accurate Multiplication is off
+  (cold sessions had about 1,700 such draws); a state's first frames on the ubershader;
+  the game's own streaming. Whether it was seen in warm sessions would split them.
+- **Changing Accurate Multiplication makes the next run cold.** The Fire Emblem session
+  that loaded 0.0.7's 16,228 KB cache logged a settings mismatch and regenerated it.
+- **Two defects found by reading, neither seen in a log.** At a target switch the barrier
+  recorded for the pass that ends names the new framebuffer's images, not the old one's
+  (`vk_render_manager.cpp`, inherited). And a draw's pass is begun before its vertex or
+  index upload, which can wait for the GPU and submit, ending the pass, so the draw would
+  be recorded outside a pass without counting as skipped; a pass ended by a submit prints
+  as "submits" in the frame line, and no line in either log has it.
+- **Logs were lost** when 0.0.7 and 0.0.9 shared a data folder: each start of either
+  renamed the other's log and deleted the one before. A Dark Moon session that wrote a
+  Turnip pipeline cache is in no log.
+- Each first interval after a cache deletion has `Run out of pools` bursts (253 lines in
+  the first log), and the GPU figure in Xenoblade flips between 224 and 480 MiB as a
+  256 MiB block is freed and allocated again. Their cost is not measured.

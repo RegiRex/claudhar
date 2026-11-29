@@ -1,0 +1,19 @@
+build,game,driver,res,cache,scene,accurate_mul,depth_pct,intervals,speed_med,speed_min,speed_max,slowest_sec_min,ms_frame_med,guest_ms,gpu_cmd_ms,worker_wait_ms,passes_per_frame,draws_per_frame,over50_per_min,slowest_frame_max_ms,over50_startup,log_date
+0.0.7-alpha,Fire Emblem Awakening,Qualcomm,4x,cold,map then battle sequence,true,0,3,294,161,358,85,5.7,2.1,1.5,1.46,4.3,65,16.0,234,10,2026-11-28
+0.0.7-alpha,Fire Emblem Awakening,Qualcomm,4x,warm,map then battle sequence,true,0,5,377,249,400,155,4.4,1.8,1.0,0.40,4.0,74,3.6,73,2,2026-11-28
+0.0.7-alpha,Sonic All-Stars Racing Transformed,Turnip,4x,cold,race,true,1,10,135,125,144,104,12.4,5.8,5.2,1.52,7.7,1909,0.0,37,16,2026-11-28
+0.0.7-alpha,Sonic All-Stars Racing Transformed,Turnip,4x,warm,race,true,1,10,136,123,155,103,12.3,6.0,5.3,0.91,7.2,1870,0.0,50,6,2026-11-28
+0.0.7-alpha,Xenoblade Chronicles 3D,Qualcomm,2x,cold,opening cutscene and battle,true,1,24,150,77,332,58,11.1,4.8,1.9,4.58,220.6,438,12.2,55,14,2026-11-28
+0.0.7-alpha,Xenoblade Chronicles 3D,Qualcomm,2x,cold,open world hills into town,true,1,14,144,109,263,92,11.6,5.0,3.0,2.92,306.6,624,0.0,47,15,2026-11-28
+0.0.7-alpha,Xenoblade Chronicles 3D,Qualcomm,4x,cold,opening cutscene and battle,true,1,40,90,54,187,48,18.5,4.0,7.2,6.26,201.2,412,128.1,89,40,2026-11-28
+0.0.7-alpha,Xenoblade Chronicles 3D,Qualcomm,4x,cold,open world hills into town,true,1,26,84,70,124,60,19.8,4.4,8.4,5.56,317.4,651,15.7,107,22,2026-11-28
+0.0.9-alpha,Sonic All-Stars Racing Transformed,Turnip,4x,cold,race,true,1,10,133,118,142,108,12.6,5.7,4.8,1.73,7.8,1843,0.0,39,19,2026-11-28
+0.0.9-alpha,Sonic All-Stars Racing Transformed,Turnip,4x,cold,race,false,1,10,141,130,152,114,11.9,5.4,4.9,1.58,7.5,1892,0.0,31,13,2026-11-28
+0.0.9-alpha,Xenoblade Chronicles 3D,Qualcomm,4x,cold,opening cutscene and battle,false,1,17,210,164,242,99,8.0,4.3,2.0,1.45,2.4,444,3.2,162,26,2026-11-28
+0.0.9-alpha,Xenoblade Chronicles 3D,Qualcomm,4x,warm,opening cutscene and battle,false,1,18,207,171,242,108,8.1,4.2,2.2,1.27,2.3,430,1.7,108,13,2026-11-28
+0.0.9-alpha,Xenoblade Chronicles 3D,Qualcomm,4x,cold,open world hills into town,false,1,11,209,176,220,115,8.0,4.3,3.1,0.39,3.5,618,1.6,54,23,2026-11-28
+0.0.9-alpha,Xenoblade Chronicles 3D,Qualcomm,4x,warm,open world hills into town,false,1,11,191,165,218,122,8.8,4.3,3.2,0.34,3.5,609,0.5,62,10,2026-11-28
+0.0.9-alpha,Fire Emblem Awakening,Qualcomm,4x,regenerated,map then battle sequence,false,0,3,365,345,399,133,4.6,1.8,1.0,0.53,4.1,69,4.0,64,2,2026-11-28
+0.0.9-alpha,Fire Emblem Awakening,Qualcomm,4x,cold,map then battle sequence,false,0,2,292,288,295,93,5.8,2.2,1.5,1.12,4.0,56,12.0,108,7,2026-11-28
+0.0.9-alpha,Luigi's Mansion Dark Moon,Turnip,4x,cold,opening cutscene,false,0,17,85,54,106,4,19.7,3.7,2.3,14.23,21.7,260,129.9,587,77,2026-11-28
+0.0.9-alpha,Luigi's Mansion Dark Moon,Turnip,4x,warm,opening cutscene,false,0,11,124,68,150,54,13.4,3.1,2.1,7.82,25.7,301,12.0,71,14,2026-11-28

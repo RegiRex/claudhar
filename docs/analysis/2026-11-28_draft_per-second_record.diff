@@ -1,0 +1,468 @@
+--- a/src/claudhar/diagnostics/frame_profile.h
++++ b/src/claudhar/diagnostics/frame_profile.h
+@@ -74,45 +74,85 @@
+     using Clock = std::chrono::steady_clock;
+ 
+     void Add(Phase phase, Clock::duration time) {
+-        phases[static_cast<std::size_t>(phase)] += time;
++        now.phases[static_cast<std::size_t>(phase)] += time;
+     }
+ 
+     void AddWait(WaitFor what, Clock::duration time) {
+-        waits[static_cast<std::size_t>(what)] += time;
+-        ++wait_counts[static_cast<std::size_t>(what)];
++        now.waits[static_cast<std::size_t>(what)] += time;
++        ++now.wait_counts[static_cast<std::size_t>(what)];
+     }
+ 
+     /// A render pass began; `same_target` when it draws into the same framebuffer as the
+     /// pass before it, which ended for one of the reasons in PassEnd.
+     void CountRenderPass(bool same_target) {
+-        ++render_passes;
+-        same_target_passes += same_target;
++        ++now.render_passes;
++        now.same_target_passes += same_target;
+     }
+ 
+     /// A render pass that was open ended, for `reason`.
+     void CountPassEnd(PassEnd reason) {
+-        ++pass_ends[static_cast<std::size_t>(reason)];
++        ++now.pass_ends[static_cast<std::size_t>(reason)];
+     }
+ 
+     /// A draw used another draw area than the draw before it in the same pass. Until
+     /// 0.0.8-alpha that ended the pass; it is counted to show how often a game does it.
+     void CountDrawAreaChange() {
+-        ++draw_area_changes;
++        ++now.draw_area_changes;
+     }
+ 
+     void CountVertices(u32 count) {
+-        cpu_vertices += count;
++        now.cpu_vertices += count;
++    }
++
++    /// A GPU-vertex draw copied `bytes` of vertex arrays for the host GPU: every vertex from
++    /// the lowest index it uses to the highest, so a draw that picks a few vertices out of a
++    /// large array costs as much as one that uses them all.
++    void CountVertexData(u32 bytes) {
++        now.vertex_bytes += bytes;
+     }
+ 
+     void CountUpload() {
+-        ++uploads;
++        ++now.uploads;
+     }
+ 
+     void CountDownload(u64 bytes) {
+-        ++downloads;
+-        download_bytes += bytes;
++        ++now.downloads;
++        now.download_bytes += bytes;
++    }
++
++    /// The game showed a new frame of its own (a buffer swap on the top screen). A game that
++    /// renders 30 frames per second does this on every other frame counted here.
++    void CountGameFrame() {
++        ++now.game_frames;
++    }
++
++    /// The Vulkan worker thread's time since the last call: recording the queued commands,
++    /// and inside that its queue submits. Read once per frame, after the wait for the worker.
++    void AddWorker(Clock::duration busy, Clock::duration submits) {
++        now.worker_busy += busy;
++        now.worker_submits += submits;
+     }
+ 
++    /// Submissions the GPU had not finished when the frame ended; summed, logged per frame.
++    void AddGpuBacklog(u64 submissions) {
++        now.gpu_backlog += submissions;
++    }
++
++    /// Ends one second of the interval: keeps the counters as they stand, with the interval's
++    /// frames, frame time, draws and ubershader draws so far (the draw ledger's). Once a
++    /// second, from the ledger's CountFrame; seconds past the table's size stay in the
++    /// interval's averages only.
++    void MarkSecond(u32 frames, Clock::duration frame_time, u64 draws, u64 ubershader_draws) {
++        if (mark_count < marks.size()) {
++            marks[mark_count++] = Mark{frames, frame_time, draws, ubershader_draws, now};
++        }
++    }
++
++    /// One log line with every marked second of the interval: what TakeSummary averages over
++    /// the interval, for each second. Call it before TakeSummary, which starts the next
++    /// interval.
++    [[nodiscard]] std::string SecondsSummary() const;
++
+     /// One log line of averages over the `frames` frames that together took `frame_time`
+     /// (the draw ledger's figures for the same interval), then starts the next interval.
+     std::string TakeSummary(u32 frames, Clock::duration frame_time);
+@@ -123,17 +163,41 @@
+     }
+ 
+ private:
+-    std::array<Clock::duration, static_cast<std::size_t>(Phase::Count)> phases{};
+-    std::array<Clock::duration, static_cast<std::size_t>(WaitFor::Count)> waits{};
+-    std::array<u32, static_cast<std::size_t>(WaitFor::Count)> wait_counts{};
+-    u64 cpu_vertices = 0;
+-    u32 render_passes = 0;
+-    u32 same_target_passes = 0;
+-    std::array<u32, static_cast<std::size_t>(PassEnd::Count)> pass_ends{};
+-    u32 draw_area_changes = 0;
+-    u32 uploads = 0;
+-    u32 downloads = 0;
+-    u64 download_bytes = 0;
++    /// Everything counted, summed since the interval began.
++    struct Counters {
++        std::array<Clock::duration, static_cast<std::size_t>(Phase::Count)> phases{};
++        std::array<Clock::duration, static_cast<std::size_t>(WaitFor::Count)> waits{};
++        std::array<u32, static_cast<std::size_t>(WaitFor::Count)> wait_counts{};
++        Clock::duration worker_busy{};
++        Clock::duration worker_submits{};
++        u64 gpu_backlog = 0;
++        u64 cpu_vertices = 0;
++        u64 vertex_bytes = 0;
++        u32 game_frames = 0;
++        u32 render_passes = 0;
++        u32 same_target_passes = 0;
++        std::array<u32, static_cast<std::size_t>(PassEnd::Count)> pass_ends{};
++        u32 draw_area_changes = 0;
++        u32 uploads = 0;
++        u32 downloads = 0;
++        u64 download_bytes = 0;
++    };
++
++    /// The counters at the end of one second, with the ledger's figures at that moment. A
++    /// second's own figures are the difference from the mark before it, taken when logging,
++    /// so marking is one copy and nothing on the draw path changes.
++    struct Mark {
++        u32 frames = 0;
++        Clock::duration frame_time{};
++        u64 draws = 0;
++        u64 ubershader_draws = 0;
++        Counters at;
++    };
++
++    Counters now;
++    /// Ten whole seconds, the shorter one that ends the interval, and one to spare.
++    std::array<Mark, 12> marks{};
++    u32 mark_count = 0;
+ };
+ 
+ /// The emulation thread's profile. Emulation thread only.
+--- a/src/claudhar/diagnostics/frame_profile.cpp
++++ b/src/claudhar/diagnostics/frame_profile.cpp
+@@ -16,13 +16,56 @@
+     return profile;
+ }
+ 
++std::string FrameProfile::SecondsSummary() const {
++    const auto ms = [](Clock::duration time) {
++        return std::chrono::duration<double, std::milli>(time).count();
++    };
++    // The legend is in the line so that it can be read without the documentation. Times are
++    // milliseconds per frame, as in the frame line; the guest's is what the others leave.
++    std::string line = "frames, game frames, draws, ubershader draws, ms per frame, GPU "
++                       "commands, CPU vertex shading, presenting, frame limiter, waits for the GPU, the Vulkan "
++                       "worker, a presentation frame, worker busy, in submits, submissions "
++                       "unfinished, render passes, draw area changes, KiB of vertex data:";
++    Mark before{};
++    for (u32 i = 0; i < mark_count; ++i) {
++        const Mark& mark = marks[i];
++        const Counters& a = before.at;
++        const Counters& b = mark.at;
++        const u32 frames = mark.frames - before.frames;
++        const double n = std::max(frames, 1u);
++        const auto phase = [&](Phase p) {
++            const auto index = static_cast<std::size_t>(p);
++            return ms(b.phases[index] - a.phases[index]) / n;
++        };
++        const auto wait = [&](WaitFor w) {
++            const auto index = static_cast<std::size_t>(w);
++            return ms(b.waits[index] - a.waits[index]) / n;
++        };
++        const double limiter = phase(Phase::FrameLimiter);
++        line += fmt::format(
++            " {} {} {} {} {:.2f} {:.2f} {:.2f} {:.2f} {:.2f} {:.2f} {:.2f} {:.2f} {:.2f} {:.2f} "
++            "{:.1f} {:.1f} {:.0f} {:.0f};",
++            frames, b.game_frames - a.game_frames, mark.draws - before.draws,
++            mark.ubershader_draws - before.ubershader_draws,
++            ms(mark.frame_time - before.frame_time) / n, phase(Phase::GpuCommands),
++            phase(Phase::CpuVertices), phase(Phase::Presenting) - limiter, limiter,
++            wait(WaitFor::Gpu), wait(WaitFor::VulkanWorker), wait(WaitFor::PresentFrame),
++            ms(b.worker_busy - a.worker_busy) / n, ms(b.worker_submits - a.worker_submits) / n,
++            (b.gpu_backlog - a.gpu_backlog) / n, (b.render_passes - a.render_passes) / n,
++            (b.draw_area_changes - a.draw_area_changes) / n,
++            ((b.vertex_bytes - a.vertex_bytes) >> 10) / n);
++        before = mark;
++    }
++    return line;
++}
++
+ std::string FrameProfile::TakeSummary(u32 frames, Clock::duration frame_time) {
+     const auto ms = [](Clock::duration time) {
+         return std::chrono::duration<double, std::milli>(time).count();
+     };
+     const double n = std::max(frames, 1u);
+-    const auto phase = [&](Phase p) { return ms(phases[static_cast<std::size_t>(p)]); };
+-    const auto wait = [&](WaitFor w) { return ms(waits[static_cast<std::size_t>(w)]) / n; };
++    const auto phase = [&](Phase p) { return ms(now.phases[static_cast<std::size_t>(p)]); };
++    const auto wait = [&](WaitFor w) { return ms(now.waits[static_cast<std::size_t>(w)]) / n; };
+ 
+     // The phases are summed over the same frames as frame_time, so the rest of it is the
+     // guest's. A frame left out of frame_time for spanning a pause can make that slightly
+@@ -40,11 +83,16 @@
+         "per frame for the GPU {:.2f} ms, the Vulkan worker {:.2f} ms, a free presentation "
+         "frame {:.2f} ms; per frame {:.1f} render passes ({:.1f} on the same target as the one "
+         "before) and {:.1f} texture uploads; in all {} GPU waits and {} texture downloads "
+-        "({} KiB)",
+-        ms(frame_time) / n, guest / n, gpu / n, phase(Phase::CpuVertices) / n, cpu_vertices / n,
++        "({} KiB); the Vulkan worker busy {:.2f} ms per frame, {:.2f} in submits, {:.1f} "
++        "submissions unfinished at the end of a frame; {:.0f} KiB of vertex data per frame; {} "
++        "game frames",
++        ms(frame_time) / n, guest / n, gpu / n, phase(Phase::CpuVertices) / n,
++        now.cpu_vertices / n,
+         (presenting - limiter) / n, limiter / n, wait(WaitFor::Gpu), wait(WaitFor::VulkanWorker),
+-        wait(WaitFor::PresentFrame), render_passes / n, same_target_passes / n, uploads / n,
+-        wait_counts[static_cast<std::size_t>(WaitFor::Gpu)], downloads, download_bytes >> 10);
++        wait(WaitFor::PresentFrame), now.render_passes / n, now.same_target_passes / n,
++        now.uploads / n, now.wait_counts[static_cast<std::size_t>(WaitFor::Gpu)], now.downloads,
++        now.download_bytes >> 10, ms(now.worker_busy) / n, ms(now.worker_submits) / n,
++        now.gpu_backlog / n, (now.vertex_bytes >> 10) / n, now.game_frames);
+ 
+     // What ended the passes, per frame, in PassEnd's order; reasons that never occurred in
+     // the interval are left out to keep the line short.
+@@ -64,11 +112,11 @@
+     };
+     summary += "; passes ended per frame by:";
+     for (std::size_t i = 0; i < names.size(); ++i) {
+-        if (pass_ends[i] != 0) {
+-            summary += fmt::format(" {} {:.1f},", names[i], pass_ends[i] / n);
++        if (now.pass_ends[i] != 0) {
++            summary += fmt::format(" {} {:.1f},", names[i], now.pass_ends[i] / n);
+         }
+     }
+-    summary += fmt::format(" draw area changes inside a pass {:.1f}", draw_area_changes / n);
++    summary += fmt::format(" draw area changes inside a pass {:.1f}", now.draw_area_changes / n);
+     Reset();
+     return summary;
+ }
+--- a/tools/claudhar/logs/ledger3.py
++++ b/tools/claudhar/logs/ledger3.py
+@@ -5,7 +5,7 @@
+ """Tabulates Claudhar's 10-second log lines (0.0.3-alpha and later; the frame and process
+ memory columns from 0.0.7-alpha), one row per interval, one table per game session.
+ 
+-Usage: python3 -I ledger3.py <log> [--frame]
++Usage: python3 -I ledger3.py <log> [--frame] [--seconds]
+ Shading counters are cumulative in the log; the table shows each interval's change.
+ Default columns: t, speed %, slowest second %, slowest frame ms, frames >50 ms, fallback CPU
+ vertex ms, lookups (count/found/ms/max ms), drawn, specialized share %, uber GPU-vertex,
+@@ -15,6 +15,12 @@
+ GPU commands, CPU vertex ms and vertices, presenting, limiter, waits (GPU ms and count,
+ worker, present frame), render passes (same target), uploads, downloads (KiB); and, from
+ 0.0.8-alpha, a third table of what ended the render passes.
++--seconds (0.0.10-alpha on) prints one row per second from the Claudhar seconds lines: the
++time the second ended, speed %, frames, game frames, draws per frame, ubershader draws, ms per frame, guest, GPU
++commands, CPU vertex ms, presenting, limiter, waits (GPU, worker, present frame), the Vulkan
++worker's busy time and its submits, submissions unfinished, render passes, draw area changes
++and KiB of vertex data per frame.
++A * marks a second at least 15% slower than the median of its interval.
+ """
+ import re
+ import sys
+@@ -43,11 +49,17 @@
+     rf"(?P<wp>{N}) ms; per frame (?P<rp>{N}) render passes \((?P<rps>{N}) on the same target "
+     rf"as the one before\) and (?P<up>{N}) texture uploads; in all (?P<wgn>\d+) GPU waits and "
+     rf"(?P<dn>\d+) texture downloads \((?P<kib>\d+) KiB\)"
++    rf"(?:; the Vulkan worker busy (?P<wb>{N}) ms per frame, (?P<ws>{N}) in submits, "
++    rf"(?P<lag>{N}) submissions unfinished at the end of a frame; (?P<vkib>{N}) KiB of vertex "
++    rf"data per frame; (?P<game>\d+) game frames)?"
+     rf"(?:; passes ended per frame by:(?P<ends>.*))?")
++seconds = re.compile(rf"\[\s*(?P<t>{N})\].*Claudhar seconds: [^:]*:(?P<list>.*)$")
++REFRESH = 268111856.0 / 4481136.0  # 3DS screen refreshes per second
+ memory = re.compile(r"Claudhar memory: GPU (\d+) MiB(?:.*process (\d+) MiB resident)?"
+                     r"(?:.*device (\d+) MiB available)?")
+ 
+ show_frame = "--frame" in sys.argv[2:]
++show_seconds = "--seconds" in sys.argv[2:]
+ row_fmt = ("{t:>7} {spd:>4} {sec:>4} {slow:>5} {s50:>3} {cpu:>5} {lk:>15} | {drawn:>8} "
+            "{spec:>5} {ug:>6} {uc:>6} {bld:>7} {wk:>5} | {mem:>5} {proc:>5} {avail:>6}")
+ header = row_fmt.format(t="t", spd="spd", sec="sec", slow="slow", s50=">50", cpu="cpuV",
+@@ -60,10 +72,40 @@
+                                 verts="verts", pres="pres", lim="lim", wg="wGPU", wgn="n",
+                                 ww="wWkr", wp="wPres", rp="pass", rps="same", up="upl",
+                                 dn="dnl", kib="KiB")
++second_fmt = ("{t:>9} {spd:>4}{mark:1} {frames:>4} {game:>4} {dpf:>6} {uber:>5} {ms:>6} {guest:>5} {gpu:>5} "
++              "{cpuv:>5} {pres:>5} {lim:>5} | {wg:>5} {ww:>5} {wp:>5} | {wb:>5} {ws:>5} {lag:>4} | "
++              "{rp:>5} {dac:>6} {vkib:>6}")
++second_header = second_fmt.format(t="t", spd="spd", mark="", frames="fr", game="game",
++                                  dpf="drw/fr", uber="uber", ms="ms", guest="guest", gpu="gpu", cpuv="cpuV",
++                                  pres="pres", lim="lim", wg="wGPU", ww="wWkr", wp="wPres",
++                                  wb="wkr", ws="subm", lag="lag", rp="pass", dac="areas",
++                                  vkib="vtxKiB")
+ 
+ prev = None
+ pending = None
+-rows, frame_rows, end_rows = [], [], []
++rows, frame_rows, end_rows, second_rows = [], [], [], []
++
++
++def seconds_table(t_end, text):
++    """Rows for one Claudhar seconds line; t_end is the log time of the line."""
++    recs = [[float(x) for x in part.split()] for part in text.split(";") if part.strip()]
++    spans = [r[0] * r[4] / 1000.0 for r in recs]  # each second's length in seconds
++    speeds = [100.0 * r[0] / (REFRESH * s) if s else 0.0 for r, s in zip(recs, spans)]
++    whole = sorted(v for v, s in zip(speeds, spans) if s >= 0.5)
++    median = whole[len(whole) // 2] if whole else 0.0
++    t = t_end - sum(spans)
++    out = []
++    for r, span, speed in zip(recs, spans, speeds):
++        t += span
++        (fr, game, draws, uber, ms, gpu, cpuv, pres, lim, wg, ww, wp, wb, ws, lag, rp, dac, vkib) = r
++        out.append(second_fmt.format(
++            t=f"{t:.1f}", spd=f"{speed:.0f}", mark="*" if speed < 0.85 * median else "",
++            frames=f"{fr:.0f}", game=f"{game:.0f}", dpf=f"{draws / fr:.0f}" if fr else "-", uber=f"{uber:.0f}",
++            ms=f"{ms:.2f}", guest=f"{max(ms - gpu - pres - lim, 0.0):.2f}", gpu=f"{gpu:.2f}",
++            cpuv=f"{cpuv:.2f}", pres=f"{pres:.2f}", lim=f"{lim:.2f}", wg=f"{wg:.2f}",
++            ww=f"{ww:.2f}", wp=f"{wp:.2f}", wb=f"{wb:.2f}", ws=f"{ws:.2f}", lag=f"{lag:.1f}",
++            rp=f"{rp:.1f}", dac=f"{dac:.0f}", vkib=f"{vkib:.0f}"))
++    return out
+ 
+ 
+ def flush():
+@@ -76,9 +118,13 @@
+     if show_frame and end_rows:
+         print("      t  passes ended per frame by (0.0.8-alpha on)")
+         print("\n".join(end_rows))
++    if show_seconds and second_rows:
++        print(second_header)
++        print("\n".join(second_rows))
+     rows.clear()
+     frame_rows.clear()
+     end_rows.clear()
++    second_rows.clear()
+ 
+ 
+ for line in open(sys.argv[1], encoding="utf-8", errors="replace"):
+@@ -114,10 +160,15 @@
+     if (m := frame.search(line)) and pending is not None and "t" in pending:
+         g = m.groupdict()
+         ends = g.pop("ends")
++        for key in ("wb", "ws", "lag", "vkib", "game"):  # 0.0.10-alpha on; in the seconds table
++            g.pop(key)
+         frame_rows.append(frame_fmt.format(t=pending["t"], **g))
+         if ends:
+             end_rows.append(f"{pending['t']:>7} {ends.strip()}")
+         continue
++    if m := seconds.search(line):
++        second_rows.extend(seconds_table(float(m.group("t")), m.group("list")))
++        continue
+     if (m := memory.search(line)) and pending is not None and "t" in pending:
+         pending.update(mem=m.group(1), proc=m.group(2) or "", avail=m.group(3) or "")
+         rows.append(row_fmt.format(**pending))
+--- a/src/claudhar/shading/draw_ledger.cpp   (not compiled here: hand-written draft)
++++ b/src/claudhar/shading/draw_ledger.cpp
+@@ DrawLedger::CountFrame, the block that ends a second (draw_ledger.cpp:65-70)
+         if (second_time >= std::chrono::seconds{1}) {
+             const double speed = Speed(second_frames, second_time);
+             slowest_second = slowest_second == 0.0 ? speed : std::min(slowest_second, speed);
++            // The frame profile keeps where this second's time went, for the seconds line.
++            Diagnostics::Profile().MarkSecond(frames, frame_time, Drawn() - logged_drawn,
++                                              UbershaderDraws() - logged_ubershader);
+             second_frames = 0;
+             second_time = {};
+         }
+@@ DrawLedger::LogPeriodically (draw_ledger.cpp:116-121)
+     // Claudhar log line: the timings of the same interval.
+     LOG_INFO(Render_Vulkan, "Claudhar timing: {}", Timings());
+-    // Claudhar log line: where those frames' time went.
+-    LOG_INFO(Render_Vulkan, "Claudhar frame: {}",
+-             Diagnostics::Profile().TakeSummary(frames, frame_time));
++    // Claudhar log lines: where those frames' time went, over the interval and second by
++    // second. The interval's last, shorter second is marked first; the seconds are read
++    // before the summary, which starts the next interval.
++    auto& profile = Diagnostics::Profile();
++    if (second_frames != 0) {
++        profile.MarkSecond(frames, frame_time, Drawn() - logged_drawn,
++                           UbershaderDraws() - logged_ubershader);
++    }
++    const std::string seconds = profile.SecondsSummary();
++    LOG_INFO(Render_Vulkan, "Claudhar frame: {}", profile.TakeSummary(frames, frame_time));
++    LOG_INFO(Render_Vulkan, "Claudhar seconds: {}", seconds);
+     last_log = now;
+     logged_drawn = Drawn();
++    logged_ubershader = UbershaderDraws();
+--- a/src/claudhar/shading/draw_ledger.h   (hand-written draft)
++++ b/src/claudhar/shading/draw_ledger.h
+@@ after Drawn() (draw_ledger.h:55-58)
++    /// Draws drawn with an ubershader.
++    [[nodiscard]] u64 UbershaderDraws() const {
++        return ubershader_gpu_vertices + ubershader_cpu_vertices;
++    }
+@@ private members (draw_ledger.h:91)
+     u64 logged_drawn = 0;
++    u64 logged_ubershader = 0;
+--- a/src/video_core/renderer_vulkan/vk_scheduler.cpp   (hand-written draft)
++++ b/src/video_core/renderer_vulkan/vk_scheduler.cpp
+@@ Scheduler::WorkerThread (vk_scheduler.cpp:160-168)
+             const bool has_submit = work->HasSubmit();
++            // Claudhar: the worker's own time, for the frame profile: two clock reads for a
++            // chunk of commands, none for a command.
++            const auto start = std::chrono::steady_clock::now();
+             work->ExecuteAll(current_cmdbuf);
+             if (has_submit) {
+                 AllocateWorkerCommandBuffers();
+             }
++            worker_busy_ns.fetch_add((std::chrono::steady_clock::now() - start).count(),
++                                     std::memory_order_relaxed);
+@@ Scheduler::SubmitExecution (vk_scheduler.cpp:195-199)
+     Record([signal_semaphore, wait_semaphore, signal_value, this](vk::CommandBuffer cmdbuf) {
+         MICROPROFILE_SCOPE(Vulkan_Submit);
+         std::scoped_lock lock{submit_mutex};
++        // Claudhar: the queue submit is timed apart; a driver that holds the caller back
++        // while the GPU is behind shows here.
++        const auto start = std::chrono::steady_clock::now();
+         master_semaphore->SubmitWork(cmdbuf, wait_semaphore, signal_semaphore, signal_value);
++        worker_submit_ns.fetch_add((std::chrono::steady_clock::now() - start).count(),
++                                   std::memory_order_relaxed);
+     });
+--- a/src/video_core/renderer_vulkan/vk_scheduler.h   (hand-written draft)
++++ b/src/video_core/renderer_vulkan/vk_scheduler.h
+@@ public, after IsFree (vk_scheduler.h:93)
++    /// Claudhar: the worker thread's time executing commands, and inside that in queue
++    /// submits, since the last call. Emulation thread, once per frame after WaitWorker.
++    [[nodiscard]] std::pair<std::chrono::nanoseconds, std::chrono::nanoseconds> TakeWorkerTime() {
++        return {std::chrono::nanoseconds{worker_busy_ns.exchange(0, std::memory_order_relaxed)},
++                std::chrono::nanoseconds{worker_submit_ns.exchange(0, std::memory_order_relaxed)}};
++    }
++
++    /// Claudhar: submissions the GPU is not known to have finished.
++    [[nodiscard]] u64 GpuBacklog() const noexcept {
++        return master_semaphore->CurrentTick() - 1 - master_semaphore->KnownGpuTick();
++    }
+@@ private members
++    std::atomic<s64> worker_busy_ns{0};   ///< Claudhar: written by the worker thread.
++    std::atomic<s64> worker_submit_ns{0}; ///< Claudhar: written by the worker thread.
+--- a/src/video_core/renderer_vulkan/vk_rasterizer.cpp   (hand-written draft)
++++ b/src/video_core/renderer_vulkan/vk_rasterizer.cpp
+@@ RasterizerVulkan::TickFrame (vk_rasterizer.cpp:155-157)
+     scheduler.WaitWorker();
++    // Claudhar: the worker is idle now, so its time for this frame is complete.
++    const auto [worker_busy, worker_submits] = scheduler.TakeWorkerTime();
++    Claudhar::Diagnostics::Profile().AddWorker(worker_busy, worker_submits);
++    Claudhar::Diagnostics::Profile().AddGpuBacklog(scheduler.GpuBacklog());
+     res_cache.TickFrame();
+--- a/src/video_core/gpu.cpp   (hand-written draft)
++++ b/src/video_core/gpu.cpp
+@@ GPU::SetBufferSwap (gpu.cpp:286-290)
+     if (screen_id == 0) {
+         MicroProfileFlip();
+         impl->system.perf_stats->EndGameFrame();
++        Claudhar::Diagnostics::Profile().CountGameFrame(); // Claudhar: for the frame profile.
+         right_eye_disabler->ReportEndFrame();
+     }
+@@ RasterizerVulkan::SetupVertexArray (vk_rasterizer.cpp:259-260)   (hand-written draft)
+     const auto [vs_input_index_min, vs_input_index_max, vs_input_size] = vertex_info;
++    Claudhar::Diagnostics::Profile().CountVertexData(vs_input_size); // Claudhar: counted.
+     auto [array_ptr, array_offset, invalidate] = stream_buffer.Map(vs_input_size, 16);
