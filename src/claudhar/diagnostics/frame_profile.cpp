@@ -50,6 +50,7 @@ std::string FrameProfile::TakeSummary(u32 frames, Clock::duration frame_time) {
     // the interval are left out to keep the line short.
     static constexpr std::array<const char*, static_cast<std::size_t>(PassEnd::Count)> names = {
         "another target",
+        "the same image with depth or colour added or dropped",
         "a clear or load change",
         "a copy of a sampled target",
         "clears",

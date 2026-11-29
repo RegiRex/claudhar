@@ -18,6 +18,31 @@ constexpr u32 MinDrawsToFlush = 20;
 using VideoCore::PixelFormat;
 using VideoCore::SurfaceType;
 
+namespace {
+
+/// Claudhar: whether the pass that ends and the one that follows it on another framebuffer
+/// draw to one image and differ only in that one of them also has the other attachment: the
+/// same colour image with depth added or dropped, or the same depth image with colour added
+/// or dropped. The rasterizer gives a draw that neither tests nor writes depth a framebuffer
+/// without the depth image, and one that writes no colour a framebuffer without the colour
+/// image. Two framebuffers with the same colour image and different depth images are a real
+/// change of target, and so is any change to or from a shadow pass, which has no attachments.
+/// The blit helper's passes name their one image too, so a draw that goes on with that image
+/// and adds the other attachment is counted here as well.
+/// Called on the emulation thread when a pass begins, not per draw; reads the two passes.
+bool AddsOrDropsAttachment(const RenderPass& ended, const RenderPass& next) {
+    if (ended.shadow_rendering || next.shadow_rendering) {
+        return false;
+    }
+    const bool same_color = ended.images[0] && ended.images[0] == next.images[0];
+    const bool same_depth = ended.images[1] && ended.images[1] == next.images[1];
+    const bool color_changes = !ended.images[0] != !next.images[0];
+    const bool depth_changes = !ended.images[1] != !next.images[1];
+    return (same_color && depth_changes) || (same_depth && color_changes);
+}
+
+} // Anonymous namespace
+
 RenderManager::RenderManager(const Instance& instance, Scheduler& scheduler)
     : instance{instance}, scheduler{scheduler} {}
 
@@ -63,10 +88,19 @@ void RenderManager::BeginRendering(const RenderPass& new_pass) {
     }
 
     // Claudhar: counted for the frame profile. EndRendering keeps the framebuffer of the pass
-    // it ended, so this tells a pass that resumes the same target from a new one.
+    // it ended, so this tells a pass that resumes the same target from a new one. A change of
+    // framebuffer is counted apart when only the presence of depth or colour changes on one
+    // image; `pass` still holds the images of the pass that ends, which is what is compared.
+    // The reason is used only when a pass is open.
     const bool same_target = pass.framebuffer == new_pass.framebuffer;
     using Claudhar::Diagnostics::PassEnd;
-    EndRendering(same_target ? PassEnd::LoadChange : PassEnd::OtherTarget);
+    PassEnd reason = PassEnd::OtherTarget;
+    if (same_target) {
+        reason = PassEnd::LoadChange;
+    } else if (AddsOrDropsAttachment(pass, new_pass)) {
+        reason = PassEnd::SameImage;
+    }
+    EndRendering(reason);
     Claudhar::Diagnostics::Profile().CountRenderPass(same_target);
     scheduler.Record([info = new_pass](vk::CommandBuffer cmdbuf) {
         const vk::RenderPassBeginInfo renderpass_begin_info = {

@@ -18,7 +18,12 @@
 // passes, texture uploads and downloads are counted, since on tiled phone GPUs every render
 // pass loads and stores its targets, which costs more the higher the resolution. Each pass
 // that ends is counted under what ended it, so a game with hundreds of passes per frame
-// shows which of the renderer's steps to change.
+// shows which of the renderer's steps to change. A pass ended by a draw to another
+// framebuffer is counted apart when the two framebuffers share an image and differ only in
+// whether the other attachment is there: a draw that neither tests nor writes depth gets a
+// framebuffer without the depth image, so a game that alternates such draws with depth-tested
+// ones on one colour image ends a pass at each change (Luigi's Mansion: Dark Moon had 17-60
+// target changes per frame, of unknown kind).
 //
 // Everything is counted on the emulation thread. A timed step costs two clock reads; nothing
 // is timed per vertex or per pixel.
@@ -54,7 +59,10 @@ enum class WaitFor : u8 {
 
 /// What ended a render pass. The order is the order of the names in the summary.
 enum class PassEnd : u8 {
-    OtherTarget, ///< The next draw goes to another framebuffer.
+    OtherTarget, ///< The next draw goes to another framebuffer and other images.
+    /// The next draw goes to another framebuffer on the same colour image with the depth image
+    /// added or dropped, or on the same depth image with the colour image added or dropped.
+    SameImage,
     LoadChange,  ///< Same framebuffer, but a clearing pass follows a drawing one or the reverse.
     SampledCopy, ///< A draw samples its own target, which is copied for it first.
     Clear,       ///< A memory fill cleared a texture outside a pass.
