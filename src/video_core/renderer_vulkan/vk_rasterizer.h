@@ -99,9 +99,12 @@ private:
     bool Draw(bool accelerate, bool is_indexed);
 
     /// Internal implementation for AccelerateDrawBatch
+    /// Claudhar: binds the pipeline and records the draw. Draw uploads the indices first.
     bool AccelerateDrawBatchInternal(bool is_indexed);
 
     /// Setup index array for AccelerateDrawBatch
+    /// Claudhar: called by Draw before the draw's pipeline is bound, since the map in it can
+    /// submit; it uploads the indices and records the index buffer binding.
     void SetupIndexArray();
 
     /// Setup vertex array for AccelerateDrawBatch

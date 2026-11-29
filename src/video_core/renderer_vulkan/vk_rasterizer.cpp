@@ -496,12 +496,9 @@ bool RasterizerVulkan::AccelerateDrawBatch(bool is_indexed) {
 }
 
 bool RasterizerVulkan::AccelerateDrawBatchInternal(bool is_indexed) {
-    if (is_indexed) {
-        SetupIndexArray();
-    }
-
     // Claudhar: the pipeline was chosen in Draw and is built. This used to wait for the
-    // compile or, with asynchronous shaders, skip the draw.
+    // compile or, with asynchronous shaders, skip the draw. Draw has already uploaded the
+    // indices (SetupIndexArray), so nothing from here to the recorded draw can submit.
     pipeline_cache.BindPipeline(pipeline_info);
 
     const DrawParams params = {
@@ -661,6 +658,41 @@ bool RasterizerVulkan::Draw(bool accelerate, bool is_indexed) {
         ++(accelerate ? ledger.specialized_gpu_vertices : ledger.specialized_cpu_vertices);
     }
 
+    // Claudhar: the draw's indices, or its CPU-shaded vertices, are uploaded before anything
+    // is bound for it, and the pass is begun again if the upload ended it. Once the stream
+    // buffer has wrapped, StreamBuffer::Map waits for the GPU before it reuses a part, and
+    // when that part was written for commands not submitted yet, the wait submits them first
+    // (Scheduler::Wait). A submit ends the open pass and starts a command buffer in which
+    // nothing is bound. The CPU-vertex path bound its pipeline, descriptor sets and dynamic
+    // state before it mapped, so such a draw was recorded with none of them and outside a
+    // pass; an indexed GPU-vertex draw mapped first and lost only the pass. Neither would
+    // have been counted as skipped. It takes the whole stream buffer (64 MiB) of vertex and
+    // index data between two submits, and none of the 133 frame lines in the 0.0.9 logs has a
+    // pass ended by a submit. After a submit BindPipeline sends everything again, since the
+    // scheduler's state is dirty, and nothing from here to the recorded draw waits or
+    // submits: it only records commands. The draw's other maps (vertex arrays, uniforms,
+    // lookup tables) and all its texture work come before BeginRendering above. When
+    // nothing is submitted here, the commands recorded are the same as before, in the same
+    // order.
+    u32 vertex_count = 0;
+    u32 vertex_offset = 0;
+    if (accelerate) {
+        if (is_indexed) {
+            SetupIndexArray();
+        }
+    } else {
+        vertex_count = static_cast<u32>(vertex_batch.size());
+        const u32 vertex_size = vertex_count * sizeof(HardwareVertex);
+        const auto [buffer, offset, _] = stream_buffer.Map(vertex_size, sizeof(HardwareVertex));
+
+        std::memcpy(buffer, vertex_batch.data(), vertex_size);
+        stream_buffer.Commit(vertex_size);
+        vertex_offset = offset;
+    }
+    if (!renderpass_cache.IsRendering()) [[unlikely]] {
+        renderpass_cache.BeginRendering(framebuffer, draw_rect);
+    }
+
     // Draw the vertex batch
     bool succeeded = true;
     if (accelerate) {
@@ -668,15 +700,8 @@ bool RasterizerVulkan::Draw(bool accelerate, bool is_indexed) {
     } else {
         pipeline_cache.BindPipeline(pipeline_info); // Claudhar: no longer waits for a compile.
 
-        const u32 vertex_count = static_cast<u32>(vertex_batch.size());
-        const u32 vertex_size = vertex_count * sizeof(HardwareVertex);
-        const auto [buffer, offset, _] = stream_buffer.Map(vertex_size, sizeof(HardwareVertex));
-
-        std::memcpy(buffer, vertex_batch.data(), vertex_size);
-        stream_buffer.Commit(vertex_size);
-
-        scheduler.Record([this, offset = offset, vertex_count](vk::CommandBuffer cmdbuf) {
-            cmdbuf.bindVertexBuffers(0, stream_buffer.Handle(), offset);
+        scheduler.Record([this, vertex_offset, vertex_count](vk::CommandBuffer cmdbuf) {
+            cmdbuf.bindVertexBuffers(0, stream_buffer.Handle(), vertex_offset);
             cmdbuf.draw(vertex_count, 1, 0, 0);
         });
     }

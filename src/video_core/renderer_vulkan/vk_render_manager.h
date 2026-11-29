@@ -64,6 +64,14 @@ public:
     /// Claudhar: the caller says what ends the pass, for the frame profile's counts.
     void EndRendering(Claudhar::Diagnostics::PassEnd reason);
 
+    /// Claudhar: whether a pass is open. A submit ends the open pass through the scheduler's
+    /// on-submit hook, and a stream buffer map can submit, so the rasterizer asks after it has
+    /// uploaded a draw's indices or vertices and begins the pass again if it ended. Called on
+    /// the emulation thread, like BeginRendering and EndRendering; reads the pass.
+    [[nodiscard]] bool IsRendering() const noexcept {
+        return static_cast<bool>(pass.render_pass);
+    }
+
     /// Returns the renderpass associated with the color-depth format pair
     vk::RenderPass GetRenderpass(VideoCore::PixelFormat color, VideoCore::PixelFormat depth,
                                  bool is_clear);
