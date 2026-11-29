@@ -2,13 +2,13 @@
 // Licensed under GPLv3 or any later version
 // Refer to the LICENSE.txt file included.
 
-// Tests what the draw ledger says about background builds, with made-up times, so that it is
-// checked without a device: a kind of build reports the builds that finished since it was
-// last asked, their time split into waiting for shader modules and the rest, and the longest
-// build and queue wait; a task wrapped for timing is counted when a pool's thread runs it;
-// the builds line counts the ubershader draws of the frames over 50 ms and of the whole
-// interval; and builder threads that finish builds while the figures are taken lose and
-// double nothing.
+// Tests what the draw ledger says about background builds and marked moments, with made-up
+// times, so that it is checked without a device: a kind of build reports the builds that
+// finished since it was last asked, their time split into waiting for shader modules and
+// the rest, and the longest build and queue wait; a task wrapped for timing is counted when
+// a pool's thread runs it; the builds line counts the ubershader draws of the frames over
+// 50 ms and of the whole interval; a mark asked for on another thread is taken once; and
+// builder threads that finish builds while the figures are taken lose and double nothing.
 
 #include <algorithm>
 #include <atomic>
@@ -162,6 +162,44 @@ TEST_CASE("The builds line counts the ubershader's draws in long frames", "[clau
               "and ubershader CPU-vertex 2; the whole interval: 3 draws, of them ubershader "
               "GPU-vertex 0 and ubershader CPU-vertex 2");
     CHECK(ledger.Skipped() == 0);
+    Claudhar::Diagnostics::Profile().Reset();
+}
+
+TEST_CASE("A mark asked for on another thread is taken once", "[claudhar][log]") {
+    using Claudhar::Shading::RequestMark;
+    using Claudhar::Shading::TakeMarkRequest;
+    CHECK_FALSE(TakeMarkRequest());
+
+    // Two requests before the emulation thread's next frame share one line.
+    std::thread asking{[] {
+        RequestMark();
+        RequestMark();
+    }};
+    asking.join();
+    CHECK(TakeMarkRequest());
+    CHECK_FALSE(TakeMarkRequest());
+
+    // The line says how far into the interval the moment is, then the counters as they stand.
+    DrawLedger ledger;
+    auto now = START;
+    ledger.CountFrame(now);
+    for (int i = 0; i < 4; ++i) {
+        now += 55ms;
+        ledger.requested += 3;
+        ledger.specialized_gpu_vertices += 2;
+        ++ledger.ubershader_gpu_vertices;
+        ledger.CountFrame(now);
+    }
+    CHECK(ledger.MarkSummary() == "0.2 s and 4 frames into the interval; " + ledger.Summary());
+    CHECK(ledger.MarkSummary().ends_with(
+        "requested 12, drawn 12 (specialized GPU-vertex 8, specialized CPU-vertex 0, ubershader "
+        "GPU-vertex 4, ubershader CPU-vertex 0), empty 0, invalid 0, CPU-vertex fallbacks 0, "
+        "building: specialized 0, GPU-vertex ubershader 0, compile_waits 0, skipped 0"));
+
+    // The ledger's once-per-frame call takes a request, whether or not its own lines are due.
+    RequestMark();
+    CHECK_FALSE(ledger.LogPeriodically(10s, now));
+    CHECK_FALSE(TakeMarkRequest());
     Claudhar::Diagnostics::Profile().Reset();
 }
 

@@ -25,7 +25,10 @@
 //     start stalls is set by these times, and the log did not have them (Luigi's Mansion:
 //     Dark Moon at 4x on Turnip: frames of 150-590 ms for as long as builds were pending);
 //   - how many of the draws in frames over 50 ms used the ubershader, against all draws in
-//     those frames and in the interval, to test whether the long frames are the ubershader's.
+//     those frames and in the interval, to test whether the long frames are the ubershader's;
+//   - on request, a "Claudhar mark:" line with the counters as they stand (RequestMark), so
+//     that a moment the player marks, such as a turbo toggle, can be read between two of
+//     the regular lines.
 
 #pragma once
 
@@ -196,6 +199,10 @@ struct DrawLedger {
     /// Emulation thread, once per interval from LogPeriodically; public for the host test.
     [[nodiscard]] std::string TakeBuildsSummary();
 
+    /// The text of a mark line: how far into the interval the ledger is, by the frames'
+    /// time, then every counter as in Summary. Emulation thread; public for the host test.
+    [[nodiscard]] std::string MarkSummary() const;
+
 private:
     Clock::time_point last_log{};
     u64 logged_drawn = 0;
@@ -243,5 +250,16 @@ private:
 /// Tells the ledger that the emulation was paused, so the frame that spans the pause is
 /// left out of the timings. Called by the frontend's emulation thread when it resumes.
 void MarkEmulationPaused();
+
+/// Asks for one "Claudhar mark:" log line with the ledger's counters as they stand, for a
+/// moment that should be findable in the log, such as a turbo toggle. Any thread, at any
+/// time, also while no game runs: it only sets an atomic flag. The emulation thread writes
+/// the line at the end of its next frame (DrawLedger::LogPeriodically); requests made
+/// before that frame share one line.
+void RequestMark();
+
+/// Takes the request for a mark: true once after any number of RequestMark calls. Emulation
+/// thread, once per frame from DrawLedger::LogPeriodically; declared for the host test.
+[[nodiscard]] bool TakeMarkRequest();
 
 } // namespace Claudhar::Shading

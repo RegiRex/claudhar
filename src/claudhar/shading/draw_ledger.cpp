@@ -21,6 +21,11 @@ constexpr double REFRESH_RATE = 268111856.0 / 4481136.0;
 /// Set by MarkEmulationPaused, taken by the next CountFrame.
 std::atomic<bool> paused{false};
 
+/// Set by RequestMark on any thread, taken by the emulation thread in TakeMarkRequest. The
+/// order is relaxed: the flag carries no data, and a request is honoured a frame later at
+/// the latest.
+std::atomic<bool> mark_requested{false};
+
 /// A duration in milliseconds, for the log.
 double Ms(DrawLedger::Clock::duration time) {
     return std::chrono::duration<double, std::milli>(time).count();
@@ -35,6 +40,16 @@ double Speed(u32 frames, DrawLedger::Clock::duration time) {
 
 void MarkEmulationPaused() {
     paused.store(true, std::memory_order_relaxed);
+}
+
+void RequestMark() {
+    mark_requested.store(true, std::memory_order_relaxed);
+}
+
+bool TakeMarkRequest() {
+    // The load keeps the usual frame, with no request, to one read of the flag.
+    return mark_requested.load(std::memory_order_relaxed) &&
+           mark_requested.exchange(false, std::memory_order_relaxed);
 }
 
 void DrawLedger::CountPipelineCreation(Clock::duration time, bool created) {
@@ -146,7 +161,17 @@ std::string DrawLedger::TakeBuildsSummary() {
         ubershader_cpu_vertices - logged_ubershader_cpu_vertices);
 }
 
+std::string DrawLedger::MarkSummary() const {
+    return fmt::format("{:.1f} s and {} frames into the interval; {}", Ms(frame_time) / 1000.0,
+                       frames, Summary());
+}
+
 bool DrawLedger::LogPeriodically(std::chrono::seconds interval, Clock::time_point now) {
+    if (TakeMarkRequest()) {
+        // Claudhar log line: only when asked for, before the interval's lines when both fall
+        // on one frame, so that its place in the interval is the one it reports.
+        LOG_INFO(Render_Vulkan, "Claudhar mark: {}", MarkSummary());
+    }
     const u64 rule_breaks = compile_waits + Skipped();
     const bool rule_broken = rule_breaks != logged_rule_breaks;
     const bool due = Drawn() != logged_drawn && now - last_log >= interval;
