@@ -777,14 +777,14 @@ and not one long frame.
   the first log), and the GPU figure in Xenoblade flips between 224 and 480 MiB as a
   256 MiB block is freed and allocated again. Their cost is not measured.
 
-### Measurements, log files and two fixes (0.0.10-alpha)
+### Measurements, log files and three fixes (0.0.10-alpha)
 
 0.0.9 moved the limit: Xenoblade and Sonic are held by the emulation thread, Dark Moon by
 the GPU, and what the owner feels (stalls in cold starts, long frames, slow seconds, a
 slowdown looking at the sky or the ground) happens inside the 10-second averages. The six
 investigations of the 0.0.9 logs found candidates for each and could prove none, because
 the log does not record them. So this build changes no speed on purpose. It makes the logs
-safe from each other, fixes two defects found by reading, and measures what the next
+safe from each other, fixes three defects found by reading, and measures what the next
 changes need to be chosen by (`docs/PROPOSAL_0.0.10.md`).
 
 **Log files.**
@@ -813,8 +813,9 @@ changes need to be chosen by (`docs/PROPOSAL_0.0.10.md`).
 - **A turbo toggle during a game writes a `Claudhar mark:` line** with the ledger's
   counters ("Counters" above), one frame after the `[Turbo]` line.
 
-**Two defects, both in code inherited from Azahar. No log showed either and no visible
-effect is claimed for the fixes.**
+**Three defects, all in code inherited from Azahar. No log showed any of them and no
+visible effect is claimed for the fixes.** The first two are below; the third, found
+while tracing the second, is at the end of this section.
 
 - **The barrier at the end of a pass named the wrong images.** When a pass ends, the
   renderer records an access barrier for its attachments (writes as an attachment, or
@@ -886,17 +887,19 @@ session; it reproduces five of the ten 0.0.9 rows figure for figure and differs 
 others for the reasons in its header. `check_parsers.py` runs all the scripts over a sample log in the new
 formats (`tools/claudhar/logs/testdata`).
 
-**Found and left alone.** On drivers that are given a submit at the end of a pass
-(Qualcomm's and ARM's), a pass of more than 20 draws that is ended from inside a submit
-begins a second submit, which is sent first with the later tick; the outer one then follows
-with the earlier tick. On a timeline semaphore that order is invalid; what follows from it
-with fences, which both of the Thor's drivers use, was not traced. It is inherited, needs
-the same rare submit with a pass open as the second defect, and is not changed in this
-build. Also not in this build: the game's own frame rate (the log counts
+**A third defect, found while tracing the second.** On drivers that are given a submit at
+the end of a pass (Qualcomm's and ARM's), a pass of more than 20 draws that was ended from
+inside a submit began a second submit, which was sent first with the later tick; the
+outer one then followed with an empty command buffer and the earlier tick. On a timeline
+semaphore that order is invalid; what followed from it with fences, which both of the
+Thor's drivers use, was not traced. It is inherited and needs the same rare submit with a
+pass open as the second defect, whose fix would otherwise lead straight into it on
+Qualcomm's driver. `RenderManager::EndRendering` no longer flushes when a submit is what
+ends the pass; the submit in progress sends that pass's commands. Not in this build: the game's own frame rate (the log counts
 screen refreshes), and build figures for the stretch after a session's last 10-second line.
 
 Checked on the host only: the build, 88 C++ tests (the frame profile, the ledger with made-up
 frame times and builds, the log file names and pruning) and the scripts over the sample
-log. No host test runs the Vulkan renderer, so the two fixes and the timing hooks in the
+log. No host test runs the Vulkan renderer, so the three fixes and the timing hooks in the
 renderer were checked by the compiler and by reading. The Kotlin and JNI changes were read,
 not compiled; CI builds them. Not yet run on a device.

@@ -8,7 +8,9 @@ built as 0.0.10-alpha.
 ## Status (0.0.10-alpha as built; nothing has run on a device)
 
 What was built is described in `docs/PHASE1_UBERSHADER.md`, "Measurements, log files and
-two fixes (0.0.10-alpha)" and "Counters".
+three fixes (0.0.10-alpha)" and "Counters". A third defect found while building item 5
+(a submit begun inside another on Qualcomm's driver) is fixed as well, with the owner's
+agreement.
 
 1. Done. The native side names and prunes the files; the newest 8 are judged by when they
    were last written; two starts in one second share a file.

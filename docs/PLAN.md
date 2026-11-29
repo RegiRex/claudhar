@@ -420,6 +420,11 @@ shading works inside Azahar's renderer, so it comes first (decision 4 in the
 - **Thor:** Dark Moon opening at 100% at 2x in Hybrid mode.
 - **Retroid Pocket Duo:** 100% at 1x in Hybrid mode as the floor; 2x is the stretch
   goal.
+- **The device's own GPU driver** (owner, 2026-11-28): every game must work at least
+  modestly well on it, even where Turnip does better. The Duo has no Turnip, and on the
+  Thor Dark Moon fails on Qualcomm's driver (out of memory with Accurate Multiplication
+  on, a lost device with it off). A lost device or wrong picture on the stock driver is
+  a defect that comes before speed work.
 
 These are goals to test, not promises. The serial guest CPU stream sets a ceiling no
 design can remove.
