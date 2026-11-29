@@ -13,6 +13,7 @@
 #include <ctime>
 #include <filesystem>
 #include <fstream>
+#include <random>
 #include <set>
 #include <string>
 
@@ -30,10 +31,14 @@ constexpr const char* APP = "io.github.regirex.claudhar.app";
 /// A directory of the test's own, removed with everything in it when the test ends.
 struct LogDir {
     LogDir() {
+        // ctest runs every test case as a process of its own, several at a time, so the
+        // name carries a number drawn for this process: the second and a count alone gave
+        // cases started together one directory, and each removed the other's files.
+        static const unsigned int process_number = std::random_device{}();
         static int serial = 0;
         path = fs::temp_directory_path() /
                ("claudhar_process_log_test_" + std::to_string(std::time(nullptr)) + "_" +
-                std::to_string(serial++));
+                std::to_string(process_number) + "_" + std::to_string(serial++));
         fs::remove_all(path);
         fs::create_directories(path);
         // Every time the test sets is counted back from this one.
