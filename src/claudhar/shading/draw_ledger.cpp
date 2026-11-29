@@ -99,6 +99,14 @@ void DrawLedger::CountFrame(Clock::time_point now) {
         if (first) {
             last_log = now; // The first timings cover the first frames, not the loading.
             profile.Reset();
+            // The present threads' longest times belong to the process, not to this ledger:
+            // what the game before left in them after its last line is dropped here, so
+            // that the first threads line reports this game's presents only.
+            static_cast<void>(Diagnostics::Presents().TakeLongestLockHeld());
+            static_cast<void>(Diagnostics::Presents().TakeLongestAcquire());
+            // A mark asked for before this renderer's first frame belongs to the loading
+            // screen or to the game before (one closed while paused never took it): drop it.
+            static_cast<void>(TakeMarkRequest());
         }
     }
     last_frame = now;

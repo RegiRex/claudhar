@@ -7,7 +7,8 @@
 // finished since it was last asked, their time split into waiting for shader modules and
 // the rest, and the longest build and queue wait; a task wrapped for timing is counted when
 // a pool's thread runs it; the builds line counts the ubershader draws of the frames over
-// 50 ms and of the whole interval; a mark asked for on another thread is taken once; and
+// 50 ms and of the whole interval; a mark asked for on another thread is taken once; a
+// ledger's first frame drops the mark request and the present times left before it; and
 // builder threads that finish builds while the figures are taken lose and double nothing.
 
 #include <algorithm>
@@ -200,6 +201,30 @@ TEST_CASE("A mark asked for on another thread is taken once", "[claudhar][log]")
     RequestMark();
     CHECK_FALSE(ledger.LogPeriodically(10s, now));
     CHECK_FALSE(TakeMarkRequest());
+    Claudhar::Diagnostics::Profile().Reset();
+}
+
+TEST_CASE("A ledger's first frame drops what was left before it", "[claudhar][log]") {
+    using Claudhar::Shading::RequestMark;
+    using Claudhar::Shading::TakeMarkRequest;
+    // What a loading screen, or a game closed while paused, leaves in the process: a mark
+    // request that no frame took, and the present threads' longest times after the last line.
+    auto& presents = Claudhar::Diagnostics::Presents();
+    RequestMark();
+    presents.NoteLockHeld(120ms);
+    presents.NoteAcquire(750ms);
+    DrawLedger ledger;
+    ledger.CountFrame(START);
+    CHECK_FALSE(TakeMarkRequest());
+    CHECK(presents.TakeLongestLockHeld() == 0ms);
+    CHECK(presents.TakeLongestAcquire() == 0ms);
+
+    // Only the first frame does so: what comes during play is kept for its line.
+    RequestMark();
+    presents.NoteAcquire(5ms);
+    ledger.CountFrame(START + 16ms);
+    CHECK(presents.TakeLongestAcquire() == 5ms);
+    CHECK(TakeMarkRequest());
     Claudhar::Diagnostics::Profile().Reset();
 }
 

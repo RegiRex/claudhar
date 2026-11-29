@@ -255,7 +255,8 @@ void MarkEmulationPaused();
 /// moment that should be findable in the log, such as a turbo toggle. Any thread, at any
 /// time, also while no game runs: it only sets an atomic flag. The emulation thread writes
 /// the line at the end of its next frame (DrawLedger::LogPeriodically); requests made
-/// before that frame share one line.
+/// before that frame share one line. A request still waiting at a renderer's first frame
+/// (made while a game loaded, or left by a game closed while paused) is dropped there.
 void RequestMark();
 
 /// Takes the request for a mark: true once after any number of RequestMark calls. Emulation
