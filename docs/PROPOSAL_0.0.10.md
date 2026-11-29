@@ -43,9 +43,6 @@ for `results.csv`, with the scene left to fill in; it does not write the file.
 14 to 18. Not started: held for 0.0.11 as planned, each waiting for its figure from a
 device log of this build.
 
-Found while tracing item 5 and left for the owner: a second submit begun inside a submit on
-drivers that are given a submit at the end of a pass (Qualcomm's, ARM's).
-
 Of the tests at the end of this page, the hold-the-pose test and the Dark Moon cold opening
 are in the 0.0.10-alpha notes, to be run on that build.
 

@@ -303,7 +303,9 @@ has what the renderer's other threads did.
 - **Unfinished submissions:** how many submissions the GPU had not finished at the end of a
   frame, read once per frame by the emulation thread and averaged. A figure that climbs
   with the wait for the worker says the GPU is behind. It counts submissions, not frames:
-  Qualcomm's driver is given a submit at the end of every pass of more than 20 draws, so
+  Qualcomm's driver is given a submit at a pass end once more than 20 draws have continued
+  an open pass since the last such submit (the count runs on across passes, so a frame of
+  many short passes is submitted in parts as well), so
   its figure is naturally higher than Turnip's and the two drivers cannot be compared by
   it. On the Thor it is current with both drivers; on a device that uses timeline
   semaphores it is only as fresh as the last submit or wait.
@@ -888,8 +890,9 @@ others for the reasons in its header. `check_parsers.py` runs all the scripts ov
 formats (`tools/claudhar/logs/testdata`).
 
 **A third defect, found while tracing the second.** On drivers that are given a submit at
-the end of a pass (Qualcomm's and ARM's), a pass of more than 20 draws that was ended from
-inside a submit began a second submit, which was sent first with the later tick; the
+the end of a pass (Qualcomm's and ARM's), a pass that was ended from inside a submit, with
+more than 20 draws counted across passes since the last such submit, began a second
+submit, which was sent first with the later tick; the
 outer one then followed with an empty command buffer and the earlier tick. On a timeline
 semaphore that order is invalid; what followed from it with fences, which both of the
 Thor's drivers use, was not traced. It is inherited and needs the same rare submit with a
