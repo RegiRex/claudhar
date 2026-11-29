@@ -221,6 +221,9 @@ void Handle::Create(u32 width, u32 height, u32 levels, TextureType type, vk::For
         LOG_CRITICAL(Render_Vulkan, "Failed allocating image with error {}", result);
         UNREACHABLE();
     }
+    // Claudhar: counted for the frame profile, which reports the images created in an
+    // interval's slowest frame.
+    Claudhar::Diagnostics::Profile().CountNewImage();
 
     image = vk::Image{unsafe_image};
 

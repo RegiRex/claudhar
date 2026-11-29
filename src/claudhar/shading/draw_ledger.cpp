@@ -45,28 +45,37 @@ void DrawLedger::CountPipelineCreation(Clock::duration time, bool created) {
     slowest_pipeline = std::max(slowest_pipeline, time);
 }
 
-void DrawLedger::CountFrame() {
-    const auto now = Clock::now();
+void DrawLedger::CountFrame(Clock::time_point now) {
+    auto& profile = Diagnostics::Profile();
     const bool first = last_frame == Clock::time_point{};
-    if (first) {
-        last_log = now; // The first timings cover the first frames, not the loading.
-        Diagnostics::Profile().Reset();
-    }
     // A frame that spans a pause is not a hitch; leave it out.
     if (!paused.exchange(false, std::memory_order_relaxed) && !first) {
         const auto time = now - last_frame;
         ++frames;
         frame_time += time;
+        frames_over_20 += time > std::chrono::milliseconds{20};
+        frames_over_33 += time > std::chrono::milliseconds{33};
         slow_frames += time > std::chrono::milliseconds{50};
+        frames_over_100 += time > std::chrono::milliseconds{100};
         slowest_frame = std::max(slowest_frame, time);
+        // The profile keeps what the frame was made of if it is the slowest so far.
+        profile.EndFrame(now, time, frame_time);
         // The slowest whole second shows a short slowdown that the average hides.
         ++second_frames;
         second_time += time;
         if (second_time >= std::chrono::seconds{1}) {
             const double speed = Speed(second_frames, second_time);
             slowest_second = slowest_second == 0.0 ? speed : std::min(slowest_second, speed);
+            // The profile keeps where the time went up to here, for the seconds line.
+            profile.MarkSecond(frames, frame_time, Drawn() - logged_drawn);
             second_frames = 0;
             second_time = {};
+        }
+    } else {
+        profile.SkipFrame(now);
+        if (first) {
+            last_log = now; // The first timings cover the first frames, not the loading.
+            profile.Reset();
         }
     }
     last_frame = now;
@@ -85,18 +94,21 @@ std::string DrawLedger::Summary() const {
 }
 
 std::string DrawLedger::Timings() const {
+    // The text up to the slowest pipeline lookup is what the log scripts match; what is
+    // new is added after it.
     return fmt::format("{} frames in {:.1f} s, speed {:.0f}%, slowest second {:.0f}%; slowest "
                        "frame {:.0f} ms, {} over 50 ms; CPU vertex shading of fallbacks {:.0f} "
                        "ms; pipeline cache lookups on the emulation thread {} ({} found) in "
-                       "{:.1f} ms, {} over 2 ms, slowest {:.1f} ms",
+                       "{:.1f} ms, {} over 2 ms, slowest {:.1f} ms; frames over 20 ms {}, over "
+                       "33 ms {}, over 100 ms {}; {}",
                        frames, Ms(frame_time) / 1000.0, Speed(frames, frame_time), slowest_second,
                        Ms(slowest_frame), slow_frames, Ms(cpu_vertex_time), pipeline_creations,
                        pipelines_created, Ms(pipeline_time), slow_pipeline_creations,
-                       Ms(slowest_pipeline));
+                       Ms(slowest_pipeline), frames_over_20, frames_over_33, frames_over_100,
+                       Diagnostics::Profile().SlowestFrameSummary());
 }
 
-bool DrawLedger::LogPeriodically(std::chrono::seconds interval) {
-    const auto now = Clock::now();
+bool DrawLedger::LogPeriodically(std::chrono::seconds interval, Clock::time_point now) {
     const u64 rule_breaks = compile_waits + Skipped();
     const bool rule_broken = rule_breaks != logged_rule_breaks;
     const bool due = Drawn() != logged_drawn && now - last_log >= interval;
@@ -115,15 +127,25 @@ bool DrawLedger::LogPeriodically(std::chrono::seconds interval) {
     }
     // Claudhar log line: the timings of the same interval.
     LOG_INFO(Render_Vulkan, "Claudhar timing: {}", Timings());
+    // The frames since the last whole second are marked as a short one, so that the seconds
+    // line covers every frame of the interval. The other lines are read before the frame
+    // line's summary, which starts the profile's next interval.
+    auto& profile = Diagnostics::Profile();
+    profile.MarkSecond(frames, frame_time, Drawn() - logged_drawn);
+    const std::string seconds = profile.SecondsSummary();
+    const std::string commands = profile.CommandsSummary(frames);
     // Claudhar log line: where those frames' time went.
-    LOG_INFO(Render_Vulkan, "Claudhar frame: {}",
-             Diagnostics::Profile().TakeSummary(frames, frame_time));
+    LOG_INFO(Render_Vulkan, "Claudhar frame: {}", profile.TakeSummary(frames, frame_time));
+    // Claudhar log lines, one each per interval: the same split second by second; the parts
+    // of "GPU commands" and the vertex data copied.
+    LOG_INFO(Render_Vulkan, "Claudhar seconds: {}", seconds);
+    LOG_INFO(Render_Vulkan, "Claudhar commands: {}", commands);
     last_log = now;
     logged_drawn = Drawn();
-    frames = slow_frames = second_frames = pipeline_creations = pipelines_created =
-        slow_pipeline_creations = 0;
-    frame_time = slowest_frame = second_time = cpu_vertex_time = pipeline_time =
-        slowest_pipeline = {};
+    // second_frames and second_time are kept: the second in progress is rated when it ends.
+    frames = slow_frames = frames_over_20 = frames_over_33 = frames_over_100 = pipeline_creations =
+        pipelines_created = slow_pipeline_creations = 0;
+    frame_time = slowest_frame = cpu_vertex_time = pipeline_time = slowest_pipeline = {};
     slowest_second = 0.0;
     return true;
 }

@@ -15,7 +15,9 @@
 // from the driver cache. Those timings cover the time since the last log line, leaving out
 // time the emulation spent paused. The renderer presents once per 3DS screen refresh, so
 // frames per second of emulation time give the emulation speed. The frame profile
-// (claudhar/diagnostics/frame_profile.h) is logged after them, for the same frames.
+// (claudhar/diagnostics/frame_profile.h) is logged after them, for the same frames. The
+// ledger is what knows where a frame and a second end, so it tells the profile, which
+// keeps what the slowest frame and each second were made of.
 
 #pragma once
 
@@ -71,8 +73,10 @@ struct DrawLedger {
     /// the time it took and whether it gave a pipeline.
     void CountPipelineCreation(Clock::duration time, bool created);
 
-    /// Marks the end of a frame. Called once per frame from TickFrame.
-    void CountFrame();
+    /// Marks the end of a frame at `now`: times it, rates the second it completes and has
+    /// the frame profile end its frame and, once a second, mark its second. Called once per
+    /// frame from TickFrame, on the emulation thread. Only the host test passes a time.
+    void CountFrame(Clock::time_point now = Clock::now());
 
     /// One log line with every counter.
     [[nodiscard]] std::string Summary() const;
@@ -80,13 +84,17 @@ struct DrawLedger {
     /// Logs the summary and the timings at most every `interval` while draws happen, and
     /// the summary whenever a rule counter (compile waits, skipped) changed. Called once per
     /// frame, between draws, when every request has its outcome. Returns true when it logged
-    /// the timings, so the caller can add its own figures for the same interval.
-    bool LogPeriodically(std::chrono::seconds interval = std::chrono::seconds{10});
+    /// the timings, so the caller can add its own figures for the same interval. Emulation
+    /// thread; starts the next interval of the ledger's timings and of the frame profile.
+    /// Only the host test passes a time.
+    bool LogPeriodically(std::chrono::seconds interval = std::chrono::seconds{10},
+                         Clock::time_point now = Clock::now());
 
-private:
-    /// One log line with the timings since the last one.
+    /// One log line with the timings since the last one, ending with what the frame profile
+    /// kept of the slowest frame. Public for the host test.
     [[nodiscard]] std::string Timings() const;
 
+private:
     Clock::time_point last_log{};
     u64 logged_drawn = 0;
     u64 logged_rule_breaks = 0;
@@ -96,9 +104,18 @@ private:
     u32 frames = 0;
     Clock::duration frame_time{}; ///< The frames' total: elapsed time without pauses.
     u32 slow_frames = 0;          ///< Frames over 50 ms: a visible hitch.
+    /// Frames over 20, 33 and 100 ms. Like slow_frames, each count includes the longer ones.
+    /// At full speed a frame is 16.7 ms, so over 20 ms is a late frame and over 33 ms one
+    /// that took two frames' time.
+    u32 frames_over_20 = 0;
+    u32 frames_over_33 = 0;
+    u32 frames_over_100 = 0;
     Clock::duration slowest_frame{};
-    u32 second_frames = 0;         ///< Frames in the current second of frame_time.
-    Clock::duration second_time{}; ///< frame_time since the current second began.
+    // The current second runs on across a log line, so that every second is rated: reset
+    // with the interval, the part of a second at the end of each interval was never rated,
+    // about a tenth of play. A second that spans two intervals is rated in the later one.
+    u32 second_frames = 0;         ///< Frames in the current second of frame time.
+    Clock::duration second_time{}; ///< Frame time since the current second began.
     double slowest_second = 0.0;   ///< Lowest speed of a whole second, 0 before the first.
     Clock::duration cpu_vertex_time{};
     u32 pipeline_creations = 0;

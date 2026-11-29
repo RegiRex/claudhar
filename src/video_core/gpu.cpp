@@ -150,8 +150,9 @@ void GPU::Execute(const Service::GSP::Command& command) {
 
     switch (command.id) {
     case CommandId::RequestDma: {
-        // Claudhar: timed as GPU work for the frame profile.
-        const Claudhar::Diagnostics::ScopedPhase phase{Claudhar::Diagnostics::Phase::GpuCommands};
+        // Claudhar: timed as GPU work for the frame profile, which logs the four kinds of
+        // request (DMA here, command lists, memory fills, transfers) apart and together.
+        const Claudhar::Diagnostics::ScopedPhase phase{Claudhar::Diagnostics::Phase::Dma};
         impl->system.Memory().RasterizerFlushVirtualRegion(
             command.dma_request.source_address, command.dma_request.size, Memory::FlushMode::Flush);
         impl->system.Memory().RasterizerFlushVirtualRegion(command.dma_request.dest_address,
@@ -407,8 +408,8 @@ void GPU::SubmitCmdList(u32 index) {
     }
 
     MICROPROFILE_SCOPE(GPU_CmdlistProcessing);
-    // Claudhar: timed as GPU work for the frame profile.
-    const Claudhar::Diagnostics::ScopedPhase phase{Claudhar::Diagnostics::Phase::GpuCommands};
+    // Claudhar: timed as GPU work for the frame profile; see RequestDma in Execute.
+    const Claudhar::Diagnostics::ScopedPhase phase{Claudhar::Diagnostics::Phase::CommandLists};
 
     // Forward command list processing to the PICA core.
     const PAddr addr = config.GetPhysicalAddress(index);
@@ -424,8 +425,8 @@ void GPU::MemoryFill(u32 index, u32 intr_index) {
     if (!config.trigger) {
         return;
     }
-    // Claudhar: timed as GPU work for the frame profile.
-    const Claudhar::Diagnostics::ScopedPhase phase{Claudhar::Diagnostics::Phase::GpuCommands};
+    // Claudhar: timed as GPU work for the frame profile; see RequestDma in Execute.
+    const Claudhar::Diagnostics::ScopedPhase phase{Claudhar::Diagnostics::Phase::MemoryFills};
 
     // Perform memory fill.
     if (!impl->rasterizer->AccelerateFill(config)) {
@@ -461,8 +462,9 @@ void GPU::MemoryTransfer() {
     }
 
     MICROPROFILE_SCOPE(GPU_DisplayTransfer);
-    // Claudhar: timed as GPU work for the frame profile.
-    const Claudhar::Diagnostics::ScopedPhase phase{Claudhar::Diagnostics::Phase::GpuCommands};
+    // Claudhar: timed as GPU work for the frame profile; see RequestDma in Execute. Display
+    // transfers and texture copies are one kind: both come through here.
+    const Claudhar::Diagnostics::ScopedPhase phase{Claudhar::Diagnostics::Phase::Transfers};
 
     // Notify debugger about the display transfer.
     if (impl->debug_context) {
@@ -502,8 +504,10 @@ void GPU::VBlankCallback(std::uintptr_t user_data, s64 cycles_late) {
 
     // Present renderered frame.
     {
-        // Claudhar: presenting, for the frame profile.
-        const Claudhar::Diagnostics::ScopedPhase phase{Claudhar::Diagnostics::Phase::Presenting};
+        // Claudhar: presenting, for the frame profile. The renderer counts the frame from
+        // inside SwapBuffers, so the profile is told when presenting begins and can put the
+        // time before and after that moment into the right frames.
+        const Claudhar::Diagnostics::ScopedPresenting presenting;
         impl->renderer->SwapBuffers();
     }
 
