@@ -2,6 +2,7 @@ add_executable(tests
     claudhar/draw_ledger.cpp
     claudhar/frame_profile.cpp
     claudhar/parallel_for.cpp
+    claudhar/process_log.cpp
     common/bit_field.cpp
     common/file_util.cpp
     common/param_package.cpp

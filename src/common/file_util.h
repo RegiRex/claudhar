@@ -1,7 +1,8 @@
 // Copyright 2014-2026 Citra Emulator Project / Azahar Emulator Project
 // Licensed under GPLv3 or any later version
 // Refer to the LICENSE.txt file included.
-// Modified by the Claudhar Project in 2026: Azahar's per-application settings ported onto 2126.2.
+// Modified by the Claudhar Project in 2026: Azahar's per-application settings ported onto 2126.2;
+// later changes are marked "Claudhar:".
 
 // Copyright Dolphin Emulator Project
 // Licensed under GPLv2 or any later version
@@ -132,6 +133,14 @@ private:
 
 // Returns the size of filename (64bit)
 [[nodiscard]] u64 GetSize(const std::string& filename);
+
+// Claudhar: added for the logging backend, which keeps the newest few log files and has to
+// choose them by when they were last written, not by their names.
+// Returns when filename was last written, in seconds since the epoch, or nothing when that
+// cannot be read: the file is missing, or this is an Android build without raw file access
+// (the Play Store flavor), whose document tree is not asked. Any thread; reads only the
+// file's status.
+[[nodiscard]] std::optional<s64> GetModificationTime(const std::string& filename);
 
 // Overloaded GetSize, accepts file descriptor
 [[nodiscard]] u64 GetSize(int fd);

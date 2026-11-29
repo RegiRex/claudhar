@@ -3,7 +3,13 @@
 // Refer to the license.txt file included.
 // Modified by the Claudhar Project in 2026; changes are marked "Claudhar:".
 
+#include <algorithm>
 #include <chrono>
+#include <ctime>
+#include <functional>
+#include <string>
+#include <utility>
+#include <vector>
 #include <boost/algorithm/string/replace.hpp>
 #include <boost/regex.hpp>
 
@@ -151,18 +157,26 @@ private:
  */
 class FileBackend final : public Backend {
 public:
-    explicit FileBackend(const std::string& filename) {
-        auto old_filename = filename;
-        boost::replace_all(old_filename, ".txt", ".old.txt");
+    // Claudhar: `rotate` is Azahar's handling of its one fixed file: the last log becomes
+    // .old.txt, the one before it is deleted, and the file starts empty. Without it the
+    // file is this process's own (see InitializeForProcess in backend.h): nothing is renamed
+    // or deleted here, and the file is opened to append, so that a process starting in the
+    // same second as the one before it, with the same name, adds to that log instead of
+    // emptying it.
+    explicit FileBackend(const std::string& filename, bool rotate) {
+        if (rotate) {
+            auto old_filename = filename;
+            boost::replace_all(old_filename, ".txt", ".old.txt");
 
-        // Existence checks are done within the functions themselves.
-        // We don't particularly care if these succeed or not.
-        static_cast<void>(FileUtil::Delete(old_filename));
-        static_cast<void>(FileUtil::Rename(filename, old_filename));
+            // Existence checks are done within the functions themselves.
+            // We don't particularly care if these succeed or not.
+            static_cast<void>(FileUtil::Delete(old_filename));
+            static_cast<void>(FileUtil::Rename(filename, old_filename));
+        }
 
         // _SH_DENYWR allows read only access to the file for other programs.
         // It is #defined to 0 on other platforms
-        file = std::make_unique<FileUtil::IOFile>(filename, "w", _SH_DENYWR);
+        file = std::make_unique<FileUtil::IOFile>(filename, rotate ? "w" : "a", _SH_DENYWR);
     }
 
     ~FileBackend() override = default;
@@ -288,7 +302,8 @@ public:
         logging_initialized = true;
     }
 #endif
-    static void Initialize(std::string_view log_file) {
+    // Claudhar: `rotate` is passed on to the file backend, which explains it.
+    static void Initialize(std::string_view log_file, bool rotate) {
         if (instance) {
             LOG_WARNING(Log, "Reinitializing logging backend");
             return;
@@ -299,7 +314,7 @@ public:
         Filter filter;
         filter.ParseFilterString(Settings::values.log_filter.GetValue());
         instance = std::unique_ptr<Impl, decltype(&Deleter)>(
-            new Impl(fmt::format("{}{}", log_dir, log_file), filter), Deleter);
+            new Impl(fmt::format("{}{}", log_dir, log_file), rotate, filter), Deleter);
         initialization_in_progress_suppress_logging = false;
         logging_initialized = true;
     }
@@ -382,10 +397,10 @@ public:
 private:
 #ifdef HAVE_LIBRETRO
     Impl(retro_log_printf_t callback, const Filter& filter_)
-        : filter{filter_}, file_backend{""}, libretro_backend{callback} {}
+        : filter{filter_}, file_backend{"", true}, libretro_backend{callback} {}
 #endif
-    Impl(const std::string& file_backend_filename, const Filter& filter_)
-        : filter{filter_}, file_backend{file_backend_filename} {
+    Impl(const std::string& file_backend_filename, bool rotate, const Filter& filter_)
+        : filter{filter_}, file_backend{file_backend_filename, rotate} {
 #ifdef CITRA_LINUX_GCC_BACKTRACE
         int waker_pipefd[2];
         int done_printing_pipefd[2];
@@ -574,7 +589,103 @@ void LibRetroStart(retro_log_printf_t callback) {
 #endif
 
 void Initialize(std::string_view log_file) {
-    Impl::Initialize(log_file.empty() ? LOG_FILE : log_file);
+    Impl::Initialize(log_file.empty() ? LOG_FILE : log_file, true);
+}
+
+// Claudhar: from here to InitializeForProcess, the log file each process of the Android app
+// writes for itself; backend.h says why and gives the rules.
+namespace {
+
+// The three parts of a name around the application ID. In the time, a 0 stands for any
+// digit and every other character for itself.
+constexpr std::string_view PROCESS_LOG_PREFIX = "claudhar_";
+constexpr std::string_view PROCESS_LOG_TIME = "0000-00-00_00-00-00";
+constexpr std::string_view PROCESS_LOG_SUFFIX = ".txt";
+
+// The name InitializeForProcess gave this process's file; empty until it has run. Written
+// and read only by the frontend thread that sets up the user folder.
+std::string process_log_name;
+
+} // namespace
+
+std::string ProcessLogName(std::string_view application_id, const std::tm& start) {
+    return fmt::format("{}{}_{:04}-{:02}-{:02}_{:02}-{:02}-{:02}{}", PROCESS_LOG_PREFIX,
+                       application_id, start.tm_year + 1900, start.tm_mon + 1, start.tm_mday,
+                       start.tm_hour, start.tm_min, start.tm_sec, PROCESS_LOG_SUFFIX);
+}
+
+bool IsProcessLogOf(std::string_view file_name, std::string_view application_id) {
+    // Takes `part` off the front of the name, or says that the name does not begin with it.
+    const auto take = [&file_name](std::string_view part) {
+        if (!file_name.starts_with(part)) {
+            return false;
+        }
+        file_name.remove_prefix(part.size());
+        return true;
+    };
+    // What is left after the ID must be exactly one time and the extension. That is what
+    // tells "app" from "app_test" or "app.debug", whose names begin the same way.
+    if (!take(PROCESS_LOG_PREFIX) || !take(application_id) || !take("_") ||
+        file_name.size() != PROCESS_LOG_TIME.size() + PROCESS_LOG_SUFFIX.size() ||
+        !file_name.ends_with(PROCESS_LOG_SUFFIX)) {
+        return false;
+    }
+    for (std::size_t i = 0; i < PROCESS_LOG_TIME.size(); ++i) {
+        const char c = file_name[i];
+        if (PROCESS_LOG_TIME[i] == '0' ? (c < '0' || c > '9') : c != PROCESS_LOG_TIME[i]) {
+            return false;
+        }
+    }
+    return true;
+}
+
+void RemoveOldProcessLogs(const std::string& log_dir, std::string_view application_id,
+                          std::string_view own_name) {
+    // When each other log of this application was last written, and its name.
+    std::vector<std::pair<s64, std::string>> others;
+    static_cast<void>(FileUtil::ForeachDirectoryEntry(
+        nullptr, log_dir, [&](u64*, const std::string&, const std::string& name) {
+            if (name != own_name && IsProcessLogOf(name, application_id)) {
+                // A file that cannot be dated cannot be called old, so it is not listed.
+                if (const auto written = FileUtil::GetModificationTime(log_dir + name)) {
+                    others.emplace_back(*written, name);
+                }
+            }
+            return true;
+        }));
+    // Newest first. The time decides, not the name, because the clock that names a file can
+    // be set back; names only order two files written in the same second.
+    std::sort(others.begin(), others.end(), std::greater<>{});
+    // The caller's own file is one of the kept, so one fewer of the others stays.
+    for (std::size_t i = KEPT_PROCESS_LOGS - 1; i < others.size(); ++i) {
+        if (FileUtil::Delete(log_dir + others[i].second)) {
+            LOG_INFO(Log, "Removed the old log {}", others[i].second);
+        }
+    }
+}
+
+std::string InitializeForProcess(std::string_view application_id) {
+    if (!process_log_name.empty()) {
+        LOG_WARNING(Log, "The user folder was set up again; this process keeps its log {}",
+                    process_log_name);
+        return process_log_name;
+    }
+    const std::time_t now = std::time(nullptr);
+    std::tm start{};
+#ifdef _WIN32
+    localtime_s(&start, &now);
+#else
+    localtime_r(&now, &start);
+#endif
+    process_log_name = ProcessLogName(application_id, start);
+    Impl::Initialize(process_log_name, false);
+    Impl::Start();
+    // Only now, with the file open and the writer thread running: the lines about removed
+    // files go into the new log, and lines queued before the thread runs could fill the
+    // queue and block this thread if very many files had to go.
+    RemoveOldProcessLogs(FileUtil::GetUserPath(FileUtil::UserPath::LogDir), application_id,
+                         process_log_name);
+    return process_log_name;
 }
 
 void Start() {

@@ -161,7 +161,12 @@ object NativeLibrary {
 
     // Create the config.ini file.
     external fun createConfigFile()
-    external fun createLogFile()
+
+    // Claudhar: starts this process's own log file in the user folder's log directory,
+    // named with the given application ID and the start time, and returns the file's name;
+    // it used to take nothing and write azahar_log.txt, which every start of every build on
+    // the folder renamed and deleted. Call it through Log.createFile, which keeps the name.
+    external fun createLogFile(applicationId: String): String
     external fun logUserDirectory(directory: String)
 
     /**

@@ -1,7 +1,8 @@
 // Copyright 2014-2026 Citra Emulator Project / Azahar Emulator Project
 // Licensed under GPLv3 or any later version
 // Refer to the LICENSE.txt file included.
-// Modified by the Claudhar Project in 2026: Azahar's per-application settings ported onto 2126.2.
+// Modified by the Claudhar Project in 2026: Azahar's per-application settings ported onto 2126.2;
+// later changes are marked "Claudhar:".
 
 // Copyright Dolphin Emulator Project
 // Licensed under GPLv2 or any later version
@@ -546,6 +547,31 @@ u64 GetSize(const std::string& filename) {
 
     LOG_ERROR(Common_Filesystem, "Stat failed {}: {}", filename, GetLastErrorMsg());
     return 0;
+}
+
+// Claudhar: see the declaration. The same three cases as GetSize above, without its error
+// log: a file that vanished between the directory listing and this call is not an error.
+std::optional<s64> GetModificationTime(const std::string& filename) {
+#ifdef _WIN32
+    struct _stat64 buf;
+    if (_wstat64(Common::UTF8ToUTF16W(filename).c_str(), &buf) != 0) {
+        return std::nullopt;
+    }
+#elif defined(ANDROID) && !defined(HAVE_LIBRETRO_VFS)
+    if (!AndroidUtils::CanUseRawFS()) {
+        return std::nullopt;
+    }
+    struct stat buf;
+    if (stat(AndroidUtils::TranslateFilePath(filename).c_str(), &buf) != 0) {
+        return std::nullopt;
+    }
+#else
+    struct stat buf;
+    if (stat(filename.c_str(), &buf) != 0) {
+        return std::nullopt;
+    }
+#endif
+    return static_cast<s64>(buf.st_mtime);
 }
 
 u64 GetSize(const int fd) {

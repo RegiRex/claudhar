@@ -146,10 +146,14 @@ object CrashReport {
     private class SessionLog(val tail: String, val inGame: Boolean)
 
     /**
-     * The end of the log the crashed session wrote: the newest log last written before this
-     * process started, whether this launch has already started its own log (and renamed the
-     * crashed one azahar_log.old.txt) or not. It used to be the log written closest to the
-     * crash, which after an ANR noticed shortly before the restart was this launch's new log.
+     * The end of the log the crashed session wrote: among this application's log files other
+     * than this process's own, the newest that was last written before this process started
+     * and within LOG_MATCH_MS of the crash. Every process writes a file of its own that no
+     * later start renames (Log.fileName), so the crashed session's log is still there after
+     * any number of restarts, and a log of another build on the same folder is never read.
+     * Until 0.0.10-alpha this looked at azahar_log.old.txt and azahar_log.txt, which all
+     * builds shared: one restart renamed the crashed log, a second deleted it, and a start
+     * of another build put its own log under those names.
      * Lines from a source that repeats many times near the end (stub warnings can fill a log)
      * are left out, except Claudhar's own lines.
      */
@@ -158,12 +162,16 @@ object CrashReport {
             ?.findFile("log")
         val started = System.currentTimeMillis() -
             (SystemClock.elapsedRealtime() - Process.getStartElapsedRealtime())
-        val file = listOf("azahar_log.old.txt", "azahar_log.txt")
-            .mapNotNull { log?.findFile(it) }
-            .filter {
+        val ownName = Log.fileName
+        val file = log?.listFiles()
+            ?.filter {
+                val name = it.name
+                Log.isThisApplicationsFile(name) && name != ownName
+            }
+            ?.filter {
                 it.lastModified() < started && abs(it.lastModified() - crashTime) < LOG_MATCH_MS
             }
-            .maxByOrNull { it.lastModified() }
+            ?.maxByOrNull { it.lastModified() }
         file?.let {
             context.contentResolver.openInputStream(it.uri)?.bufferedReader()?.useLines { lines ->
                 val tail = ArrayDeque<String>()

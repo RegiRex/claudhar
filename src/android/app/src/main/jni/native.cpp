@@ -1031,11 +1031,19 @@ void Java_org_citra_citra_1emu_NativeLibrary_createConfigFile([[maybe_unused]] J
     Config{};
 }
 
-void Java_org_citra_citra_1emu_NativeLibrary_createLogFile([[maybe_unused]] JNIEnv* env,
-                                                           [[maybe_unused]] jobject obj) {
-    Common::Log::Initialize();
-    Common::Log::Start();
+// Claudhar: the log is a file of this process's own, named with the application ID the
+// Kotlin side passes and the start time, instead of the one azahar_log.txt that every start
+// of every build on the folder renamed and deleted (common/logging/backend.h has the
+// rules). Returns the file's name, which Share Log and the crash report need. The call
+// also starts the log's writer thread and removes this application's oldest logs. Called
+// on the main thread by DirectoryInitialization.start() each time the user folder is set
+// up; a second call in one process changes nothing and returns the same name.
+jstring Java_org_citra_citra_1emu_NativeLibrary_createLogFile(JNIEnv* env,
+                                                              [[maybe_unused]] jobject obj,
+                                                              jstring j_application_id) {
+    const std::string name = Common::Log::InitializeForProcess(GetJString(env, j_application_id));
     LOG_INFO(Frontend, "Logging backend initialised");
+    return ToJString(env, name);
 }
 
 void Java_org_citra_citra_1emu_NativeLibrary_logUserDirectory(JNIEnv* env,

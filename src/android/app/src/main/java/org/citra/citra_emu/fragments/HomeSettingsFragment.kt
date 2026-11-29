@@ -262,23 +262,39 @@ class HomeSettingsFragment : Fragment() {
             homeViewModel.setGamesDir(requireActivity(), result.path!!)
         }
 
+    // Claudhar: sends this process's own log once a game has started in it, and before that
+    // the log of this application's process before it: the newest by the time it was last
+    // written among this application's other files, or this process's own when there is no
+    // other. It sent azahar_log.txt or azahar_log.old.txt, the two names every build on the
+    // folder shared and renamed at each start, so with two builds on one folder each sent
+    // the other's log. A file of another application ID is never chosen
+    // (Log.isThisApplicationsFile). Main thread; reads the log directory through the
+    // documents tree, where the native side writes the files.
     private fun shareLog() {
         val logDirectory = DocumentFile.fromTreeUri(
             requireContext(),
             PermissionsHandler.citraDirectory
         )?.findFile("log")
-        val currentLog = logDirectory?.findFile("azahar_log.txt")
-        val oldLog = logDirectory?.findFile("azahar_log.old.txt")
-
-        val intent = Intent().apply {
-            action = Intent.ACTION_SEND
-            type = "text/plain"
+        val ownName = Log.fileName
+        val ownLog = { ownName?.let { logDirectory?.findFile(it) } }
+        val log = if (Log.gameLaunched) {
+            ownLog()
+        } else {
+            logDirectory?.listFiles()
+                ?.filter { file ->
+                    val name = file.name
+                    Log.isThisApplicationsFile(name) && name != ownName
+                }
+                ?.maxByOrNull { it.lastModified() }
+                ?: ownLog()
         }
-        if (!Log.gameLaunched && oldLog?.exists() == true) {
-            intent.putExtra(Intent.EXTRA_STREAM, oldLog.uri)
-            startActivity(Intent.createChooser(intent, getText(R.string.share_log)))
-        } else if (currentLog?.exists() == true) {
-            intent.putExtra(Intent.EXTRA_STREAM, currentLog.uri)
+
+        if (log?.exists() == true) {
+            val intent = Intent().apply {
+                action = Intent.ACTION_SEND
+                type = "text/plain"
+                putExtra(Intent.EXTRA_STREAM, log.uri)
+            }
             startActivity(Intent.createChooser(intent, getText(R.string.share_log)))
         } else {
             Toast.makeText(

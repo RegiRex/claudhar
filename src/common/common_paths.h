@@ -1,6 +1,7 @@
 // Copyright 2014-2025 Citra Emulator Project / Azahar Emulator Project
 // Licensed under GPLv2 or any later version
 // Refer to the license.txt file included.
+// Modified by the Claudhar Project in 2026; changes are marked "Claudhar:".
 
 // Copyright 2013 Dolphin Emulator Project
 // Licensed under GPLv2 or any later version
@@ -71,6 +72,9 @@
 
 // Filenames
 // Files in the directory returned by GetUserPath(UserPath::LogDir)
+// Claudhar: only Azahar's desktop frontends still write this file. The Android app writes
+// one file per process there, claudhar_<application ID>_<start time>.txt; see
+// InitializeForProcess in common/logging/backend.h.
 #define LOG_FILE "azahar_log.txt"
 
 // Files in the directory returned by GetUserPath(UserPath::ConfigDir)
