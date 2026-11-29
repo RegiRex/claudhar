@@ -183,8 +183,15 @@ void RenderManager::EndRendering(Claudhar::Diagnostics::PassEnd reason) {
 
     // The Mali guide recommends flushing at the end of each major renderpass
     // Testing has shown this has a significant effect on rendering performance
+    // Claudhar: not when a submit is what ends the pass. This function is then running
+    // inside Scheduler::SubmitExecution, which has already taken its tick; a flush here
+    // began a second submit that took the next tick and was sent first, and the outer one
+    // followed with an empty command buffer and the earlier tick, so the driver saw the
+    // ticks out of order. The submit in progress sends this pass's commands anyway.
     if (num_draws > MinDrawsToFlush && instance.ShouldFlush()) {
-        scheduler.Flush();
+        if (reason != Claudhar::Diagnostics::PassEnd::Submit) {
+            scheduler.Flush();
+        }
         num_draws = 0;
     }
 }
