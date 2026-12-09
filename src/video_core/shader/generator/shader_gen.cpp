@@ -1,6 +1,7 @@
 // Copyright 2023-2026 Citra Emulator Project / Azahar Emulator Project
 // Licensed under GPLv2 or any later version
 // Refer to the license.txt file included.
+// Modified by the Claudhar Project in 2026; changes are marked "Claudhar:".
 
 #include "common/bit_set.h"
 #include "common/logging/log.h"
@@ -47,6 +48,8 @@ std::array<PicaGSConfigState::SemanticMap, 24> PicaGSConfigState::GetSemanticMap
 void PicaVSConfigState::Init(const Pica::RegsInternal& regs, Pica::ShaderSetup& setup) {
     setup.DoProgramCodeFixup();
     program_hash = setup.GetProgramCodeHash();
+    // Claudhar: see jump_bools. The register holds the bools as the setup's uniforms do.
+    jump_bools = static_cast<u16>(regs.vs.bool_uniforms.Value() & setup.GetJumpBoolMask());
     swizzle_hash = setup.GetSwizzleDataHash();
     main_offset = regs.vs.main_offset;
 

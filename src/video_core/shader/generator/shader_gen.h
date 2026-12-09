@@ -1,6 +1,7 @@
 // Copyright 2023-2026 Citra Emulator Project / Azahar Emulator Project
 // Licensed under GPLv2 or any later version
 // Refer to the license.txt file included.
+// Modified by the Claudhar Project in 2026; changes are marked "Claudhar:".
 
 #pragma once
 
@@ -100,6 +101,12 @@ struct PicaVSConfigState {
     void Init(const Pica::RegsInternal& regs, Pica::ShaderSetup& setup);
 
     u8 lighting_disable;
+    // Claudhar: the values of the uniform bools that the program's JMPU instructions test,
+    // the other bits 0 (ShaderSetup::GetJumpBoolMask). The decompiler decides those jumps
+    // while it writes the shader (JumpTaken in glsl_shader_decompiler.cpp), so a draw with
+    // other values needs a shader of its own. It lies in what was padding, so the entries
+    // of the disk cache keep their size.
+    u16 jump_bools;
     u64 program_hash;
     u64 swizzle_hash;
     u32 main_offset;
@@ -130,10 +137,10 @@ struct PicaVSConfigState {
                                    LAYOUT_HASH,
 
                                    // fields
-                                   FIELD_HASH(lighting_disable), FIELD_HASH(program_hash),
-                                   FIELD_HASH(swizzle_hash), FIELD_HASH(main_offset),
-                                   FIELD_HASH(num_outputs), FIELD_HASH(output_map),
-                                   FIELD_HASH(used_input_vertex_attributes),
+                                   FIELD_HASH(lighting_disable), FIELD_HASH(jump_bools),
+                                   FIELD_HASH(program_hash), FIELD_HASH(swizzle_hash),
+                                   FIELD_HASH(main_offset), FIELD_HASH(num_outputs),
+                                   FIELD_HASH(output_map), FIELD_HASH(used_input_vertex_attributes),
                                    FIELD_HASH(input_vertex_attributes), FIELD_HASH(gs_state),
 
                                    // nested layout

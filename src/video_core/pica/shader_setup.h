@@ -1,6 +1,7 @@
 // Copyright 2023-2026 Citra Emulator Project / Azahar Emulator Project
 // Licensed under GPLv2 or any later version
 // Refer to the license.txt file included.
+// Modified by the Claudhar Project in 2026; changes are marked "Claudhar:".
 
 #pragma once
 
@@ -80,6 +81,12 @@ public:
                                                                const u32* values, u32 count);
 
     u64 GetProgramCodeHash();
+
+    /// Claudhar: one bit for each uniform bool that a JMPU instruction of the program tests.
+    /// The GLSL decompiler decides those jumps while it writes a shader, so their values
+    /// are part of what tells one vertex shader from another (PicaVSConfigState::jump_bools).
+    /// Called on the thread that prepares a draw; worked out with the program's hash.
+    u16 GetJumpBoolMask();
 
     u64 GetSwizzleDataHash();
 
@@ -173,6 +180,8 @@ private:
     u32 biggest_swizzle_size = 0;
     u64 program_code_hash{0};
     u64 swizzle_data_hash{0};
+    /// Claudhar: see GetJumpBoolMask. Valid while the program's hash is; not in save states.
+    u16 jump_bool_mask{0};
 
     // ProgramCode program_code_fixup{};
     // bool program_code_pending_fixup{true};
@@ -197,6 +206,9 @@ private:
         // ar & has_fixup;
         if (Archive::is_loading::value) {
             uniforms_dirty = true;
+            // Claudhar: the jump bool mask is not saved, so it is worked out again with the
+            // hash from the program that was loaded.
+            program_code_hash_dirty = true;
         }
     }
 };

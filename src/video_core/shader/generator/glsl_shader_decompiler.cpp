@@ -30,6 +30,23 @@ public:
     using std::runtime_error::runtime_error;
 };
 
+/// Claudhar: whether a JMPU instruction jumps. A uniform bool keeps its value for a whole
+/// draw, and the shader is written for the values in `jump_bools`
+/// (PicaVSConfigState::jump_bools), so the jump is decided while the shader is written and
+/// not by the shader: not taken, it is nothing; taken, the code goes on at its target.
+/// Programs use JMPU on a bool that is always set as their unconditional jump, which the
+/// instruction set lacks. Luigi's Mansion: Dark Moon keeps the programs of all its materials
+/// in one block, each ending with such a jump to a shared tail. Left to the shader, the
+/// jumps made every one of its 25 vertex shaders hold the whole block, 2,000 lines of GLSL
+/// as a switch inside a loop, for which Qualcomm's compiler ran out of registers; its driver
+/// then set aside 24 to 48 MiB for each pipeline (docs/analysis/2026-12-09_driver_memory.md).
+/// Called by the analyzer and the generator, on the thread that builds the shader.
+bool JumpTaken(Instruction instr, u16 jump_bools) {
+    const bool value = (jump_bools >> instr.flow_control.bool_uniform_id) & 1;
+    const bool invert_test = instr.flow_control.num_instructions & 1;
+    return value != invert_test;
+}
+
 /// Describes the behaviour of code path of a given entry point and a return point.
 enum class ExitMethod {
     Undetermined, ///< Internal value. Only occur when analyzing JMP loop.
@@ -49,6 +66,8 @@ struct Subroutine {
     u32 end;                ///< Return point of the subroutine.
     ExitMethod exit_method; ///< Exit method of the subroutine.
     std::set<u32> labels;   ///< Addresses refereced by JMP instructions.
+    /// Claudhar: addresses that the JMPU instructions decided as taken go to (JumpTaken).
+    std::set<u32> targets;
 
     bool operator<(const Subroutine& rhs) const {
         return std::tie(begin, end) < std::tie(rhs.begin, rhs.end);
@@ -58,8 +77,9 @@ struct Subroutine {
 /// Analyzes shader code and produces a set of subroutines.
 class ControlFlowAnalyzer {
 public:
-    ControlFlowAnalyzer(const ProgramCode& program_code, u32 main_offset)
-        : program_code(program_code) {
+    // Claudhar: takes the bool values the JMPU instructions are decided with.
+    ControlFlowAnalyzer(const ProgramCode& program_code, u32 main_offset, u16 jump_bools)
+        : program_code(program_code), jump_bools(jump_bools) {
 
         // Recursively finds all subroutines.
         const Subroutine& program_main = AddSubroutine(main_offset, PROGRAM_END);
@@ -73,6 +93,9 @@ public:
 
 private:
     const ProgramCode& program_code;
+    /// Claudhar: see JumpTaken; and the `targets` of the subroutine being scanned.
+    const u16 jump_bools;
+    std::set<u32>* targets{};
     std::set<Subroutine> subroutines;
     std::map<std::pair<u32, u32>, ExitMethod> exit_method_map;
 
@@ -83,7 +106,11 @@ private:
             return *iter;
 
         Subroutine subroutine{begin, end};
+        // Claudhar: Scan notes where this subroutine's decided jumps go; a subroutine found
+        // during the scan has its own set, after which the scan is back in this one.
+        std::set<u32>* const outer_targets = std::exchange(targets, &subroutine.targets);
         subroutine.exit_method = Scan(begin, end, subroutine.labels);
+        targets = outer_targets;
         if (subroutine.exit_method == ExitMethod::Undetermined)
             throw DecompileFail("Recursive function detected");
         return *subroutines.insert(std::move(subroutine)).first;
@@ -139,6 +166,15 @@ private:
             }
             case OpCode::Id::JMPC:
             case OpCode::Id::JMPU: {
+                // Claudhar: a jump on a uniform bool is decided here (JumpTaken), so the scan
+                // goes one way, on with the next instruction or at the target, not both.
+                if (instr.opcode.Value() == OpCode::Id::JMPU) {
+                    if (!JumpTaken(instr, jump_bools)) {
+                        break;
+                    }
+                    targets->insert(instr.flow_control.dest_offset);
+                    return exit_method = Scan(instr.flow_control.dest_offset, end, labels);
+                }
                 labels.insert(instr.flow_control.dest_offset);
                 ExitMethod no_jmp = Scan(offset + 1, end, labels);
                 ExitMethod jmp = Scan(instr.flow_control.dest_offset, end, labels);
@@ -268,10 +304,10 @@ public:
     GLSLGenerator(const std::set<Subroutine>& subroutines, const ProgramCode& program_code,
                   const SwizzleData& swizzle_data, u32 main_offset,
                   const RegGetter& inputreg_getter, const RegGetter& outputreg_getter,
-                  bool sanitize_mul)
+                  bool sanitize_mul, u16 jump_bools)
         : subroutines(subroutines), program_code(program_code), swizzle_data(swizzle_data),
           main_offset(main_offset), inputreg_getter(inputreg_getter),
-          outputreg_getter(outputreg_getter), sanitize_mul(sanitize_mul) {
+          outputreg_getter(outputreg_getter), sanitize_mul(sanitize_mul), jump_bools(jump_bools) {
 
         Generate();
     }
@@ -669,14 +705,27 @@ private:
 
             case OpCode::Id::JMPC:
             case OpCode::Id::JMPU: {
-                std::string condition;
-                if (instr.opcode.Value() == OpCode::Id::JMPC) {
-                    condition = EvaluateCondition(instr.flow_control);
-                } else {
-                    const bool invert_test = instr.flow_control.num_instructions & 1;
-                    condition = GetUniformBool(instr.flow_control.bool_uniform_id, invert_test);
+                // Claudhar: a jump on a uniform bool is decided now (JumpTaken), as the
+                // analyzer decided it. Not taken, nothing is written. Taken, a subroutine
+                // without labels goes on at the target (CompileRange); in one with labels
+                // the target is a label, and what follows the jump in this stretch is not
+                // reached, which ending the stretch like the end of the program leaves out.
+                if (instr.opcode.Value() == OpCode::Id::JMPU) {
+                    if (!JumpTaken(instr, jump_bools)) {
+                        break;
+                    }
+                    if (label_layout) {
+                        AddJump(instr.flow_control.dest_offset.Value());
+                        offset = PROGRAM_END - 1;
+                    } else {
+                        trace_jumped = true;
+                        offset = instr.flow_control.dest_offset.Value() - 1;
+                    }
+                    break;
                 }
 
+                // Claudhar: so only JMPC is written as a test.
+                const std::string condition = EvaluateCondition(instr.flow_control);
                 shader.AddLine("if ({}) {{", condition);
                 ++shader.scope;
                 AddJump(instr.flow_control.dest_offset.Value()); // Claudhar: see AddJump.
@@ -823,9 +872,23 @@ private:
      * @return the offset of the next instruction to compile. PROGRAM_END if the program terminates.
      */
     u32 CompileRange(u32 begin, u32 end) {
-        u32 program_counter;
-        for (program_counter = begin; program_counter < (begin > end ? PROGRAM_END : end);) {
+        // Claudhar: a jump decided while the shader is written (JumpTaken) moves the program
+        // counter to its target. The range then ends, by the rule it started with, at `end`
+        // when the counter is not past it and at the end of the program otherwise.
+        u32 program_counter = begin;
+        u32 stop = begin > end ? PROGRAM_END : end;
+        u32 jumps = 0;
+        while (program_counter < stop) {
             program_counter = CompileInstr(program_counter);
+            if (std::exchange(trace_jumped, false)) {
+                // A program has fewer jumps than instructions, so more than that were taken
+                // in a circle. The analyzer refuses such a program before this runs; this
+                // keeps the thread from writing forever should the two ever disagree.
+                if (++jumps > PROGRAM_END) {
+                    throw DecompileFail("Jumps on uniform bools go in a circle");
+                }
+                stop = program_counter > end ? PROGRAM_END : end;
+            }
         }
         return program_counter;
     }
@@ -883,6 +946,11 @@ private:
                 }
             } else {
                 labels.insert(subroutine.begin);
+                // Claudhar: where the subroutine's decided jumps go (JumpTaken) are labels
+                // too in a subroutine that has labels, and CompileInstr writes those jumps
+                // as jumps to them.
+                labels.insert(subroutine.targets.begin(), subroutine.targets.end());
+                label_layout = true;
                 // Claudhar: a jump is written as "where to" in jmp_to. Azahar always lays the
                 // stretches between labels out as the cases of a switch inside an endless
                 // loop, a jump going round the loop. When every jump of the subroutine goes
@@ -947,6 +1015,7 @@ private:
                     shader.AddLine("}}");
                 }
                 straight_jumps = false;
+                label_layout = false;
 
                 shader.AddLine("return false;");
             }
@@ -995,6 +1064,12 @@ private:
     const RegGetter& inputreg_getter;
     const RegGetter& outputreg_getter;
     const bool sanitize_mul;
+    /// Claudhar: see JumpTaken. `label_layout`: the subroutine being written has labels, so a
+    /// decided jump is written as a jump to one. `trace_jumped`: CompileInstr has just moved
+    /// the program counter for a decided jump, which CompileRange takes note of.
+    const u16 jump_bools;
+    bool label_layout{};
+    bool trace_jumped{};
 
     /// Claudhar: the subroutine being written has its labels laid out without a loop
     /// (JumpsGoForward); the label of the stretch being written, and how many "jump not
@@ -1008,12 +1083,13 @@ private:
 
 std::string DecompileProgram(const ProgramCode& program_code, const SwizzleData& swizzle_data,
                              u32 main_offset, const RegGetter& inputreg_getter,
-                             const RegGetter& outputreg_getter, bool sanitize_mul) {
+                             const RegGetter& outputreg_getter, bool sanitize_mul, u16 jump_bools) {
 
     try {
-        auto subroutines = ControlFlowAnalyzer(program_code, main_offset).MoveSubroutines();
+        auto subroutines =
+            ControlFlowAnalyzer(program_code, main_offset, jump_bools).MoveSubroutines();
         GLSLGenerator generator(subroutines, program_code, swizzle_data, main_offset,
-                                inputreg_getter, outputreg_getter, sanitize_mul);
+                                inputreg_getter, outputreg_getter, sanitize_mul, jump_bools);
         return generator.MoveShaderCode();
     } catch (const DecompileFail& exception) {
         LOG_INFO(HW_GPU, "Shader decompilation failed: {}", exception.what());

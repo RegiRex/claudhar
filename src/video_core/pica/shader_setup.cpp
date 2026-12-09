@@ -1,9 +1,11 @@
 // Copyright 2023-2026 Citra Emulator Project / Azahar Emulator Project
 // Licensed under GPLv2 or any later version
 // Refer to the license.txt file included.
+// Modified by the Claudhar Project in 2026; changes are marked "Claudhar:".
 
 #include <limits>
 #include <utility>
+#include <nihstro/shader_bytecode.h>
 #include "common/assert.h"
 #include "common/bit_set.h"
 #include "common/hash.h"
@@ -118,9 +120,23 @@ u64 ShaderSetup::GetProgramCodeHash() {
         const auto& prog_code = GetProgramCode();
         program_code_hash =
             Common::ComputeHash64(prog_code.data(), biggest_program_size * sizeof(u32));
+        // Claudhar: the bools that the program's JMPU instructions test, for
+        // GetJumpBoolMask. Every word of the program counts, reached or not.
+        jump_bool_mask = 0;
+        for (u32 offset = 0; offset < biggest_program_size; ++offset) {
+            const nihstro::Instruction instr{prog_code[offset]};
+            if (instr.opcode.Value() == nihstro::OpCode::Id::JMPU) {
+                jump_bool_mask |= static_cast<u16>(1u << instr.flow_control.bool_uniform_id);
+            }
+        }
         program_code_hash_dirty = false;
     }
     return program_code_hash;
+}
+
+u16 ShaderSetup::GetJumpBoolMask() {
+    GetProgramCodeHash();
+    return jump_bool_mask;
 }
 
 u64 ShaderSetup::GetSwizzleDataHash() {

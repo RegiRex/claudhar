@@ -1,6 +1,7 @@
 // Copyright 2023-2026 Citra Emulator Project / Azahar Emulator Project
 // Licensed under GPLv2 or any later version
 // Refer to the license.txt file included.
+// Modified by the Claudhar Project in 2026; changes are marked "Claudhar:".
 
 #include <string_view>
 #include <fmt/format.h>
@@ -181,7 +182,8 @@ std::string GenerateVertexShader(const ShaderSetup& setup, const PicaVSConfig& c
 
     auto program_source =
         DecompileProgram(setup.GetProgramCode(), setup.GetSwizzleData(), config.state.main_offset,
-                         get_input_reg, get_output_reg, extra.sanitize_mul);
+                         get_input_reg, get_output_reg, extra.sanitize_mul,
+                         config.state.jump_bools); // Claudhar: see PicaVSConfigState.
 
     if (program_source.empty()) {
         return "";
