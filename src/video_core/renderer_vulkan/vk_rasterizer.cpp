@@ -166,6 +166,8 @@ void RasterizerVulkan::TickFrame() {
     profile.AddWorker(worker.busy, worker.submits, worker.lock);
     profile.AddUnfinishedSubmissions(scheduler.UnfinishedSubmissions());
     res_cache.TickFrame();
+    // Claudhar: after the garbage collector has retired this frame's destroyed surfaces.
+    runtime.Retired().TickFrame();
     // Claudhar: a summary of the draw counters and timings every few seconds, and the GPU
     // and process memory in use at the same moment.
     auto& ledger = pipeline_cache.Ledger();
@@ -173,8 +175,8 @@ void RasterizerVulkan::TickFrame() {
     if (ledger.LogPeriodically()) {
         const std::string process = Claudhar::Diagnostics::ProcessMemoryReport();
         // Claudhar log line: one per interval, after the timings.
-        LOG_INFO(Render_Vulkan, "Claudhar memory: GPU {}{}{}", instance.GpuMemoryReport(),
-                 process.empty() ? "" : "; ", process);
+        LOG_INFO(Render_Vulkan, "Claudhar memory: GPU {}; {}{}{}", instance.GpuMemoryReport(),
+                 runtime.Retired().Report(), process.empty() ? "" : "; ", process);
     }
 }
 

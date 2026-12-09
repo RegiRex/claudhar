@@ -5,7 +5,9 @@
 
 #pragma once
 
+#include <deque>
 #include <span>
+#include <string>
 #include "video_core/rasterizer_cache/framebuffer_base.h"
 #include "video_core/rasterizer_cache/rasterizer_cache_base.h"
 #include "video_core/rasterizer_cache/surface_base.h"
@@ -25,6 +27,7 @@ class Instance;
 class RenderManager;
 class Surface;
 class DescriptorUpdateQueue;
+class RetiredImages; // Claudhar: below, after Handle.
 
 enum Type {
     Current = -1,
@@ -59,7 +62,10 @@ struct Handle {
           image_views(std::exchange(other.image_views, {})),
           framebuffer(std::exchange(other.framebuffer, VK_NULL_HANDLE)),
           width(std::exchange(other.width, 0)), height(std::exchange(other.height, 0)),
-          levels(std::exchange(other.levels, 0)), layers(std::exchange(other.layers, 0)) {}
+          levels(std::exchange(other.levels, 0)), layers(std::exchange(other.layers, 0)),
+          // Claudhar: the image's shape and size go with it, for RetiredImages.
+          format(other.format), usage(other.usage), flags(other.flags), aspect(other.aspect),
+          format_list(other.format_list), bytes(std::exchange(other.bytes, 0)) {}
 
     Handle& operator=(const Handle& other) = delete;
 
@@ -75,13 +81,21 @@ struct Handle {
         height = std::exchange(other.height, 0);
         levels = std::exchange(other.levels, 0);
         layers = std::exchange(other.layers, 0);
+        // Claudhar: the image's shape and size go with it, for RetiredImages.
+        format = other.format;
+        usage = other.usage;
+        flags = other.flags;
+        aspect = other.aspect;
+        format_list = other.format_list;
+        bytes = std::exchange(other.bytes, 0);
 
         return *this;
     }
 
     void Create(u32 width, u32 height, u32 levels, VideoCore::TextureType type, vk::Format format,
                 vk::ImageUsageFlags usage, vk::ImageCreateFlags flags, vk::ImageAspectFlags aspect,
-                bool need_format_list, std::string_view debug_name = {});
+                bool need_format_list, std::string_view debug_name = {},
+                RetiredImages* retired = nullptr, bool reuse = false);
 
     void Destroy();
 
@@ -99,6 +113,91 @@ struct Handle {
     u32 height{};
     u32 levels{};
     u32 layers{};
+    // Claudhar: what the image was created with, after Create's own adjustments, so that
+    // RetiredImages hands an image only to a request for exactly the same kind; and the
+    // memory the allocator gave it.
+    vk::Format format{};
+    vk::ImageUsageFlags usage{};
+    vk::ImageCreateFlags flags{};
+    vk::ImageAspectFlags aspect{};
+    bool format_list{};
+    u64 bytes{};
+};
+
+/**
+ * Claudhar: the images of destroyed surfaces, held for a few frames before their memory is
+ * freed, and handed to a new scaled image of exactly the same kind in the meantime.
+ *
+ * Why: the allocator gives images parts of blocks of up to 256 MiB and frees a block when its
+ * last image goes. In Xenoblade's open world the cache destroys a surface and creates one of
+ * the same shape many times a second while the player moves; each time a block was freed and
+ * allocated again, which took 25-30 ms on Qualcomm's driver and 17 ms on Turnip, up to 45%
+ * of every moving second at 4x (docs/analysis/2026-11-29_0.0.10_follow-up_tests.md). Holding
+ * the old image until the next one exists keeps its block from emptying, and reusing it
+ * removes the image creation altogether. No draw changes: a reused image is used only where
+ * a new one would be, and its contents are overwritten before use (see Surface::ScaleUp).
+ *
+ * Surfaces are destroyed only by the cache's garbage collector once the GPU is done with
+ * them, or at shutdown, so a held image is never in use by the GPU. Everything here runs on
+ * the emulation thread, which owns the texture cache; nothing is locked.
+ */
+class RetiredImages {
+public:
+    RetiredImages() = default;
+    ~RetiredImages() = default; // The held handles free their images as they go.
+
+    RetiredImages(const RetiredImages&) = delete;
+    RetiredImages& operator=(const RetiredImages&) = delete;
+
+    /// Takes the image of a destroyed surface's handle, if it has one, and frees the oldest
+    /// held images while too much memory is held.
+    void Retire(Handle&& handle);
+
+    /// Moves a held image of exactly this kind into the empty handle and returns true, or
+    /// returns false if none is held. A linear search of a few dozen entries at most.
+    bool Take(Handle& handle, u32 width, u32 height, u32 levels, u32 layers, vk::Format format,
+              vk::ImageUsageFlags usage, vk::ImageCreateFlags flags, vk::ImageAspectFlags aspect,
+              bool format_list);
+
+    /// Called once a frame after the garbage collector: frees images held for HOLD_FRAMES.
+    void TickFrame();
+
+    /// Frees every held image; for an image creation that ran out of memory.
+    void FreeAll();
+
+    /// Counts an image created with memory of its own, for the report.
+    void CountCreated() {
+        ++created;
+    }
+
+    /// The memory held and the counts since the last report, for the memory log line; resets
+    /// the counts.
+    std::string Report();
+
+private:
+    /// How many frames an image is held before its memory is freed. Long enough to bridge
+    /// a surface destroyed in one frame and its successor created in the next.
+    static constexpr u64 HOLD_FRAMES = 4;
+    /// The most memory held. Xenoblade at 4x retires about 17.5 MiB a frame and Dark Moon
+    /// at 4x 33 MiB or more; past this the oldest image is freed at once.
+    static constexpr u64 MAX_HELD_BYTES = u64{192} << 20;
+
+    struct Entry {
+        Handle handle;
+        u64 frame; ///< The frame it was retired in.
+    };
+
+    /// Frees the oldest held image.
+    void FreeOldest();
+
+    std::deque<Entry> entries;
+    u64 frame = 0;
+    u64 held_bytes = 0;
+    // Counts since the last report.
+    u32 created = 0;
+    u32 retired = 0;
+    u32 reused = 0;
+    u32 freed = 0;
 };
 
 /**
@@ -162,6 +261,11 @@ public:
     /// Returns true if the provided pixel format needs convertion
     bool NeedsConversion(const Surface& surface) const;
 
+    /// Claudhar: the images of destroyed surfaces, held for reuse; see RetiredImages.
+    RetiredImages& Retired() {
+        return retired_images;
+    }
+
 private:
     /// Clears a partial texture rect using a clear rectangle
     void ClearTextureWithRenderpass(Surface& surface, const VideoCore::TextureClear& clear);
@@ -174,6 +278,9 @@ private:
     StreamBuffer upload_buffer;
     StreamBuffer download_buffer;
     u32 num_swapchain_images;
+    // Claudhar: the rasterizer destroys its cache, and with it every surface, before the
+    // runtime, so every surface has retired its images here before this frees them.
+    RetiredImages retired_images;
 };
 
 class Surface : public VideoCore::SurfaceBase {
@@ -190,6 +297,10 @@ public:
 
     Surface(Surface&& o) noexcept = default;
     Surface& operator=(Surface&& o) noexcept = default;
+
+    /// Claudhar: hands the surface's images to the runtime's RetiredImages instead of freeing
+    /// them at once. A moved-from surface has none.
+    ~Surface();
 
     vk::ImageAspectFlags Aspect() const noexcept {
         return traits.aspect;

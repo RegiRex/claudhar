@@ -174,8 +174,8 @@ ubershader GPU-vertex 2700 and ubershader CPU-vertex 360; the whole interval: 44
 of them ubershader GPU-vertex 21240 and ubershader CPU-vertex 2832
 Claudhar stream buffers: waits for the GPU before a part of a stream buffer was used again,
 by buffer: vertices and indices 3, texture uploads 2
-Claudhar memory: GPU 480 MiB in use of a 10063 MiB budget; process 1094 MiB resident, device
-9887 MiB available
+Claudhar memory: GPU 480 MiB in use of a 10063 MiB budget; images 12 created, 410 retired,
+398 reused, 8 freed, 6 held (52 MiB); process 1094 MiB resident, device 9887 MiB available
 ```
 
 The lines come in that order. The stream buffers line is written only in an interval in
@@ -350,6 +350,12 @@ written only when a count is not zero. Counted on the emulation thread.
 **Memory.** The memory line gives the GPU memory the process holds, from the driver
 (`VK_EXT_memory_budget`), or the renderer's own allocations where the driver does not
 report it, then the process's resident memory and the device's available memory.
+From 0.0.11-alpha it also has the retired images, counted since the last memory line:
+images created with memory of their own, images of destroyed surfaces retired (held
+instead of freed), held images reused for a new scaled image, held images freed (after four
+frames, past 192 MiB held, or when the allocator ran out), and what is held now. A game that
+churns surfaces of one shape shows reused close to retired and few created; the "Claudhar
+image:" lines for 256 MiB blocks should stop. Counted on the emulation thread.
 
 **Mark** (0.0.10-alpha). Written when turbo is switched on or off during a game, at the end
 of the emulation thread's next frame, after the app's own `[Turbo] turbo on` or `off` line:

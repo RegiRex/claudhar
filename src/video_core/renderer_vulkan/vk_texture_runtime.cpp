@@ -10,6 +10,7 @@
 #include <string>
 #include <boost/container/small_vector.hpp>
 #include <boost/container/static_vector.hpp>
+#include <fmt/format.h>
 #include <vulkan/vulkan.hpp>
 #include "video_core/custom_textures/custom_tex_manager.h"
 #include "video_core/rasterizer_cache/pixel_format.h"
@@ -186,8 +187,8 @@ void LogSlowImageMemory(const Instance& instance, std::string_view what, const H
 
 void Handle::Create(u32 width, u32 height, u32 levels, TextureType type, vk::Format format,
                     vk::ImageUsageFlags usage, vk::ImageCreateFlags flags,
-                    vk::ImageAspectFlags aspect, bool need_format_list,
-                    std::string_view debug_name) {
+                    vk::ImageAspectFlags aspect, bool need_format_list, std::string_view debug_name,
+                    RetiredImages* retired, bool reuse) {
 
     Destroy();
 
@@ -196,10 +197,25 @@ void Handle::Create(u32 width, u32 height, u32 levels, TextureType type, vk::For
         flags &= ~vk::ImageCreateFlagBits::eCubeCompatible;
     }
 
+    // Claudhar: a held image of exactly this kind is taken instead of creating one, when the
+    // caller allows it (only Surface::ScaleUp, which overwrites all of it). It keeps its views
+    // and framebuffer, which were made for the same image and format.
+    if (reuse && retired &&
+        retired->Take(*this, width, height, levels, is_cube_map ? 6 : 1, format, usage, flags,
+                      aspect, need_format_list)) {
+        return;
+    }
+
     this->width = width;
     this->height = height;
     this->levels = levels;
     this->layers = is_cube_map ? 6 : 1;
+    // Claudhar: recorded for RetiredImages.
+    this->format = format;
+    this->usage = usage;
+    this->flags = flags;
+    this->aspect = aspect;
+    this->format_list = need_format_list;
 
     const std::array format_list = {
         vk::Format::eR8G8B8A8Unorm,
@@ -241,12 +257,22 @@ void Handle::Create(u32 width, u32 height, u32 levels, TextureType type, vk::For
     const auto start = std::chrono::steady_clock::now();
     VkResult result = vmaCreateImage(instance.GetAllocator(), &unsafe_image_info, &alloc_info,
                                      &unsafe_image, &allocation, &allocation_info);
+    // Claudhar: memory held for reuse is given back before giving up on an image.
+    if (result != VK_SUCCESS && retired) [[unlikely]] {
+        retired->FreeAll();
+        result = vmaCreateImage(instance.GetAllocator(), &unsafe_image_info, &alloc_info,
+                                &unsafe_image, &allocation, &allocation_info);
+    }
     const auto time = std::chrono::steady_clock::now() - start;
     if (result != VK_SUCCESS) [[unlikely]] {
         LOG_CRITICAL(Render_Vulkan, "Failed allocating image with error {}", result);
         UNREACHABLE();
     }
     Claudhar::Diagnostics::Profile().CountNewImage();
+    bytes = allocation_info.size; // Claudhar: for RetiredImages.
+    if (retired) {
+        retired->CountCreated();
+    }
     if (time > SLOW_IMAGE_MEMORY) [[unlikely]] {
         LogSlowImageMemory(instance, "creating", *this, allocation_info.size, time);
     }
@@ -320,6 +346,71 @@ void Handle::Destroy() {
 
     image = VK_NULL_HANDLE;
     allocation = VK_NULL_HANDLE;
+    bytes = 0; // Claudhar: for RetiredImages.
+}
+
+// Claudhar: RetiredImages, described in the header. All on the emulation thread.
+
+void RetiredImages::Retire(Handle&& handle) {
+    if (!handle) {
+        return;
+    }
+    held_bytes += handle.bytes;
+    ++retired;
+    entries.push_back(Entry{.handle = std::move(handle), .frame = frame});
+    while (held_bytes > MAX_HELD_BYTES) {
+        FreeOldest();
+    }
+}
+
+bool RetiredImages::Take(Handle& handle, u32 width, u32 height, u32 levels, u32 layers,
+                         vk::Format format, vk::ImageUsageFlags usage, vk::ImageCreateFlags flags,
+                         vk::ImageAspectFlags aspect, bool format_list) {
+    // Oldest first, so that the image nearest to being freed is the one kept in use.
+    for (auto it = entries.begin(); it != entries.end(); ++it) {
+        const Handle& held = it->handle;
+        if (held.width != width || held.height != height || held.levels != levels ||
+            held.layers != layers || held.format != format || held.usage != usage ||
+            held.flags != flags || held.aspect != aspect || held.format_list != format_list) {
+            continue;
+        }
+        held_bytes -= held.bytes;
+        ++reused;
+        handle = std::move(it->handle);
+        entries.erase(it); // The entry's handle is empty now; erasing it frees nothing.
+        return true;
+    }
+    return false;
+}
+
+void RetiredImages::TickFrame() {
+    ++frame;
+    while (!entries.empty() && frame - entries.front().frame > HOLD_FRAMES) {
+        FreeOldest();
+    }
+}
+
+void RetiredImages::FreeAll() {
+    while (!entries.empty()) {
+        FreeOldest();
+    }
+}
+
+void RetiredImages::FreeOldest() {
+    Entry& oldest = entries.front();
+    held_bytes -= oldest.handle.bytes;
+    ++freed;
+    oldest.handle.Destroy(); // Timed and logged when slow, as any image freed.
+    entries.pop_front();
+}
+
+std::string RetiredImages::Report() {
+    std::string report =
+        fmt::format("images {} created, {} retired, {} reused, {} freed, "
+                    "{} held ({} MiB)",
+                    created, retired, reused, freed, entries.size(), held_bytes >> 20);
+    created = retired = reused = freed = 0;
+    return report;
 }
 
 TextureRuntime::TextureRuntime(const Instance& instance, Scheduler& scheduler,
@@ -838,14 +929,17 @@ Surface::Surface(TextureRuntime& runtime_, const VideoCore::SurfaceParams& param
     }
 
     const bool need_format_list = is_mutable && instance.IsImageFormatListSupported();
+    // Claudhar: the runtime's RetiredImages is passed so that held memory can be given back
+    // if the allocator runs out, and so that the creation is counted; nothing is reused here.
     handles[Type::Base].Create(width, height, levels, texture_type, format, usage, flags,
-                               traits.aspect, need_format_list, DebugName(false));
+                               traits.aspect, need_format_list, DebugName(false),
+                               &runtime.Retired());
     raw_images[num_images++] = handles[Type::Base].image;
 
     if (res_scale != 1) {
         handles[Type::Scaled].Create(GetScaledWidth(), GetScaledHeight(), levels, texture_type,
                                      format, usage, flags, traits.aspect, need_format_list,
-                                     DebugName(true));
+                                     DebugName(true), &runtime.Retired());
         raw_images[num_images++] = handles[Type::Scaled].image;
     }
 
@@ -1168,6 +1262,15 @@ void Surface::Download(const VideoCore::BufferTextureCopy& download,
         });
 }
 
+Surface::~Surface() {
+    // Claudhar: the images go to RetiredImages, which frees them a few frames later unless a
+    // new surface takes one first. The cache destroys a surface only once the GPU is done
+    // with it (RasterizerCache::RunGarbageCollector), or at shutdown.
+    for (Handle& handle : handles) {
+        runtime.Retired().Retire(std::move(handle));
+    }
+}
+
 void Surface::ScaleUp(u32 new_scale) {
     if (res_scale == new_scale || new_scale == 1) {
         return;
@@ -1185,9 +1288,12 @@ void Surface::ScaleUp(u32 new_scale) {
         flags |= vk::ImageCreateFlagBits::eMutableFormat;
     }
 
+    // Claudhar: may take a held image of the same kind instead of creating one (see
+    // RetiredImages). Its old contents do not matter: the barrier below discards them and
+    // the blits below write every level in full.
     handles[Type::Scaled].Create(GetScaledWidth(), GetScaledHeight(), levels, texture_type,
                                  traits.native, traits.usage, flags, traits.aspect, false,
-                                 DebugName(true));
+                                 DebugName(true), &runtime.Retired(), true);
     current = Type::Scaled;
 
     handles[Type::Copy].Destroy();
