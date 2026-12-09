@@ -775,6 +775,16 @@ void PipelineCache::PrepareUbershaders(const std::atomic_bool& stop_loading,
                                 PixelFormat::RGB565, PixelFormat::RGBA4, PixelFormat::Invalid};
     constexpr std::array depths{PixelFormat::D24S8, PixelFormat::D16, PixelFormat::D24,
                                 PixelFormat::Invalid};
+    const auto uber_info = [this](const UberKey& key, PixelFormat color, PixelFormat depth) {
+        PipelineInfo info{};
+        info.state.shader_ids = {0, UberShaderId(key), 0};
+        info.state.blending.color_write_mask = 0xF;
+        info.state.blending.logic_op = Pica::FramebufferRegs::LogicOp::Copy;
+        info.state.attachments = {color, depth};
+        info.state.vertex_layout = software_layout;
+        info.state.rasterization.topology.Assign(Pica::PipelineRegs::TriangleTopology::List);
+        return info;
+    };
     u32 pipelines = 0;
     for (const bool first_pair : {true, false}) {
         for (const UberKey& key : keys) {
@@ -790,14 +800,7 @@ void PipelineCache::PrepareUbershaders(const std::atomic_bool& stop_loading,
                     if (is_first != first_pair) {
                         continue;
                     }
-                    PipelineInfo info{};
-                    info.state.shader_ids = {0, UberShaderId(key), 0};
-                    info.state.blending.color_write_mask = 0xF;
-                    info.state.blending.logic_op = Pica::FramebufferRegs::LogicOp::Copy;
-                    info.state.attachments = {color, depth};
-                    info.state.vertex_layout = software_layout;
-                    info.state.rasterization.topology.Assign(
-                        Pica::PipelineRegs::TriangleTopology::List);
+                    const PipelineInfo info = uber_info(key, color, depth);
                     auto [it, inserted] =
                         uber_pipelines.try_emplace(info.state.OptimizedHash(instance));
                     if (!inserted) {
@@ -816,6 +819,31 @@ void PipelineCache::PrepareUbershaders(const std::atomic_bool& stop_loading,
         workers.WaitForRequests();
     }
     SaveUberPipelineCache();
+
+    // Claudhar: on Qualcomm's driver each pipeline holding the ubershader takes about 24 MiB
+    // that the process's memory does not show (docs/analysis/2026-11-29_0.0.10_follow-up_
+    // tests.md, part 6). One more pipeline of the first variant is compiled, without the
+    // cache, to log what the driver compiled it to and what it held for it, and destroyed to
+    // log whether that comes back. It takes one compile while the game loads.
+    if (instance.IsPipelineExecutableInfoSupported() && !keys.empty() && !stop_loading) {
+        const u64 before = instance.DriverPipelineBytes();
+        auto probe = std::make_unique<GraphicsPipeline>(
+            instance, renderpass_cache, uber_info(keys[0], PixelFormat::RGBA8, PixelFormat::D24S8),
+            vk::PipelineCache{}, *pipeline_layout,
+            std::array<Shader*, MAX_SHADER_STAGES>{&trivial_vertex_shader,
+                                                   uber_shaders[keys[0].Index()].get(), nullptr},
+            nullptr);
+        probe->Build(false, true);
+        const u64 built = instance.DriverPipelineBytes();
+        LOG_INFO(Render_Vulkan, "Claudhar: ubershader pipeline compiled to {}",
+                 probe->Statistics());
+        probe.reset();
+        LOG_INFO(Render_Vulkan,
+                 "Claudhar: the driver held {} KiB more for it; {} KiB came back when destroyed",
+                 (static_cast<s64>(built) - static_cast<s64>(before)) >> 10,
+                 (static_cast<s64>(built) - static_cast<s64>(instance.DriverPipelineBytes())) >>
+                     10);
+    }
     if (callback) {
         callback(VideoCore::LoadCallbackStage::Build, 1, 1, "Ubershaders");
     }

@@ -359,7 +359,13 @@ public:
         driver_cache_missed = true;
     }
 
-    bool Build(bool fail_on_compile_required = false);
+    /// Claudhar: `capture_statistics` asks the driver to keep what it compiled the pipeline to,
+    /// for Statistics; it needs VK_KHR_pipeline_executable_properties.
+    bool Build(bool fail_on_compile_required = false, bool capture_statistics = false);
+
+    /// Claudhar: what the driver compiled a pipeline built with capture_statistics to, one
+    /// "stage: name value, ..." part per executable, for the log. Any thread, once built.
+    std::string Statistics() const;
 
     [[nodiscard]] vk::Pipeline Handle() const noexcept {
         return *pipeline;

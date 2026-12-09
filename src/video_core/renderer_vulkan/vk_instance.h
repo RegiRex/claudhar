@@ -5,6 +5,7 @@
 
 #pragma once
 
+#include <memory>
 #include <span>
 #include <string>
 
@@ -170,8 +171,19 @@ public:
 
     /// Claudhar: the device-local GPU memory in use and available, for the log. With
     /// VK_EXT_memory_budget the driver reports everything the process holds; without it only
-    /// the renderer's own allocations are known. Any thread.
+    /// the renderer's own allocations are known. With VK_EXT_device_memory_report it adds
+    /// what the driver itself holds for pipelines and for everything else. Any thread.
     std::string GpuMemoryReport() const;
+
+    /// Claudhar: the driver memory held for pipelines, in bytes, from
+    /// VK_EXT_device_memory_report; 0 without it. Any thread.
+    u64 DriverPipelineBytes() const;
+
+    /// Claudhar: whether VK_KHR_pipeline_executable_properties is enabled, so that a
+    /// pipeline can be asked what the driver compiled it to (registers, private memory).
+    bool IsPipelineExecutableInfoSupported() const {
+        return pipeline_executable_info;
+    }
 
     /// Returns true when VK_EXT_shader_stencil_export is supported
     bool IsShaderStencilExportSupported() const {
@@ -339,6 +351,13 @@ protected:
     bool image_format_list{};
     bool pipeline_creation_cache_control{};
     bool memory_budget{}; ///< Claudhar: VK_EXT_memory_budget, for GpuMemoryReport.
+    /// Claudhar: VK_EXT_device_memory_report's totals, for GpuMemoryReport; null without it.
+    /// Its address is given to the driver, so it does not move with the Instance; shared_ptr
+    /// because the inline constructors could not destroy a unique_ptr of an incomplete type.
+    struct DriverMemory;
+    std::shared_ptr<DriverMemory> driver_memory;
+    std::string GpuMemoryReportBudget() const; ///< Claudhar: the budget part of GpuMemoryReport.
+    bool pipeline_executable_info{};           ///< Claudhar: see IsPipelineExecutableInfoSupported.
     bool fragment_shader_barycentric{};
     bool shader_stencil_export{};
     bool external_memory_host{};

@@ -3,7 +3,9 @@
 // Refer to the license.txt file included.
 // Modified by the Claudhar Project in 2026; changes are marked "Claudhar:".
 
+#include <mutex>
 #include <span>
+#include <unordered_map>
 #include <boost/container/static_vector.hpp>
 #include <fmt/ranges.h>
 
@@ -17,6 +19,53 @@
 #include <vk_mem_alloc.h>
 
 namespace Vulkan {
+
+// Claudhar: the totals of VK_EXT_device_memory_report. The driver says the size of a block only
+// when it allocates it, so each live block is kept by its id until it is freed.
+struct Instance::DriverMemory {
+    /// Called by the driver, on whichever thread allocated or freed: the renderer's, the
+    /// pipeline builders' or the driver's own. Takes the lock; the driver allocates in blocks,
+    /// not per draw.
+    static VKAPI_ATTR void VKAPI_CALL Report(const VkDeviceMemoryReportCallbackDataEXT* data,
+                                             void* user) {
+        auto& self = *static_cast<DriverMemory*>(user);
+        std::scoped_lock lock{self.mutex};
+        switch (data->type) {
+        case VK_DEVICE_MEMORY_REPORT_EVENT_TYPE_ALLOCATE_EXT:
+        case VK_DEVICE_MEMORY_REPORT_EVENT_TYPE_IMPORT_EXT: {
+            const bool pipeline = data->objectType == VK_OBJECT_TYPE_PIPELINE;
+            const auto [it, added] =
+                self.blocks.try_emplace(data->memoryObjectId, Block{data->size, pipeline});
+            if (added) {
+                (pipeline ? self.pipeline_bytes : self.other_bytes) += data->size;
+            }
+            break;
+        }
+        case VK_DEVICE_MEMORY_REPORT_EVENT_TYPE_FREE_EXT:
+        case VK_DEVICE_MEMORY_REPORT_EVENT_TYPE_UNIMPORT_EXT: {
+            const auto it = self.blocks.find(data->memoryObjectId);
+            if (it != self.blocks.end()) {
+                (it->second.pipeline ? self.pipeline_bytes : self.other_bytes) -= it->second.size;
+                self.blocks.erase(it);
+            }
+            break;
+        }
+        default:
+            ++self.failed;
+            break;
+        }
+    }
+
+    struct Block {
+        u64 size;
+        bool pipeline;
+    };
+    mutable std::mutex mutex;
+    std::unordered_map<u64, Block> blocks;
+    u64 pipeline_bytes = 0;
+    u64 other_bytes = 0;
+    u32 failed = 0;
+};
 
 namespace {
 
@@ -169,6 +218,9 @@ Instance::Instance(Frontend::EmuWindow& window, u32 physical_device_index)
 
 Instance::~Instance() {
     vmaDestroyAllocator(allocator);
+    // Claudhar: the driver reports to driver_memory until the device is gone, and members are
+    // destroyed after this body, driver_memory before the device.
+    device.reset();
 }
 
 const FormatTraits& Instance::GetTraits(VideoCore::PixelFormat pixel_format) const {
@@ -403,7 +455,9 @@ bool Instance::CreateDevice() {
         vk::PhysicalDeviceCustomBorderColorFeaturesEXT, vk::PhysicalDeviceIndexTypeUint8FeaturesEXT,
         vk::PhysicalDeviceFragmentShaderInterlockFeaturesEXT,
         vk::PhysicalDevicePipelineCreationCacheControlFeaturesEXT,
-        vk::PhysicalDeviceFragmentShaderBarycentricFeaturesKHR>();
+        vk::PhysicalDeviceFragmentShaderBarycentricFeaturesKHR,
+        vk::PhysicalDeviceDeviceMemoryReportFeaturesEXT,
+        vk::PhysicalDevicePipelineExecutablePropertiesFeaturesKHR>();
     const vk::StructureChain properties_chain =
         physical_device
             .getProperties2<vk::PhysicalDeviceProperties2, vk::PhysicalDeviceDriverProperties,
@@ -421,8 +475,9 @@ bool Instance::CreateDevice() {
         return false;
     }
 
-    // Claudhar: room for VK_EXT_memory_budget too.
-    boost::container::static_vector<const char*, 14> enabled_extensions;
+    // Claudhar: room for VK_EXT_memory_budget, VK_EXT_device_memory_report and
+    // VK_KHR_pipeline_executable_properties too.
+    boost::container::static_vector<const char*, 16> enabled_extensions;
     const auto add_extension = [&](std::string_view extension, bool blacklist = false,
                                    std::string_view reason = "") -> bool {
         const auto result =
@@ -479,6 +534,11 @@ bool Instance::CreateDevice() {
                       "the PerVertexKHR attribute is not supported by MoltenVK");
     // Claudhar: lets the log show the GPU memory the process holds; it changes nothing else.
     memory_budget = add_extension(VK_EXT_MEMORY_BUDGET_EXTENSION_NAME);
+    // Claudhar: both only report: what the driver holds for pipelines and other objects
+    // (Qualcomm's driver has no memory budget), and what it compiled each ubershader to.
+    const bool has_device_memory_report = add_extension(VK_EXT_DEVICE_MEMORY_REPORT_EXTENSION_NAME);
+    const bool has_pipeline_executable_properties =
+        add_extension(VK_KHR_PIPELINE_EXECUTABLE_PROPERTIES_EXTENSION_NAME);
 
     const auto family_properties = physical_device.getQueueFamilyProperties();
     if (family_properties.empty()) {
@@ -537,6 +597,9 @@ bool Instance::CreateDevice() {
         vk::PhysicalDeviceFragmentShaderInterlockFeaturesEXT{},
         vk::PhysicalDevicePipelineCreationCacheControlFeaturesEXT{},
         vk::PhysicalDeviceFragmentShaderBarycentricFeaturesKHR{},
+        vk::PhysicalDeviceDeviceMemoryReportFeaturesEXT{},
+        vk::DeviceDeviceMemoryReportCreateInfoEXT{},
+        vk::PhysicalDevicePipelineExecutablePropertiesFeaturesKHR{},
     };
 
 #define PROP_GET(structName, prop, property) property = properties_chain.get<structName>().prop;
@@ -616,6 +679,32 @@ bool Instance::CreateDevice() {
         device_chain.unlink<vk::PhysicalDeviceFragmentShaderBarycentricFeaturesKHR>();
     }
 
+    // Claudhar: the driver calls ReportDriverMemory for each of its allocations and frees.
+    bool device_memory_report = false;
+    if (has_device_memory_report) {
+        FEAT_SET(vk::PhysicalDeviceDeviceMemoryReportFeaturesEXT, deviceMemoryReport,
+                 device_memory_report)
+    } else {
+        device_chain.unlink<vk::PhysicalDeviceDeviceMemoryReportFeaturesEXT>();
+    }
+    if (device_memory_report) {
+        driver_memory = std::make_shared<DriverMemory>();
+        auto& report = device_chain.get<vk::DeviceDeviceMemoryReportCreateInfoEXT>();
+        // The C++ binding declares the callback with its own struct, the same layout.
+        report.pfnUserCallback =
+            reinterpret_cast<vk::PFN_DeviceMemoryReportCallbackEXT>(&DriverMemory::Report);
+        report.pUserData = driver_memory.get();
+    } else {
+        device_chain.unlink<vk::DeviceDeviceMemoryReportCreateInfoEXT>();
+    }
+
+    if (has_pipeline_executable_properties) {
+        FEAT_SET(vk::PhysicalDevicePipelineExecutablePropertiesFeaturesKHR, pipelineExecutableInfo,
+                 pipeline_executable_info)
+    } else {
+        device_chain.unlink<vk::PhysicalDevicePipelineExecutablePropertiesFeaturesKHR>();
+    }
+
 #undef PROP_GET
 #undef FEAT_SET
 
@@ -674,9 +763,32 @@ void Instance::CreateAllocator() {
     }
 }
 
+// Claudhar: see the header.
+u64 Instance::DriverPipelineBytes() const {
+    if (!driver_memory) {
+        return 0;
+    }
+    std::scoped_lock lock{driver_memory->mutex};
+    return driver_memory->pipeline_bytes;
+}
+
 // Claudhar: see the header. The driver's figures include memory the renderer did not allocate
 // itself, such as pipelines and command buffers.
 std::string Instance::GpuMemoryReport() const {
+    std::string driver;
+    if (driver_memory) {
+        std::scoped_lock lock{driver_memory->mutex};
+        driver = fmt::format("; driver holds {} MiB for pipelines, {} MiB other{}",
+                             driver_memory->pipeline_bytes >> 20, driver_memory->other_bytes >> 20,
+                             driver_memory->failed
+                                 ? fmt::format(", {} failed allocations", driver_memory->failed)
+                                 : std::string{});
+    }
+    return GpuMemoryReportBudget() + driver;
+}
+
+// Claudhar: the first part of GpuMemoryReport.
+std::string Instance::GpuMemoryReportBudget() const {
     const vk::PhysicalDeviceMemoryProperties heaps = physical_device.getMemoryProperties();
     const auto device_local = [&](u32 heap) {
         return static_cast<bool>(heaps.memoryHeaps[heap].flags &

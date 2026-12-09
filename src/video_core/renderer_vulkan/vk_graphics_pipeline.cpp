@@ -4,6 +4,7 @@
 // Modified by the Claudhar Project in 2026; changes are marked "Claudhar:".
 
 #include <boost/container/static_vector.hpp>
+#include <fmt/format.h>
 
 #include "claudhar/shading/draw_ledger.h"
 #include "common/alignment.h"
@@ -130,7 +131,7 @@ void GraphicsPipeline::BuildInBackground(Claudhar::Shading::BuildTimes& builds) 
     });
 }
 
-bool GraphicsPipeline::Build(bool fail_on_compile_required) {
+bool GraphicsPipeline::Build(bool fail_on_compile_required, bool capture_statistics) {
     MICROPROFILE_SCOPE(Vulkan_Pipeline);
 
     const u32 stride_alignment = instance.GetMinVertexStrideAlignment();
@@ -305,6 +306,9 @@ bool GraphicsPipeline::Build(bool fail_on_compile_required) {
     if (fail_on_compile_required) {
         pipeline_info.flags |= vk::PipelineCreateFlagBits::eFailOnPipelineCompileRequiredEXT;
     }
+    if (capture_statistics) {
+        pipeline_info.flags |= vk::PipelineCreateFlagBits::eCaptureStatisticsKHR;
+    }
 
     auto result = instance.GetDevice().createGraphicsPipelineUnique(pipeline_cache, pipeline_info);
     if (result.result == vk::Result::eSuccess) {
@@ -317,6 +321,41 @@ bool GraphicsPipeline::Build(bool fail_on_compile_required) {
 
     MarkDone();
     return true;
+}
+
+// Claudhar: see the header. Called once per session for one ubershader, so the allocations
+// here do not matter.
+std::string GraphicsPipeline::Statistics() const {
+    const vk::Device device = instance.GetDevice();
+    std::string out;
+    const auto executables = device.getPipelineExecutablePropertiesKHR({.pipeline = *pipeline});
+    for (u32 i = 0; i < executables.size(); ++i) {
+        out += fmt::format("{}{}:", out.empty() ? "" : "; ", executables[i].name.data());
+        const auto statistics = device.getPipelineExecutableStatisticsKHR(
+            {.pipeline = *pipeline, .executableIndex = i});
+        for (const auto& statistic : statistics) {
+            std::string value;
+            switch (statistic.format) {
+            case vk::PipelineExecutableStatisticFormatKHR::eBool32:
+                value = statistic.value.b32 ? "yes" : "no";
+                break;
+            case vk::PipelineExecutableStatisticFormatKHR::eInt64:
+                value = std::to_string(statistic.value.i64);
+                break;
+            case vk::PipelineExecutableStatisticFormatKHR::eUint64:
+                value = std::to_string(statistic.value.u64);
+                break;
+            case vk::PipelineExecutableStatisticFormatKHR::eFloat64:
+                value = fmt::format("{:.2f}", statistic.value.f64);
+                break;
+            }
+            out += fmt::format(" {} {},", statistic.name.data(), value);
+        }
+        if (out.ends_with(',')) {
+            out.pop_back();
+        }
+    }
+    return out;
 }
 
 } // namespace Vulkan

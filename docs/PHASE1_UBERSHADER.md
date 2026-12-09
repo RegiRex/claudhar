@@ -356,6 +356,19 @@ instead of freed), held images reused for a new scaled image, held images freed 
 frames, past 192 MiB held, or when the allocator ran out), and what is held now. A game that
 churns surfaces of one shape shows reused close to retired and few created; the "Claudhar
 image:" lines for 256 MiB blocks should stop. Counted on the emulation thread.
+Where the driver offers `VK_EXT_device_memory_report` (Qualcomm's driver on the Thor does;
+it has no memory budget), the GPU figure is followed by what the driver holds for itself:
+`driver holds 2700 MiB for pipelines, 310 MiB other`. The pipeline figure is the memory
+per ubershader pipeline of the 0.0.10 analysis, now read directly; the driver reports each
+allocation and free on whichever thread made it.
+
+**Ubershader pipeline** (0.0.11-alpha). Written once while a game loads, where the driver
+offers `VK_KHR_pipeline_executable_properties`: one more pipeline of the first ubershader
+variant is compiled without the cache, and the driver's own statistics for it are logged
+(`Claudhar: ubershader pipeline compiled to ...`; on Qualcomm's driver these include
+registers and private memory), then how much driver memory it took and how much came back
+when it was destroyed. If destroying gives the memory back, unused ubershader pipelines can
+be destroyed during play; if not, only fewer or smaller ones help.
 
 **Mark** (0.0.10-alpha). Written when turbo is switched on or off during a game, at the end
 of the emulation thread's next frame, after the app's own `[Turbo] turbo on` or `off` line:
