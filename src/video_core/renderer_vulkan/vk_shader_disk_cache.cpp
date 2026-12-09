@@ -108,8 +108,11 @@ std::optional<std::pair<u64, Shader* const>> ShaderDiskCache::UseProgrammableVer
             Common::HashableString(GLSL::GenerateVertexShader(setup, config, extra_config));
 
         if (program.empty()) {
+            // Claudhar: the empty entry stays, so that a program the decompiler refuses is
+            // refused once. Stock erased it, and decompiled the program again and logged this
+            // error for every draw that used it; the draws shade their vertices on the CPU
+            // either way.
             LOG_ERROR(Render_Vulkan, "Failed to retrieve programmable vertex shader");
-            programmable_vertex_map.erase(config_hash);
             return {};
         }
 
@@ -142,8 +145,7 @@ std::optional<std::pair<u64, Shader* const>> ShaderDiskCache::UseProgrammableVer
 
     Shader* const shader{iter_config->second};
     if (!shader) {
-        LOG_ERROR(Render_Vulkan, "Failed to retrieve programmable vertex shader");
-        return {};
+        return {}; // Claudhar: a refused program, logged when it was refused (above).
     }
 
     return std::make_pair(config_hash, shader);

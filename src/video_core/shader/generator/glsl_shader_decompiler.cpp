@@ -3,6 +3,7 @@
 // Refer to the license.txt file included.
 // Modified by the Claudhar Project in 2026; changes are marked "Claudhar:".
 
+#include <bitset>
 #include <map>
 #include <set>
 #include <string>
@@ -877,16 +878,20 @@ private:
         // when the counter is not past it and at the end of the program otherwise.
         u32 program_counter = begin;
         u32 stop = begin > end ? PROGRAM_END : end;
-        u32 jumps = 0;
+        std::bitset<PROGRAM_END> jumped_from;
         while (program_counter < stop) {
-            program_counter = CompileInstr(program_counter);
+            const u32 offset = program_counter;
+            program_counter = CompileInstr(offset);
             if (std::exchange(trace_jumped, false)) {
-                // A program has fewer jumps than instructions, so more than that were taken
-                // in a circle. The analyzer refuses such a program before this runs; this
-                // keeps the thread from writing forever should the two ever disagree.
-                if (++jumps > PROGRAM_END) {
+                // Following the same jump a second time means that the jumps go in a circle,
+                // which would be written forever. The analyzer refuses a circle with no way
+                // out, but passes one that an END inside an IF block leaves; a program with
+                // either has its vertices shaded on the CPU. None of the games looked at has
+                // one (docs/analysis/2026-12-09_driver_memory.md).
+                if (jumped_from.test(offset)) {
                     throw DecompileFail("Jumps on uniform bools go in a circle");
                 }
+                jumped_from.set(offset);
                 stop = program_counter > end ? PROGRAM_END : end;
             }
         }

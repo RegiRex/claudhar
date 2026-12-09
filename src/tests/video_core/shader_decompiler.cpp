@@ -234,6 +234,23 @@ TEST_CASE("Decided jumps that go in a circle are refused", "[video_core][shader_
     CHECK_FALSE(Decompile(code, 0).empty());
 }
 
+TEST_CASE("A circle of decided jumps with a way out is refused too",
+          "[video_core][shader_decompiler]") {
+    // 0: NOP; 1: IFC, then 2: END, no else; 3: JMPU on bool 0 back to 0; 4: END. With the
+    // bool set this is a loop that the END at 2 leaves when the condition codes say so. The
+    // analyzer takes it for a program that always ends, so the writer has to notice that it
+    // follows the jump at 3 twice. With the bool clear the jump is left out.
+    const std::vector<u32> code = {
+        Plain(OpCode::Id::NOP),           Flow(OpCode::Id::IFC, 3), Plain(OpCode::Id::END),
+        FlowBool(OpCode::Id::JMPU, 0, 0), Plain(OpCode::Id::END),
+    };
+    CHECK(Decompile(code, 1).empty());
+    const std::string glsl = Decompile(code, 0);
+    REQUIRE_FALSE(glsl.empty());
+    CHECK(Holds(glsl, 4));
+    CHECK_FALSE(GenerateAndCompile(code, 0).empty());
+}
+
 TEST_CASE("A decided jump among jumps on the condition codes goes to a label",
           "[video_core][shader_decompiler]") {
     // 0: JMPC to 4; 1: JMPU on bool 0 to 5, taken; 2-3: NOP, not reached; 4: NOP; 5: END.
