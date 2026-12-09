@@ -370,21 +370,21 @@ registers and private memory), then how much driver memory it took and how much 
 when it was destroyed. If destroying gives the memory back, unused ubershader pipelines can
 be destroyed during play; if not, only fewer or smaller ones help.
 
-**From the first 0.0.11 run on the Thor (2026-12-09), in the next build.** The measurement
+**From the first 0.0.11 run on the Thor (2026-12-09), in 0.0.12-alpha.** The measurement
 gave 24,610 KiB per ubershader pipeline, all returned on destroy, and "Scratch memory usage
-per shader instance 24" for its fragment shader. So:
-- Pipelines that hold driver memory and that no draw has used for 10 seconds are destroyed,
-  once a second: GPU-vertex ubershader pipelines always, specialized ones where the driver
-  holds 8 MiB or more for one (about 50 MiB each in Dark Moon, nothing in Xenoblade). The
-  memory line ends its image counts with `; N idle pipelines destroyed` when any were.
-- `Claudhar: costly pipeline:` is logged for the first 8 pipelines holding 32 MiB or more,
+per shader instance 24" for its fragment shader. What that memory is, and the three changes
+to how shaders are written that remove it, are in
+[analysis/2026-12-09_driver_memory.md](analysis/2026-12-09_driver_memory.md): an ubershader
+pipeline now holds about 27 KiB. Also in that build:
+- `Claudhar: costly pipeline:` is logged for the first 8 pipelines holding 16 MiB or more,
   with their shader ids and the driver's statistics for each stage, from a second compile
-  on the builder thread.
+  on the builder thread. None is expected; one names a shader for
+  `tools/claudhar/pipeline_cost` to look into.
 - New surfaces take held images too (0.0.11 reused none: only rescaling did).
 - `Claudhar live:` is written once a second during play: frames, speed, the second's
   slowest frame, draws, ubershader draws by vertex path, and builds in progress.
-- A worker pool is stopped as a whole before its threads are joined; 0.0.11 hung at the end
-  of loading once in two starts (`common/thread_worker.h`).
+- A worker pool is stopped as a whole before its threads are joined; the first of the six
+  game loads of that run hung at the end of loading (`common/thread_worker.h`).
 
 **Mark** (0.0.10-alpha). Written when turbo is switched on or off during a game, at the end
 of the emulation thread's next frame, after the app's own `[Turbo] turbo on` or `off` line:

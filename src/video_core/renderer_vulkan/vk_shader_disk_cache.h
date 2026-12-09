@@ -45,17 +45,6 @@ public:
     /// Claudhar: the pipeline that draws `info` with the current vertex shader and the
     /// fragment ubershader `ubershader`, created on first use and built by
     /// `worker`. It lives here because it uses this title's vertex shaders and driver cache.
-    /// Claudhar: destroys the built GPU-vertex ubershader pipelines last drawn with before
-    /// `idle_frame` whose commands the GPU has finished, and returns how many. On Qualcomm's
-    /// driver each holds about 24 MiB of driver memory, which comes back when it is destroyed;
-    /// kept, they ran the Thor out of memory in Xenoblade (7.9 GB for pipelines after three
-    /// minutes at 4x). Specialized pipelines go the same way where the driver holds 8 MiB or
-    /// more for one: in Luigi's Mansion: Dark Moon each held about 50 MiB and Android closed
-    /// the game after 80 seconds with 10 GB held. One that is needed again is built in the
-    /// background, from the driver cache, while its draws use the ubershader or shade
-    /// vertices on the CPU, as for any new one: no draw waits. Emulation thread only.
-    u32 FreeIdlePipelines(u64 idle_frame);
-
     GraphicsPipeline* GetGpuVertexUberPipeline(const PipelineInfo& info, Shader* ubershader,
                                                Common::ThreadWorker* worker);
 
@@ -381,10 +370,6 @@ private:
     // cache keeps them, and they are cheap to create again from it.
     tsl::robin_map<u64, std::unique_ptr<GraphicsPipeline>, Common::IdentityHash<u64>>
         gpu_vertex_uber_pipelines;
-    /// Claudhar: the keys of those destroyed by FreeIdlePipelines. Created again,
-    /// one is looked up in the driver cache, which holds it, even in a session that started
-    /// without a driver cache file.
-    std::unordered_set<u64> freed_gpu_vertex_uber_pipelines;
 };
 
 } // namespace Vulkan

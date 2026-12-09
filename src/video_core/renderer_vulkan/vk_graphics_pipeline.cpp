@@ -323,17 +323,19 @@ bool GraphicsPipeline::Build(bool fail_on_compile_required, bool capture_statist
         UNREACHABLE_MSG("Graphics pipeline creation failed!");
     }
 
-    // Claudhar: on Qualcomm's driver some pipelines hold tens of MiB of driver memory each
-    // (about 50 in Luigi's Mansion: Dark Moon), which closed the game within a minute. The
-    // first few that hold 32 MiB or more (more than the ubershader's 24) are compiled once more,
-    // without the cache and with statistics, on this (builder) thread, and logged with their
-    // shaders, so that the log says which stage needs the memory and why. Never on the emulation
+    // Claudhar: Qualcomm's driver sets aside a block of 24 MiB or more for a pipeline whose
+    // shader runs out of the GPU's registers or keeps a function, which closed two games for
+    // memory in 0.0.11 (docs/analysis/2026-12-09_driver_memory.md). The shaders are now written
+    // so that none of the games measured does. Should a pipeline still hold 16 MiB or more, the
+    // first few are compiled once more, without the cache and with statistics, on this (builder)
+    // thread, and logged with their shaders, so that the log names the stage that needs the
+    // memory and tools/claudhar/pipeline_cost can take it from there. Never on the emulation
     // thread's cache lookups (fail_on_compile_required), which must stay short.
     static std::atomic<u32> costly_logged{0};
     if (!capture_statistics && !fail_on_compile_required &&
         instance.IsPipelineExecutableInfoSupported()) {
         const u64 bytes = instance.DriverBytesOf(*pipeline);
-        if (bytes >= (u64{32} << 20) && costly_logged.fetch_add(1) < 8) {
+        if (bytes >= (u64{16} << 20) && costly_logged.fetch_add(1) < 8) {
             pipeline_info.flags |= vk::PipelineCreateFlagBits::eCaptureStatisticsKHR;
             auto copy = instance.GetDevice().createGraphicsPipelineUnique({}, pipeline_info);
             if (copy.result == vk::Result::eSuccess) {

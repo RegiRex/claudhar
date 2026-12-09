@@ -87,7 +87,7 @@ public:
     // polyfill Android builds use). That notification also wakes the other workers, which
     // check their own stop, find it unset and go back to waiting; a worker caught between that
     // check and its wait when its own stop came missed the notification and was never
-    // joined. Seen on the Thor in 0.0.11: a game's loading hung forever, once in two starts,
+    // joined. Seen on the Thor in 0.0.11: the first of a session's six game loads hung forever,
     // with seven of the eight "Claudhar prepare" threads left. Here every stop is requested
     // first, the lock is taken once so that no worker is between its check and its wait,
     // and then all are woken: each one now finds its stop set. Called on the owner's thread.
