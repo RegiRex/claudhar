@@ -19,4 +19,9 @@ if (NOT ANDROID)
         # Fails when the ubershader and a specialized shader disagree on any test.
         add_test(NAME claudhar_ubershader COMMAND claudhar-ubershader-check --count 300)
     endif()
+
+    # Regenerates a game's cached vertex shaders with this build's generator, for
+    # tools/claudhar/pipeline_cost to measure on a device what they cost its driver.
+    add_executable(claudhar-vs-dump vs_dump.cpp)
+    target_link_libraries(claudhar-vs-dump PRIVATE video_core citra_common vulkan-headers)
 endif()

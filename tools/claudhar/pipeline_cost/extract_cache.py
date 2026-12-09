@@ -21,7 +21,7 @@ import struct
 import sys
 
 # CacheEntryType in vk_shader_disk_cache.h.
-VS_CONFIG, VS_SPIRV, FS_SPIRV, GS_SPIRV, PL_CONFIG = 1, 3, 5, 7, 8
+VS_CONFIG, VS_PROGRAM, VS_SPIRV, FS_SPIRV, GS_SPIRV, PL_CONFIG = 1, 2, 3, 5, 7, 8
 
 zstd = ctypes.CDLL(ctypes.util.find_library("zstd"))
 zstd.ZSTD_getFrameContentSize.restype = ctypes.c_ulonglong
@@ -120,6 +120,11 @@ def main():
         if kind == VS_CONFIG:
             # VSConfigEntry: version, program entry id, SPIR-V entry id, then the config.
             vs_of_config[ident] = struct.unpack_from("<Q", payload, 16)[0]
+            # The configuration and, below, the 3DS program, for claudhar-vs-dump to build
+            # the shader again with the current generator.
+            write(f"vscfg_{ident:016x}.bin", payload)
+        elif kind == VS_PROGRAM:
+            write(f"vsprog_{ident:016x}.bin", payload)
         elif kind == VS_SPIRV:
             write(f"vs_{ident:016x}.spv", payload)
             have.add(("vs", ident))

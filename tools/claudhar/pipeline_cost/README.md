@@ -35,6 +35,18 @@ describes the format and the options. Two things write one:
   folder's `shaders/vulkan/transferable`. Those shaders are the game's own code: keep them
   out of the repository.
 
+`extract_cache.py` also copies out each vertex program and its configuration. The host
+tool `claudhar-vs-dump` (`src/claudhar/shading/vs_dump.cpp`, built with the tests) reads
+them and writes every vertex shader of the folder again with the build's own generator:
+
+    build/bin/Release/claudhar-vs-dump [--bools HEX] <folder>
+
+The folder's manifest then measures what this build would hand the driver for that game,
+which is how a change to the generator is judged on a game's real programs in seconds.
+`--bools` gives the uniform bools of the draws, which the generator decides a program's
+jumps with; a cache written before 0.0.12-alpha does not hold them. The tool prints which
+bools the title's jumps test.
+
 ## Run
 
     adb push claudhar-pipeline-cost /data/local/tmp/
