@@ -1,6 +1,7 @@
 add_executable(tests
     claudhar/draw_ledger.cpp
     claudhar/frame_profile.cpp
+    claudhar/fs_ubershader.cpp
     claudhar/parallel_for.cpp
     claudhar/process_log.cpp
     common/bit_field.cpp

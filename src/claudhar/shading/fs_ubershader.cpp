@@ -368,20 +368,28 @@ float ProcTexLookupLUT(int offset, float coord) {
     return clamp(MAD(entry.g, index_f, entry.r), 0.0, 1.0);
 }
 
+// Entry i of a table of sixteen 4-bit values, entries 0-7 in lo and 8-15 in hi from the lowest
+// bits up. The ubershader holds no array it indexes with a computed value: a GPU compiler may
+// keep such an array in per-thread memory, which Qualcomm's driver sets aside for each
+// pipeline.
+int Nibble(uint lo, uint hi, int i) {
+    return int(((i < 8 ? lo : hi) >> (4u * uint(i & 7))) & 0xFu);
+}
+
 int ProcTexNoiseRand1D(int v) {
-    const int table[] = int[](0,4,10,8,4,9,7,12,5,15,13,14,11,15,2,11);
-    return ((v % 9 + 2) * 3 & 0xF) ^ table[(v / 9) & 0xF];
+    // Table: 0,4,10,8,4,9,7,12,5,15,13,14,11,15,2,11.
+    return ((v % 9 + 2) * 3 & 0xF) ^ Nibble(0xC7948A40u, 0xB2FBEDF5u, (v / 9) & 0xF);
 }
 
 float ProcTexNoiseRand2D(vec2 point) {
-    const int table[] = int[](10,2,15,8,0,7,4,5,5,13,2,6,13,9,3,14);
     int u2 = ProcTexNoiseRand1D(int(point.x));
     int v2 = ProcTexNoiseRand1D(int(point.y));
     v2 += ((u2 & 3) == 1) ? 4 : 0;
     v2 ^= (u2 & 1) * 6;
     v2 += 10 + u2;
     v2 &= 0xF;
-    v2 ^= table[u2];
+    // Table: 10,2,15,8,0,7,4,5,5,13,2,6,13,9,3,14.
+    v2 ^= Nibble(0x54708F2Au, 0xE39D62D5u, u2);
     return MAD(float(v2), 2.0 / 15.0, -1.0);
 }
 
@@ -404,10 +412,11 @@ float ProcTexNoiseCoef(vec2 x) {
 
 vec4 SampleProcTexColor(float lut_coord, int level) {
     int lut_width = PT_LUT_WIDTH >> level;
-    // Offsets for level 4-7 seem to be hardcoded
-    int lut_offsets[8] = int[](PT_LUT_OFFSET0, PT_LUT_OFFSET1, PT_LUT_OFFSET2, PT_LUT_OFFSET3,
-                               0xF0, 0xF8, 0xFC, 0xFE);
-    int lut_offset = lut_offsets[level];
+    // Offsets for level 4-7 seem to be hardcoded: 0xF0, 0xF8, 0xFC, 0xFE. Chosen without an
+    // array, as Nibble says.
+    int lut_offset = level == 0 ? int(PT_LUT_OFFSET0) : level == 1 ? int(PT_LUT_OFFSET1)
+                   : level == 2 ? int(PT_LUT_OFFSET2) : level == 3 ? int(PT_LUT_OFFSET3)
+                   : 0x100 - (0x10 >> (level - 4));
     // For the color lut, coord=0.0 is lut[offset] and coord=1.0 is lut[offset+width-1]
     lut_coord *= float(lut_width - 1);
     switch (PT_FILTER) {
