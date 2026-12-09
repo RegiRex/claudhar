@@ -358,8 +358,8 @@ void RetiredImages::Retire(Handle&& handle) {
     }
     held_bytes += handle.bytes;
     ++retired;
-    entries.push_back(Entry{.handle = std::move(handle), .frame = frame});
-    while (held_bytes > MAX_HELD_BYTES) {
+    entries.push_back(Entry{.handle = std::move(handle), .time = std::chrono::steady_clock::now()});
+    while (held_bytes > MAX_HELD_BYTES || entries.size() > MAX_HELD_IMAGES) {
         FreeOldest();
     }
 }
@@ -385,8 +385,8 @@ bool RetiredImages::Take(Handle& handle, u32 width, u32 height, u32 levels, u32 
 }
 
 void RetiredImages::TickFrame() {
-    ++frame;
-    while (!entries.empty() && frame - entries.front().frame > HOLD_FRAMES) {
+    const auto oldest_kept = std::chrono::steady_clock::now() - HOLD_TIME;
+    while (!entries.empty() && entries.front().time < oldest_kept) {
         FreeOldest();
     }
 }

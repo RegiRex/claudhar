@@ -5,6 +5,7 @@
 
 #pragma once
 
+#include <chrono>
 #include <deque>
 #include <span>
 #include <string>
@@ -125,8 +126,8 @@ struct Handle {
 };
 
 /**
- * Claudhar: the images of destroyed surfaces, held for a few frames before their memory is
- * freed, and handed to a new scaled image of exactly the same kind in the meantime.
+ * Claudhar: the images of destroyed surfaces, held for a few seconds before their memory is
+ * freed, and handed to a new image of exactly the same kind in the meantime.
  *
  * Why: the allocator gives images parts of blocks of up to 256 MiB and frees a block when its
  * last image goes. In Xenoblade's open world the cache destroys a surface and creates one of
@@ -159,7 +160,7 @@ public:
               vk::ImageUsageFlags usage, vk::ImageCreateFlags flags, vk::ImageAspectFlags aspect,
               bool format_list);
 
-    /// Called once a frame after the garbage collector: frees images held for HOLD_FRAMES.
+    /// Called once a frame after the garbage collector: frees images held for HOLD_TIME.
     void TickFrame();
 
     /// Frees every held image; for an image creation that ran out of memory.
@@ -175,23 +176,28 @@ public:
     std::string Report();
 
 private:
-    /// How many frames an image is held before its memory is freed. Long enough to bridge
-    /// a surface destroyed in one frame and its successor created in the next.
-    static constexpr u64 HOLD_FRAMES = 4;
+    /// How long an image is held before its memory is freed. 0.1.0 held it four frames,
+    /// about 30 ms at 200%, but Xenoblade, Fire Emblem and Sonic destroy a surface at a scene
+    /// change and ask for the same one again 0.3 to 4 seconds later; each time it was freed
+    /// (about 10 ms) and created again (about 30 ms) on the emulation thread, a visible pause
+    /// (docs/device_logs/2026-12-09_0.1.0_thor_four_games.md). Time, not frames, so that
+    /// turbo does not shorten it.
+    static constexpr std::chrono::seconds HOLD_TIME{5};
     /// The most memory held. Xenoblade at 4x retires about 17.5 MiB a frame and Dark Moon
     /// at 4x 33 MiB or more; past this the oldest image is freed at once.
     static constexpr u64 MAX_HELD_BYTES = u64{192} << 20;
+    /// The most images held, so that Take's linear search stays short however small they are.
+    static constexpr std::size_t MAX_HELD_IMAGES = 128;
 
     struct Entry {
         Handle handle;
-        u64 frame; ///< The frame it was retired in.
+        std::chrono::steady_clock::time_point time; ///< When it was retired.
     };
 
     /// Frees the oldest held image.
     void FreeOldest();
 
     std::deque<Entry> entries;
-    u64 frame = 0;
     u64 held_bytes = 0;
     // Counts since the last report.
     u32 created = 0;
