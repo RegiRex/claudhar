@@ -71,13 +71,25 @@ void DefineFieldOf(std::string& out, std::string_view name) {
                        Field::bits);
 }
 
-/// Appends the type, absolute-input and scale macros of one lighting lookup table.
-void DefineLut(std::string& out, std::string_view name, std::size_t lut_offset) {
-    const std::size_t raw = LIGHT + lut_offset + offsetof(LutConfig, raw);
-    DefineField<decltype(LutConfig::type)>(out, fmt::format("LUT_{}_TYPE", name), raw);
-    DefineField<decltype(LutConfig::abs_input)>(out, fmt::format("LUT_{}_ABS", name), raw);
-    out += fmt::format("#define LUT_{}_SCALE uintBitsToFloat({})\n", name,
-                       Word(LIGHT + lut_offset + offsetof(LutConfig, scale_bits)));
+/// Appends the macros through which WriteLighting's lookup loop reads the configurations of
+/// the seven lighting lookup tables. Table `k`, counted in the order of LightConfig's members
+/// and of the LUT_ bits, has its type and absolute-input word at LUT_WORD + 2k and its scale
+/// in the word after that.
+void DefineLuts(std::string& out) {
+    using LC = LightConfig;
+    // The loop steps from one table to the next by index, so they must lie one after another.
+    static_assert(sizeof(LutConfig) == 8 && offsetof(LutConfig, raw) == 0 &&
+                  offsetof(LutConfig, scale_bits) == 4);
+    static_assert(offsetof(LC, lut_d1) == offsetof(LC, lut_d0) + 8 &&
+                  offsetof(LC, lut_sp) == offsetof(LC, lut_d0) + 16 &&
+                  offsetof(LC, lut_fr) == offsetof(LC, lut_d0) + 24 &&
+                  offsetof(LC, lut_rr) == offsetof(LC, lut_d0) + 32 &&
+                  offsetof(LC, lut_rg) == offsetof(LC, lut_d0) + 40 &&
+                  offsetof(LC, lut_rb) == offsetof(LC, lut_d0) + 48);
+    static_assert((LIGHT + offsetof(LC, lut_d0)) % 4 == 0);
+    out += fmt::format("#define LUT_WORD {}u\n", (LIGHT + offsetof(LC, lut_d0)) / 4);
+    DefineFieldOf<decltype(LutConfig::type)>(out, "LUT_TYPE");
+    DefineFieldOf<decltype(LutConfig::abs_input)>(out, "LUT_ABS");
 }
 
 /// Appends the macros that locate every configuration field the GLSL body reads.
@@ -134,13 +146,7 @@ void DefineConfigFields(std::string& out) {
     DefineField<decltype(LC::shadow_invert)>(out, "SHADOW_INVERT", LIGHT_RAW);
     DefineField<decltype(LC::shadow_alpha)>(out, "SHADOW_ALPHA", LIGHT_RAW);
     DefineField<decltype(LC::shadow_selector)>(out, "SHADOW_SELECTOR", LIGHT_RAW);
-    DefineLut(out, "D0", offsetof(LC, lut_d0));
-    DefineLut(out, "D1", offsetof(LC, lut_d1));
-    DefineLut(out, "SP", offsetof(LC, lut_sp));
-    DefineLut(out, "FR", offsetof(LC, lut_fr));
-    DefineLut(out, "RR", offsetof(LC, lut_rr));
-    DefineLut(out, "RG", offsetof(LC, lut_rg));
-    DefineLut(out, "RB", offsetof(LC, lut_rb));
+    DefineLuts(out);
     out += fmt::format("#define LIGHTS_BYTE {}\n", LIGHTS);
     DefineFieldOf<decltype(Light::num)>(out, "LIGHT_NUM");
     DefineFieldOf<decltype(Light::directional)>(out, "LIGHT_DIRECTIONAL");
@@ -187,9 +193,10 @@ void DefineConfigFields(std::string& out) {
     out += fmt::format("#define LUTS_USED {}\n", Word(offsetof(UberConfig, luts)));
 }
 
-// Bits of UberConfig::luts, in the order of the lookup tables in LightConfig.
-constexpr u32 LUT_D0 = 1u << 0, LUT_D1 = 1u << 1, LUT_SP = 1u << 2, LUT_FR = 1u << 3,
-              LUT_RR = 1u << 4, LUT_RG = 1u << 5, LUT_RB = 1u << 6;
+// Bits of UberConfig::luts, in the order of the lookup tables in LightConfig: D0, D1, SP, FR,
+// RR, RG, RB. WriteLighting's lookup loop relies on that order, its table `k` having bit `k`;
+// the shader names only the bits it tests apart from the loop.
+constexpr u32 LUT_SP = 1u << 2, LUT_FR = 1u << 3, LUT_RG = 1u << 5, LUT_RB = 1u << 6;
 
 /// Same test as both Azahar generators use to omit a stage's code.
 bool IsPassThrough(const TevStageConfig& stage) {
@@ -728,12 +735,50 @@ void WriteLighting() {
             clamp_highlights = sign(dot_product);
         }
 
-        // If enabled, compute spot light attenuation value
-        float spot_atten = 1.0;
-        if (LIGHT_SPOT_ATTEN(light) != 0u && (luts & LUT_SP_BIT) != 0u) {
-            spot_atten = LUT_SP_SCALE * LutValue(8 + int(num), LUT_SP_TYPE, LUT_SP_ABS != 0u,
-                                                 lut_two_sided, lv);
+        // The lighting lookup tables this light reads: the spotlight table only for a light
+        // with spot attenuation, the Fresnel table only for the last entry of the light slots.
+        uint wanted = luts;
+        if (LIGHT_SPOT_ATTEN(light) == 0u) {
+            wanted &= ~LUT_SP_BIT;
         }
+        if (light_index != light_count - 1u) {
+            wanted &= ~LUT_FR_BIT;
+        }
+        // One loop looks all of them up, so that the shader holds a single copy of LutValue.
+        // With a copy for each table inside the light loop, Qualcomm's compiler ran out of
+        // registers, and its driver then set aside 24 MiB for every pipeline of this shader.
+        // D0, D1, SP and FR land in lut_values, RR, RG and RB in refl_value; a table that is
+        // not read counts as 1.0.
+        vec4 lut_values = vec4(1.0);
+        vec3 refl_value = vec3(1.0);
+        for (int k = 0; k < 7; ++k) {
+            if ((wanted & (1u << k)) == 0u) {
+                continue;
+            }
+            uint word = LUT_WORD + 2u * uint(k);
+            uint lut_config = uber_cfg[word >> 2][word & 3u];
+            float scale = uintBitsToFloat(uber_cfg[(word + 1u) >> 2][(word + 1u) & 3u]);
+            // The table's number among the lighting tables: D0, D1 and FR are 0, 1 and 3, RR,
+            // RG and RB are 6, 5 and 4, and each light has its own spotlight table from 8 on.
+            int lut_index = k == 2 ? 8 + int(num) : (k < 4 ? k : 10 - k);
+            float value = scale * LutValue(lut_index, LUT_TYPE(lut_config),
+                                           LUT_ABS(lut_config) != 0u, lut_two_sided, lv);
+            if (k == 0) lut_values.x = value;
+            else if (k == 1) lut_values.y = value;
+            else if (k == 2) lut_values.z = value;
+            else if (k == 3) lut_values.w = value;
+            else if (k == 4) refl_value.r = value;
+            else if (k == 5) refl_value.g = value;
+            else refl_value.b = value;
+        }
+        // Without a ReflectGreen or ReflectBlue table the ReflectRed value is used.
+        if ((wanted & LUT_RG_BIT) == 0u) {
+            refl_value.g = refl_value.r;
+        }
+        if ((wanted & LUT_RB_BIT) == 0u) {
+            refl_value.b = refl_value.r;
+        }
+        float spot_atten = lut_values.z;
 
         // If enabled, compute distance attenuation value
         float dist_atten = 1.0;
@@ -751,50 +796,24 @@ void WriteLighting() {
         }
 
         // Specular 0 component
-        float d0_lut_value = 1.0;
-        if ((luts & LUT_D0_BIT) != 0u) {
-            d0_lut_value = LUT_D0_SCALE * LutValue(0, LUT_D0_TYPE, LUT_D0_ABS != 0u, lut_two_sided, lv);
-        }
-        vec3 specular_0 = d0_lut_value * light_src[num].specular_0;
+        vec3 specular_0 = lut_values.x * light_src[num].specular_0;
         if (geo_0) {
             specular_0 = specular_0 * geo_factor;
         }
 
-        // If enabled, lookup ReflectRed value, otherwise, 1.0 is used
-        vec3 refl_value;
-        refl_value.r = 1.0;
-        if ((luts & LUT_RR_BIT) != 0u) {
-            refl_value.r = LUT_RR_SCALE * LutValue(6, LUT_RR_TYPE, LUT_RR_ABS != 0u, lut_two_sided, lv);
-        }
-        // If enabled, lookup ReflectGreen value, otherwise, ReflectRed value is used
-        refl_value.g = refl_value.r;
-        if ((luts & LUT_RG_BIT) != 0u) {
-            refl_value.g = LUT_RG_SCALE * LutValue(5, LUT_RG_TYPE, LUT_RG_ABS != 0u, lut_two_sided, lv);
-        }
-        // If enabled, lookup ReflectBlue value, otherwise, ReflectRed value is used
-        refl_value.b = refl_value.r;
-        if ((luts & LUT_RB_BIT) != 0u) {
-            refl_value.b = LUT_RB_SCALE * LutValue(4, LUT_RB_TYPE, LUT_RB_ABS != 0u, lut_two_sided, lv);
-        }
-
         // Specular 1 component
-        float d1_lut_value = 1.0;
-        if ((luts & LUT_D1_BIT) != 0u) {
-            d1_lut_value = LUT_D1_SCALE * LutValue(1, LUT_D1_TYPE, LUT_D1_ABS != 0u, lut_two_sided, lv);
-        }
-        vec3 specular_1 = d1_lut_value * refl_value * light_src[num].specular_1;
+        vec3 specular_1 = lut_values.y * refl_value * light_src[num].specular_1;
         if (geo_1) {
             specular_1 = specular_1 * geo_factor;
         }
 
-        // Fresnel. Only the last entry in the light slots applies the Fresnel factor.
-        if (light_index == light_count - 1u && (luts & LUT_FR_BIT) != 0u) {
-            float value = LUT_FR_SCALE * LutValue(3, LUT_FR_TYPE, LUT_FR_ABS != 0u, lut_two_sided, lv);
+        // Fresnel, which `wanted` holds only for the last entry in the light slots.
+        if ((wanted & LUT_FR_BIT) != 0u) {
             if (PRIMARY_ALPHA != 0u) {
-                diffuse_sum.a = value;
+                diffuse_sum.a = lut_values.w;
             }
             if (SECONDARY_ALPHA != 0u) {
-                specular_sum.a = value;
+                specular_sum.a = lut_values.w;
             }
         }
 
@@ -1245,10 +1264,9 @@ std::string GenerateFragmentUbershader(const UberKey& key, const Profile& profil
     out += "#define TEX0_PLAIN 0\n#define TEX0_CUBE 1\n#define TEX0_SHADOW_2D 2\n"
            "#define TEX0_SHADOW_CUBE 3\n";
     out += fmt::format("#define TEX0_CLASS {}\n", static_cast<u32>(key.tex0));
-    out += fmt::format("#define LUT_D0_BIT {}u\n#define LUT_D1_BIT {}u\n#define LUT_SP_BIT {}u\n"
-                       "#define LUT_FR_BIT {}u\n#define LUT_RR_BIT {}u\n#define LUT_RG_BIT {}u\n"
+    out += fmt::format("#define LUT_SP_BIT {}u\n#define LUT_FR_BIT {}u\n#define LUT_RG_BIT {}u\n"
                        "#define LUT_RB_BIT {}u\n",
-                       LUT_D0, LUT_D1, LUT_SP, LUT_FR, LUT_RR, LUT_RG, LUT_RB);
+                       LUT_SP, LUT_FR, LUT_RG, LUT_RB);
 
     // Inputs and output: the same locations as Azahar's generators (Semantic enum).
     out += R"(
