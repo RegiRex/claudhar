@@ -37,7 +37,8 @@ TEST_CASE("Every ubershader variant compiles", "[claudhar][fs_ubershader]") {
         // The vertex shader and layout of RasterizerVulkan::MakeSoftwareVertexLayout.
         const std::string source =
             Pica::Shader::Generator::GLSL::GenerateTrivialVertexShader(true, true);
-        const std::vector<u32> spirv = Vulkan::CompileGLSL(source, vk::ShaderStageFlagBits::eVertex);
+        const std::vector<u32> spirv =
+            Vulkan::CompileGLSL(source, vk::ShaderStageFlagBits::eVertex);
         write("trivial.vert", source.data(), source.size());
         write("trivial.vert.spv", reinterpret_cast<const char*>(spirv.data()),
               spirv.size() * sizeof(u32));
