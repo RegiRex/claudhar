@@ -34,10 +34,13 @@ struct Instance::DriverMemory {
         case VK_DEVICE_MEMORY_REPORT_EVENT_TYPE_ALLOCATE_EXT:
         case VK_DEVICE_MEMORY_REPORT_EVENT_TYPE_IMPORT_EXT: {
             const bool pipeline = data->objectType == VK_OBJECT_TYPE_PIPELINE;
-            const auto [it, added] =
-                self.blocks.try_emplace(data->memoryObjectId, Block{data->size, pipeline});
+            const auto [it, added] = self.blocks.try_emplace(
+                data->memoryObjectId, Block{data->size, data->objectHandle, pipeline});
             if (added) {
                 (pipeline ? self.pipeline_bytes : self.other_bytes) += data->size;
+                if (pipeline) {
+                    self.per_pipeline[data->objectHandle] += data->size;
+                }
             }
             break;
         }
@@ -46,6 +49,13 @@ struct Instance::DriverMemory {
             const auto it = self.blocks.find(data->memoryObjectId);
             if (it != self.blocks.end()) {
                 (it->second.pipeline ? self.pipeline_bytes : self.other_bytes) -= it->second.size;
+                if (it->second.pipeline) {
+                    const auto owner = self.per_pipeline.find(it->second.handle);
+                    if (owner != self.per_pipeline.end() &&
+                        (owner->second -= it->second.size) == 0) {
+                        self.per_pipeline.erase(owner);
+                    }
+                }
                 self.blocks.erase(it);
             }
             break;
@@ -58,10 +68,12 @@ struct Instance::DriverMemory {
 
     struct Block {
         u64 size;
+        u64 handle; ///< The object the driver allocated it for.
         bool pipeline;
     };
     mutable std::mutex mutex;
     std::unordered_map<u64, Block> blocks;
+    std::unordered_map<u64, u64> per_pipeline; ///< Bytes held for each pipeline, by handle.
     u64 pipeline_bytes = 0;
     u64 other_bytes = 0;
     u32 failed = 0;
@@ -761,6 +773,17 @@ void Instance::CreateAllocator() {
     if (result != VK_SUCCESS) {
         UNREACHABLE_MSG("Failed to initialize VMA with error {}", result);
     }
+}
+
+// Claudhar: see the header.
+u64 Instance::DriverBytesOf(vk::Pipeline pipeline) const {
+    if (!driver_memory) {
+        return 0;
+    }
+    std::scoped_lock lock{driver_memory->mutex};
+    const auto it =
+        driver_memory->per_pipeline.find(reinterpret_cast<u64>(static_cast<VkPipeline>(pipeline)));
+    return it == driver_memory->per_pipeline.end() ? 0 : it->second;
 }
 
 // Claudhar: see the header.

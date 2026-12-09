@@ -585,6 +585,7 @@ FragmentPath PipelineCache::SelectPipeline(PipelineInfo& info, bool gpu_vertices
     if (specialize) {
         specialized = curr_disk_cache->GetPipeline(info);
         if (specialized->IsDone() || TryBuildCached(specialized)) {
+            specialized->MarkUsed(frame, scheduler.CurrentTick()); // Claudhar: see TickFrame.
             selected_pipeline = specialized;
             uber_selected = false;
             return FragmentPath::Specialized;
@@ -632,10 +633,33 @@ GraphicsPipeline* PipelineCache::GpuVertexUberPipeline(const PipelineInfo& info)
     GraphicsPipeline* const pipeline =
         curr_disk_cache->GetGpuVertexUberPipeline(uber_info, ubershader, &uber_workers);
     if (pipeline->IsDone() || TryBuildCached(pipeline)) {
+        pipeline->MarkUsed(frame, scheduler.CurrentTick()); // Claudhar: see TickFrame.
         return pipeline;
     }
     pipeline->BuildInBackground(ledger.building_ubershaders);
     return nullptr;
+}
+
+// Claudhar: see the header.
+void PipelineCache::TickFrame() {
+    static constexpr u64 SWEEP_FRAMES = 60;
+    static constexpr u64 IDLE_FRAMES = 600;
+    if (++frame % SWEEP_FRAMES != 0 || frame < IDLE_FRAMES || !curr_disk_cache) {
+        return;
+    }
+    const u32 freed = curr_disk_cache->FreeIdlePipelines(frame - IDLE_FRAMES);
+    if (freed > 0) {
+        // A new pipeline may be created at a destroyed one's address; the next draw binds.
+        current_pipeline = nullptr;
+        selected_pipeline = nullptr;
+        freed_uber_pipelines += freed;
+    }
+}
+
+// Claudhar: see the header.
+std::string PipelineCache::TakeFreedReport() {
+    const u32 freed = std::exchange(freed_uber_pipelines, 0);
+    return freed ? fmt::format("; {} idle pipelines destroyed", freed) : std::string{};
 }
 
 bool PipelineCache::TryBuildCached(GraphicsPipeline* pipeline) {

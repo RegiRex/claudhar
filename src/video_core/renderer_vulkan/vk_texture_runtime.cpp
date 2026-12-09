@@ -198,7 +198,8 @@ void Handle::Create(u32 width, u32 height, u32 levels, TextureType type, vk::For
     }
 
     // Claudhar: a held image of exactly this kind is taken instead of creating one, when the
-    // caller allows it (only Surface::ScaleUp, which overwrites all of it). It keeps its views
+    // caller allows it (a new surface, or Surface::ScaleUp, which overwrites all of it). The
+    // cache destroys a surface only once the GPU is done with it. It keeps its views
     // and framebuffer, which were made for the same image and format.
     if (reuse && retired &&
         retired->Take(*this, width, height, levels, is_cube_map ? 6 : 1, format, usage, flags,
@@ -929,17 +930,19 @@ Surface::Surface(TextureRuntime& runtime_, const VideoCore::SurfaceParams& param
     }
 
     const bool need_format_list = is_mutable && instance.IsImageFormatListSupported();
-    // Claudhar: the runtime's RetiredImages is passed so that held memory can be given back
-    // if the allocator runs out, and so that the creation is counted; nothing is reused here.
+    // Claudhar: each image may be a held one of the same kind (see RetiredImages); a new
+    // surface's contents are undefined either way, and the barrier below discards them. In
+    // 0.0.11 only ScaleUp reused, and Xenoblade at 4x created about 390 images a second while
+    // reusing none.
     handles[Type::Base].Create(width, height, levels, texture_type, format, usage, flags,
                                traits.aspect, need_format_list, DebugName(false),
-                               &runtime.Retired());
+                               &runtime.Retired(), true);
     raw_images[num_images++] = handles[Type::Base].image;
 
     if (res_scale != 1) {
         handles[Type::Scaled].Create(GetScaledWidth(), GetScaledHeight(), levels, texture_type,
                                      format, usage, flags, traits.aspect, need_format_list,
-                                     DebugName(true), &runtime.Retired());
+                                     DebugName(true), &runtime.Retired(), true);
         raw_images[num_images++] = handles[Type::Scaled].image;
     }
 

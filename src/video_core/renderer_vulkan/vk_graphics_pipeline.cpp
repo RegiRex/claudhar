@@ -3,6 +3,7 @@
 // Refer to the license.txt file included.
 // Modified by the Claudhar Project in 2026; changes are marked "Claudhar:".
 
+#include <atomic>
 #include <boost/container/static_vector.hpp>
 #include <fmt/format.h>
 
@@ -17,6 +18,9 @@
 #include "video_core/renderer_vulkan/vk_shader_util.h"
 
 namespace Vulkan {
+
+// Claudhar: defined below, with GraphicsPipeline::Statistics.
+std::string PipelineStatistics(vk::Device device, vk::Pipeline pipeline);
 
 MICROPROFILE_DEFINE(Vulkan_Pipeline, "Vulkan", "Pipeline Building", MP_RGB(0, 192, 32));
 
@@ -319,20 +323,49 @@ bool GraphicsPipeline::Build(bool fail_on_compile_required, bool capture_statist
         UNREACHABLE_MSG("Graphics pipeline creation failed!");
     }
 
+    // Claudhar: on Qualcomm's driver some pipelines hold tens of MiB of driver memory each
+    // (about 50 in Luigi's Mansion: Dark Moon), which closed the game within a minute. The
+    // first few that hold 32 MiB or more (more than the ubershader's 24) are compiled once more,
+    // without the cache and with statistics, on this (builder) thread, and logged with their
+    // shaders, so that the log says which stage needs the memory and why. Never on the emulation
+    // thread's cache lookups (fail_on_compile_required), which must stay short.
+    static std::atomic<u32> costly_logged{0};
+    if (!capture_statistics && !fail_on_compile_required &&
+        instance.IsPipelineExecutableInfoSupported()) {
+        const u64 bytes = instance.DriverBytesOf(*pipeline);
+        if (bytes >= (u64{32} << 20) && costly_logged.fetch_add(1) < 8) {
+            pipeline_info.flags |= vk::PipelineCreateFlagBits::eCaptureStatisticsKHR;
+            auto copy = instance.GetDevice().createGraphicsPipelineUnique({}, pipeline_info);
+            if (copy.result == vk::Result::eSuccess) {
+                LOG_INFO(Render_Vulkan,
+                         "Claudhar: costly pipeline: {} KiB of driver memory; shaders {:016x} "
+                         "{:016x} {:016x}; compiled to {}",
+                         bytes >> 10, info.state.shader_ids[0], info.state.shader_ids[1],
+                         info.state.shader_ids[2],
+                         PipelineStatistics(instance.GetDevice(), *copy.value));
+            }
+        }
+    }
+
     MarkDone();
     return true;
 }
 
-// Claudhar: see the header. Called once per session for one ubershader, so the allocations
-// here do not matter.
+// Claudhar: see the header.
 std::string GraphicsPipeline::Statistics() const {
-    const vk::Device device = instance.GetDevice();
+    return PipelineStatistics(instance.GetDevice(), *pipeline);
+}
+
+// Claudhar: what the driver compiled `pipeline` to, for the log; it must have been created
+// with eCaptureStatisticsKHR. Called a few times per session, so the allocations here do not
+// matter. Any thread.
+std::string PipelineStatistics(vk::Device device, vk::Pipeline pipeline) {
     std::string out;
-    const auto executables = device.getPipelineExecutablePropertiesKHR({.pipeline = *pipeline});
+    const auto executables = device.getPipelineExecutablePropertiesKHR({.pipeline = pipeline});
     for (u32 i = 0; i < executables.size(); ++i) {
         out += fmt::format("{}{}:", out.empty() ? "" : "; ", executables[i].name.data());
-        const auto statistics = device.getPipelineExecutableStatisticsKHR(
-            {.pipeline = *pipeline, .executableIndex = i});
+        const auto statistics =
+            device.getPipelineExecutableStatisticsKHR({.pipeline = pipeline, .executableIndex = i});
         for (const auto& statistic : statistics) {
             std::string value;
             switch (statistic.format) {

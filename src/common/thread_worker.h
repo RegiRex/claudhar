@@ -82,6 +82,25 @@ public:
         }
     }
 
+    // Claudhar: stops every worker before any is joined. Each jthread's destructor asks its
+    // own worker to stop and notifies the shared condition without the queue lock (in the
+    // polyfill Android builds use). That notification also wakes the other workers, which
+    // check their own stop, find it unset and go back to waiting; a worker caught between that
+    // check and its wait when its own stop came missed the notification and was never
+    // joined. Seen on the Thor in 0.0.11: a game's loading hung forever, once in two starts,
+    // with seven of the eight "Claudhar prepare" threads left. Here every stop is requested
+    // first, the lock is taken once so that no worker is between its check and its wait,
+    // and then all are woken: each one now finds its stop set. Called on the owner's thread.
+    ~StatefulThreadWorker() {
+        for (auto& thread : threads) {
+            thread.request_stop();
+        }
+        {
+            std::scoped_lock lock{queue_mutex};
+        }
+        condition.notify_all();
+    }
+
     StatefulThreadWorker& operator=(const StatefulThreadWorker&) = delete;
     StatefulThreadWorker(const StatefulThreadWorker&) = delete;
 

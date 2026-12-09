@@ -367,6 +367,20 @@ public:
     /// "stage: name value, ..." part per executable, for the log. Any thread, once built.
     std::string Statistics() const;
 
+    /// Claudhar: records that a draw of `frame` uses the pipeline, in commands of scheduler
+    /// tick `tick`, so that an idle GPU-vertex ubershader pipeline can be destroyed once the GPU
+    /// is done with it (ShaderDiskCache::FreeIdlePipelines). Emulation thread only.
+    void MarkUsed(u64 frame, u64 tick) noexcept {
+        last_frame = frame;
+        last_tick = tick;
+    }
+    [[nodiscard]] u64 LastFrame() const noexcept {
+        return last_frame;
+    }
+    [[nodiscard]] u64 LastTick() const noexcept {
+        return last_tick;
+    }
+
     [[nodiscard]] vk::Pipeline Handle() const noexcept {
         return *pipeline;
     }
@@ -384,6 +398,8 @@ private:
     std::array<Shader*, 3> stages;
     bool is_pending{};
     bool driver_cache_missed{}; // Claudhar: see MissedDriverCache.
+    u64 last_frame{};           // Claudhar: see MarkUsed.
+    u64 last_tick{};            // Claudhar: see MarkUsed.
 };
 
 } // namespace Vulkan

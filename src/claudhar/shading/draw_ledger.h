@@ -216,6 +216,13 @@ private:
     u64 frame_ubershader_gpu_vertices = 0;
     u64 frame_ubershader_cpu_vertices = 0;
 
+    // The same counters when the second before ended, and the second's slowest frame, for the
+    // live line.
+    u64 second_drawn = 0;
+    u64 second_ubershader_gpu_vertices = 0;
+    u64 second_ubershader_cpu_vertices = 0;
+    Clock::duration second_slowest{};
+
     // Timings since last_log.
     Clock::time_point last_frame{};
     u32 frames = 0;

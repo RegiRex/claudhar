@@ -86,9 +86,24 @@ void DrawLedger::CountFrame(Clock::time_point now) {
         // The slowest whole second shows a short slowdown that the average hides.
         ++second_frames;
         second_time += time;
+        second_slowest = std::max(second_slowest, time);
         if (second_time >= std::chrono::seconds{1}) {
             const double speed = Speed(second_frames, second_time);
             slowest_second = slowest_second == 0.0 ? speed : std::min(slowest_second, speed);
+            // Claudhar log line, once a second: what a player watching feels now, for
+            // someone following the log live during a device test; the 10-second lines say
+            // why afterwards. One line a second, not per frame or draw.
+            LOG_INFO(Render_Vulkan,
+                     "Claudhar live: {} frames, speed {:.0f}%, slowest frame {:.1f} ms, {} draws, "
+                     "{} GPU-vertex and {} CPU-vertex with the ubershader, building {}+{}",
+                     second_frames, speed, Ms(second_slowest), Drawn() - second_drawn,
+                     ubershader_gpu_vertices - second_ubershader_gpu_vertices,
+                     ubershader_cpu_vertices - second_ubershader_cpu_vertices,
+                     building.Unfinished(), building_ubershaders.Unfinished());
+            second_slowest = {};
+            second_drawn = Drawn();
+            second_ubershader_gpu_vertices = ubershader_gpu_vertices;
+            second_ubershader_cpu_vertices = ubershader_cpu_vertices;
             // The profile keeps where the time went up to here, for the seconds line.
             profile.MarkSecond(frames, frame_time, Drawn() - logged_drawn);
             second_frames = 0;

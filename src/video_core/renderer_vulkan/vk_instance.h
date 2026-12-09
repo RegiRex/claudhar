@@ -179,6 +179,10 @@ public:
     /// VK_EXT_device_memory_report; 0 without it. Any thread.
     u64 DriverPipelineBytes() const;
 
+    /// Claudhar: the driver memory held for one pipeline, in bytes, from
+    /// VK_EXT_device_memory_report; 0 without it. Any thread.
+    u64 DriverBytesOf(vk::Pipeline pipeline) const;
+
     /// Claudhar: whether VK_KHR_pipeline_executable_properties is enabled, so that a
     /// pipeline can be asked what the driver compiled it to (registers, private memory).
     bool IsPipelineExecutableInfoSupported() const {

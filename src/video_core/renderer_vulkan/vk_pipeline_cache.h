@@ -111,6 +111,15 @@ public:
         return ledger;
     }
 
+    /// Claudhar: once a second (every 60 frames), destroys the pipelines that hold driver
+    /// memory and that no draw has used for 10 seconds (600 frames); see
+    /// ShaderDiskCache::FreeIdlePipelines. Emulation thread, once per frame.
+    void TickFrame();
+
+    /// Claudhar: for the memory line: "; N idle pipelines destroyed" since the
+    /// last call, or nothing. Emulation thread only.
+    std::string TakeFreedReport();
+
     /// Claudhar: drops the pipeline builds no worker has started and waits for the running
     /// ones and the shader modules. Called when the emulation stops, by the frontend before
     /// shutdown takes locks the UI thread needs, and by the destructor. The pipeline cache
@@ -264,6 +273,8 @@ private:
     std::optional<Pica::Shader::FSConfig> taken_uber_config; ///< Last one TakeUberConfig gave.
     GraphicsPipeline* selected_pipeline{};
     bool uber_selected{};
+    u64 frame{};                ///< Claudhar: frames ticked, for TickFrame and MarkUsed.
+    u32 freed_uber_pipelines{}; ///< Claudhar: since the last TakeFreedReport.
     VertexLayout software_layout{};
     std::array<std::unique_ptr<Shader>, Claudhar::Shading::UberKey::NUM_VARIANTS> uber_shaders;
     tsl::robin_map<u64, std::unique_ptr<GraphicsPipeline>, Common::IdentityHash<u64>>

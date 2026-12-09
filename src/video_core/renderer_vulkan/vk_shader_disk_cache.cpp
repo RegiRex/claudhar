@@ -11,6 +11,7 @@
 #include "common/zstd_compression.h"
 #include "video_core/renderer_vulkan/vk_instance.h"
 #include "video_core/renderer_vulkan/vk_pipeline_cache.h"
+#include "video_core/renderer_vulkan/vk_scheduler.h"
 #include "video_core/renderer_vulkan/vk_shader_disk_cache.h"
 #include "video_core/renderer_vulkan/vk_shader_util.h"
 #include "video_core/shader/generator/glsl_fs_shader_gen.h"
@@ -300,12 +301,45 @@ GraphicsPipeline* ShaderDiskCache::GetGpuVertexUberPipeline(const PipelineInfo& 
                                                         info, *parent.driver_pipeline_cache,
                                                         *parent.pipeline_layout, stages, worker);
         // These are not in the record, but an earlier session may have built one into the
-        // driver cache. Without a driver cache file there is nothing to find.
-        if (!parent.driver_cache_loaded) {
+        // driver cache. Without a driver cache file there is nothing to find, unless this
+        // session built it and FreeIdlePipelines destroyed it (Claudhar).
+        if (!parent.driver_cache_loaded && !freed_gpu_vertex_uber_pipelines.contains(it.key())) {
             it.value()->SkipDriverCacheLookup();
         }
     }
     return it.value().get();
+}
+
+// Claudhar: see the header.
+u32 ShaderDiskCache::FreeIdlePipelines(u64 idle_frame) {
+    // A queued or unbuilt one is left alone: a worker may be building it.
+    const auto idle = [&](GraphicsPipeline& pipeline) {
+        return pipeline.IsDone() && pipeline.LastFrame() < idle_frame &&
+               parent.scheduler.IsFree(pipeline.LastTick());
+    };
+    u32 freed = 0;
+    for (auto it = gpu_vertex_uber_pipelines.begin(); it != gpu_vertex_uber_pipelines.end();) {
+        if (!idle(*it->second)) {
+            ++it;
+            continue;
+        }
+        freed_gpu_vertex_uber_pipelines.insert(it->first);
+        it = gpu_vertex_uber_pipelines.erase(it);
+        ++freed;
+    }
+    // Specialized pipelines only where the driver holds 8 MiB or more for one, so that a
+    // game whose pipelines cost nothing never builds one twice.
+    static constexpr u64 COSTLY_BYTES = u64{8} << 20;
+    for (auto it = graphics_pipelines.begin(); it != graphics_pipelines.end();) {
+        if (!idle(*it->second) ||
+            parent.instance.DriverBytesOf(it->second->Handle()) < COSTLY_BYTES) {
+            ++it;
+            continue;
+        }
+        it = graphics_pipelines.erase(it);
+        ++freed;
+    }
+    return freed;
 }
 
 ShaderDiskCache::SourceFileCacheVersionHash ShaderDiskCache::GetSourceFileCacheVersionHash() {
