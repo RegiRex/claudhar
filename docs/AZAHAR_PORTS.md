@@ -19,3 +19,13 @@ for the whole app, outside `config.ini`. Claudhar adds that itself in 0.0.4-alph
 from the owner's Uberhar build: a game's driver is picked in its Per-Application Settings
 (Graphics), kept in `config/drivers.ini` and loaded just before the game starts
 (`GameDrivers.kt`).
+
+## From Azahar RF
+
+[Azahar RF](https://github.com/rfandango/azahar-rf) is an experimental fork of Azahar for
+Adreno GPUs, GPLv3 or later. Its changes are adapted, not cherry-picked: it carries its own
+earlier changes that Claudhar does not have.
+
+| Change | What it does | In Claudhar | Left out |
+| --- | --- | --- | --- |
+| [26efa04](https://github.com/rfandango/azahar-rf/commit/26efa043027e0dd096a1433920aaf96cb9e3be9a) by rfandango, "Vertex shaders: forward jumps without a loop and switch" | Where every jump of a vertex shader subroutine goes forward, its labels are laid out one after another instead of as a switch inside an endless loop | 0.0.11-alpha (`glsl_shader_decompiler.cpp`) | Its use of RF's bool specialization (jumps known never to be taken); Claudhar counts every jump |

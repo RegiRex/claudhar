@@ -19,6 +19,7 @@ add_executable(tests
     audio_core/decoder_tests.cpp
     video_core/pica_types.cpp
     video_core/shader.cpp
+    video_core/shader_decompiler.cpp
     audio_core/merryhime_3ds_audio/merry_audio/merry_audio.cpp
     audio_core/merryhime_3ds_audio/merry_audio/merry_audio.h
     audio_core/merryhime_3ds_audio/merry_audio/service_fixture.cpp
@@ -35,6 +36,11 @@ endif()
 
 target_link_libraries(tests PRIVATE citra_common citra_core video_core audio_core)
 target_link_libraries(tests PRIVATE ${PLATFORM_LIBRARIES} catch2 nihstro-headers Threads::Threads)
+# Claudhar: the shader decompiler test compiles generated shaders with the Vulkan renderer's
+# glslang helper, whose header needs the Vulkan headers.
+if (ENABLE_VULKAN)
+    target_link_libraries(tests PRIVATE vulkan-headers)
+endif()
 
 if (ENABLE_LIBRETRO)
     target_link_libraries(tests PRIVATE $<TARGET_OBJECTS:citra_libretro_common>)

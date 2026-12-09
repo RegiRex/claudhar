@@ -1,6 +1,7 @@
 // Copyright 2017-2025 Citra Emulator Project / Azahar Emulator Project
 // Licensed under GPLv2 or any later version
 // Refer to the license.txt file included.
+// Modified by the Claudhar Project in 2026; changes are marked "Claudhar:".
 
 #include <map>
 #include <set>
@@ -678,11 +679,17 @@ private:
 
                 shader.AddLine("if ({}) {{", condition);
                 ++shader.scope;
-                shader.AddLine("{{ jmp_to = {}u; break; }}",
-                               instr.flow_control.dest_offset.Value());
+                AddJump(instr.flow_control.dest_offset.Value()); // Claudhar: see AddJump.
 
                 --shader.scope;
                 shader.AddLine("}}");
+                // Claudhar: in the straight layout, what follows up to the next label runs
+                // only if the jump was not taken. The block is closed at the stretch's end.
+                if (straight_jumps) {
+                    shader.AddLine("if (jmp_to == {}u) {{", straight_label);
+                    ++shader.scope;
+                    ++straight_guards;
+                }
                 break;
             }
 
@@ -876,15 +883,42 @@ private:
                 }
             } else {
                 labels.insert(subroutine.begin);
+                // Claudhar: a jump is written as "where to" in jmp_to. Azahar always lays the
+                // stretches between labels out as the cases of a switch inside an endless
+                // loop, a jump going round the loop. When every jump of the subroutine goes
+                // forward, which is what programs have (their loops are LOOP instructions),
+                // the stretches instead follow one another, each run if jmp_to is not past
+                // its label, and what follows a jump in its stretch runs only if the jump was
+                // not taken: no loop and no switch. Qualcomm's driver hung the GPU (and with
+                // the SPIR-V optimizer on, crashed while compiling) on Luigi's Mansion: Dark
+                // Moon's vertex shaders in both Claudhar and stock Azahar
+                // (docs/analysis/2026-12-08_live_capture_0.0.10.md); the endless loop is the
+                // only unbounded one these shaders have. Adapted from Azahar RF commit
+                // 26efa04 by rfandango (GPLv3), which made the same change for Adreno GPUs.
+                // The jumps run in the same order to the same places as before, so what the
+                // shader computes does not change.
+                straight_jumps = JumpsGoForward(subroutine);
                 shader.AddLine("uint jmp_to = {}u;", subroutine.begin);
-                shader.AddLine("while (true) {{");
-                ++shader.scope;
+                if (!straight_jumps) {
+                    shader.AddLine("while (true) {{");
+                    ++shader.scope;
 
-                shader.AddLine("switch (jmp_to) {{");
+                    shader.AddLine("switch (jmp_to) {{");
+                }
 
                 for (auto label : labels) {
-                    shader.AddLine("case {}u: {{", label);
-                    ++shader.scope;
+                    if (straight_jumps) {
+                        // Claudhar: entered by falling through from the stretch before, or
+                        // by a jump to this label or to one before it in this stretch.
+                        shader.AddLine("if (jmp_to <= {}u) {{", label);
+                        ++shader.scope;
+                        shader.AddLine("jmp_to = {}u;", label);
+                        straight_label = label;
+                        straight_guards = 0;
+                    } else {
+                        shader.AddLine("case {}u: {{", label);
+                        ++shader.scope;
+                    }
 
                     auto next_it = labels.lower_bound(label + 1);
                     u32 next_label = next_it == labels.end() ? subroutine.end : *next_it;
@@ -892,19 +926,27 @@ private:
                     u32 compile_end = CompileRange(label, next_label);
                     if (compile_end > next_label && compile_end != PROGRAM_END) {
                         // This happens only when there is a label inside a IF/LOOP block
-                        shader.AddLine("{{ jmp_to = {}u; break; }}", compile_end);
+                        AddJump(compile_end); // Claudhar: see AddJump.
                         labels.emplace(compile_end);
                     }
 
+                    // Claudhar: closes the "jump not taken" blocks of the straight layout.
+                    for (; straight_guards > 0; --straight_guards) {
+                        --shader.scope;
+                        shader.AddLine("}}");
+                    }
                     --shader.scope;
                     shader.AddLine("}}");
                 }
 
-                shader.AddLine("default: return false;");
-                shader.AddLine("}}");
+                if (!straight_jumps) {
+                    shader.AddLine("default: return false;");
+                    shader.AddLine("}}");
 
-                --shader.scope;
-                shader.AddLine("}}");
+                    --shader.scope;
+                    shader.AddLine("}}");
+                }
+                straight_jumps = false;
 
                 shader.AddLine("return false;");
             }
@@ -917,6 +959,35 @@ private:
     }
 
 private:
+    /// Claudhar: whether every jump in the subroutine's range goes forward, so that its
+    /// labels can be laid out without a loop. Every JMPC and JMPU counts, taken or not; the
+    /// bodies of IF, LOOP and CALL are subroutines of their own, but their instructions lie
+    /// in the range too and are checked as well, which is more than needed. Called while
+    /// the shader is generated, on the thread that builds it.
+    bool JumpsGoForward(const Subroutine& subroutine) const {
+        for (u32 offset = subroutine.begin; offset < subroutine.end && offset < PROGRAM_END;
+             ++offset) {
+            const Instruction instr = {program_code[offset]};
+            const auto opcode = instr.opcode.Value();
+            if ((opcode == OpCode::Id::JMPC || opcode == OpCode::Id::JMPU) &&
+                instr.flow_control.dest_offset.Value() <= offset) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    /// Claudhar: writes a jump to a label of the subroutine being written: in the straight
+    /// layout only where to go, the stretches that follow testing it; otherwise also a break
+    /// out of the switch, after which the loop goes round to the label's case.
+    void AddJump(u32 label) {
+        if (straight_jumps) {
+            shader.AddLine("jmp_to = {}u;", label);
+        } else {
+            shader.AddLine("{{ jmp_to = {}u; break; }}", label);
+        }
+    }
+
     const std::set<Subroutine>& subroutines;
     const ProgramCode& program_code;
     const SwizzleData& swizzle_data;
@@ -924,6 +995,13 @@ private:
     const RegGetter& inputreg_getter;
     const RegGetter& outputreg_getter;
     const bool sanitize_mul;
+
+    /// Claudhar: the subroutine being written has its labels laid out without a loop
+    /// (JumpsGoForward); the label of the stretch being written, and how many "jump not
+    /// taken" blocks are open in it.
+    bool straight_jumps{};
+    u32 straight_label{};
+    u32 straight_guards{};
 
     ShaderWriter shader;
 };
