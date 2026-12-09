@@ -1,0 +1,36 @@
+# Copyright 2026 Claudhar Project
+# Licensed under GPLv3 or any later version
+# Refer to the LICENSE.txt file included.
+#
+# Builds claudhar-pipeline-cost for ARM64 Android whenever the tool changes and keeps it as
+# a download. The tool is run from adb shell on a test device to measure what graphics
+# pipelines cost its GPU driver; see tools/claudhar/pipeline_cost/README.md.
+name: Pipeline cost tool
+
+on:
+  push:
+    branches: ['main', 'claude/**']
+    paths: ['tools/claudhar/pipeline_cost/**', '.github/workflows/pipeline-cost.yml']
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      # Only the Vulkan headers; the tool uses nothing else of the emulator's.
+      - name: Fetch the Vulkan headers
+        run: git submodule update --init --depth 1 externals/vulkan-headers
+      - name: Build for ARM64 Android
+        run: tools/claudhar/pipeline_cost/build_android.sh "$ANDROID_NDK_LATEST_HOME" claudhar-pipeline-cost
+      - name: Upload the tool
+        uses: actions/upload-artifact@v7
+        with:
+          name: claudhar-pipeline-cost-arm64
+          path: claudhar-pipeline-cost
+          if-no-files-found: error
