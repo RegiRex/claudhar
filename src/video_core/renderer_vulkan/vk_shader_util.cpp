@@ -1,11 +1,13 @@
 // Copyright 2023-2026 Citra Emulator Project / Azahar Emulator Project
 // Licensed under GPLv2 or any later version
 // Refer to the license.txt file included.
+// Modified by the Claudhar Project in 2026; changes are marked "Claudhar:".
 
 #include <memory>
 #include <SPIRV/GlslangToSpv.h>
 #include <glslang/Include/ResourceLimits.h>
 #include <glslang/Public/ShaderLang.h>
+#include <spirv-tools/optimizer.hpp>
 #include "common/assert.h"
 #include "common/literals.h"
 #include "common/logging/log.h"
@@ -158,6 +160,29 @@ bool InitializeCompiler() {
     glslang_initialized = true;
     return true;
 }
+
+/// Claudhar: inlines every function of a shader into its entry point, in place; on failure
+/// the shader is left as it was. Qualcomm's driver does not always inline a vertex shader's
+/// subroutines itself, and a pipeline whose shader keeps a function costs it a block of
+/// 24 MiB: 78 of the 207 pipelines Monster Hunter 4 Ultimate recorded on the AYN Thor,
+/// 1,875 MiB in all (docs/analysis/2026-12-09_driver_memory.md). These are the three passes
+/// of SPIRV-Tools that inlining needs, not its optimizer, which stays off by default: a
+/// function with several returns is first given one. Called by CompileGLSL, on the thread
+/// that compiles the shader.
+void InlineFunctions(std::vector<u32>& code) {
+    spvtools::Optimizer optimizer{SPV_ENV_VULKAN_1_1};
+    optimizer.RegisterPass(spvtools::CreateMergeReturnPass())
+        .RegisterPass(spvtools::CreateInlineExhaustivePass())
+        .RegisterPass(spvtools::CreateEliminateDeadFunctionsPass());
+    spvtools::OptimizerOptions options;
+    options.set_run_validator(false);
+    std::vector<u32> inlined;
+    if (optimizer.Run(code.data(), code.size(), &inlined, options)) {
+        code = std::move(inlined);
+    } else {
+        LOG_WARNING(Render_Vulkan, "A vertex shader's functions could not be inlined");
+    }
+}
 } // Anonymous namespace
 
 std::vector<u32> CompileGLSL(std::string_view code, vk::ShaderStageFlagBits stage,
@@ -215,6 +240,11 @@ std::vector<u32> CompileGLSL(std::string_view code, vk::ShaderStageFlagBits stag
     const std::string spv_messages = logger.getAllMessages();
     if (!spv_messages.empty()) {
         LOG_INFO(Render_Vulkan, "SPIR-V conversion messages: {}", spv_messages);
+    }
+
+    // Claudhar: see InlineFunctions. With the optimizer on, glslang has inlined already.
+    if (stage == vk::ShaderStageFlagBits::eVertex && options.disableOptimizer) {
+        InlineFunctions(out_code);
     }
 
     return out_code;
