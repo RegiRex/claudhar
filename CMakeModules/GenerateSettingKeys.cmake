@@ -50,7 +50,6 @@ foreach(KEY IN ITEMS
     "resolution_factor"
     "frame_limit"
     "turbo_limit"
-    "inline_vertex_shaders" # Claudhar: Vulkan::SetInlineVertexShaders
     "texture_filter"
     "texture_sampling"
     "delay_game_render_thread_us"

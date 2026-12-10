@@ -198,7 +198,7 @@ void Handle::Create(u32 width, u32 height, u32 levels, TextureType type, vk::For
     }
 
     // Claudhar: a held image of exactly this kind is taken instead of creating one, when the
-    // caller allows it (a new surface, or Surface::ScaleUp, which overwrites all of it). The
+    // caller allows it (Surface::ScaleUp, which overwrites all of it). The
     // cache destroys a surface only once the GPU is done with it. It keeps its views
     // and framebuffer, which were made for the same image and format.
     if (reuse && retired &&
@@ -930,19 +930,20 @@ Surface::Surface(TextureRuntime& runtime_, const VideoCore::SurfaceParams& param
     }
 
     const bool need_format_list = is_mutable && instance.IsImageFormatListSupported();
-    // Claudhar: each image may be a held one of the same kind (see RetiredImages); a new
-    // surface's contents are undefined either way, and the barrier below discards them. In
-    // 0.0.11 only ScaleUp reused, and Xenoblade at 4x created about 390 images a second while
-    // reusing none.
+    // Claudhar: a new surface's images are created, not taken from the held ones
+    // (RetiredImages), as before 0.1.0: Sonic & All-Stars Racing makes about 1,000 surfaces
+    // a second, and with nearly all taken from held images it raced on Turnip at about 118%
+    // instead of 125-131% (docs/device_logs/2026-12-10_sonic_turnip_bisect.md). Held images
+    // still go to ScaleUp, where they took the scene-change pauses away in 0.1.1.
     handles[Type::Base].Create(width, height, levels, texture_type, format, usage, flags,
                                traits.aspect, need_format_list, DebugName(false),
-                               &runtime.Retired(), true);
+                               &runtime.Retired(), false);
     raw_images[num_images++] = handles[Type::Base].image;
 
     if (res_scale != 1) {
         handles[Type::Scaled].Create(GetScaledWidth(), GetScaledHeight(), levels, texture_type,
                                      format, usage, flags, traits.aspect, need_format_list,
-                                     DebugName(true), &runtime.Retired(), true);
+                                     DebugName(true), &runtime.Retired(), false);
         raw_images[num_images++] = handles[Type::Scaled].image;
     }
 

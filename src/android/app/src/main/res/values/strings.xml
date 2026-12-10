@@ -1150,12 +1150,6 @@
     <string name="check_for_updates_description">Display an in-app notification when an update is available for Azahar.</string>
     <string name="update_check_channel">Update Channel</string>
     <string name="update_check_channel_description">Which update channel to use when checking for updates.</string>
-    <!-- Claudhar: Settings::values.inline_vertex_shaders -->
-    <string name="inline_vertex_shaders">Inline Vertex Shaders</string>
-    <string name="inline_vertex_shaders_description">Hands the GPU driver vertex shaders with their functions already inlined. Qualcomm\'s own driver needs this to keep its memory use low; it made Turnip slower in some games. Takes effect when a game starts.</string>
-    <string name="inline_vertex_shaders_auto">System driver only (default)</string>
-    <string name="inline_vertex_shaders_on">Always</string>
-    <string name="inline_vertex_shaders_off">Never</string>
     <string name="update_check_channel_stable">Stable</string>
     <string name="update_check_channel_prerelease">Prerelease</string>
 

@@ -219,8 +219,6 @@ void Config::ReadValues() {
     ReadSetting("Renderer", Settings::values.texture_filter);
     ReadSetting("Renderer", Settings::values.texture_sampling);
     ReadSetting("Renderer", Settings::values.turbo_limit);
-    // Claudhar: per game too, like the driver; see Settings::values.inline_vertex_shaders.
-    ReadSetting("Renderer", Settings::values.inline_vertex_shaders);
     bool use_frame_limit =
         GetSettingFromKey<bool>("Renderer", Settings::Keys::use_frame_limit, true);
     if (use_frame_limit) {

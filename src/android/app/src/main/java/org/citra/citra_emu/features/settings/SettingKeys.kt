@@ -50,9 +50,6 @@ object SettingKeys {
     external fun turbo_limit(): String
     external fun texture_filter(): String
     external fun texture_sampling(): String
-
-    // Claudhar: Settings::values.inline_vertex_shaders.
-    external fun inline_vertex_shaders(): String
     external fun delay_game_render_thread_us(): String
     external fun simulate_3ds_gpu_timings(): String
     external fun layout_option(): String

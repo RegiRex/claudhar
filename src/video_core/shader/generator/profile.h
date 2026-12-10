@@ -1,7 +1,6 @@
 // Copyright 2023-2026 Citra Emulator Project / Azahar Emulator Project
 // Licensed under GPLv2 or any later version
 // Refer to the license.txt file included.
-// Modified by the Claudhar Project in 2026; changes are marked "Claudhar:".
 
 #pragma once
 
@@ -47,10 +46,6 @@ struct Profile {
     std::array<VKFormatTraits, 16> vk_format_traits{};
 
     u8 is_vulkan{};
-    /// Claudhar: whether vertex shaders were inlined (Vulkan::SetInlineVertexShaders). In
-    /// what was padding, so a disk cache keeps its layout; one written the other way, or
-    /// before this field, no longer matches and its shaders are written again.
-    u8 vk_inline_vertex_shaders{};
 
     auto operator<=>(const Profile&) const = default;
 };

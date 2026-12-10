@@ -698,18 +698,6 @@
         <item>9</item>
     </integer-array>
 
-    <!-- Claudhar: Settings::values.inline_vertex_shaders -->
-    <string-array name="inlineVertexShadersNames">
-        <item>@string/inline_vertex_shaders_auto</item>
-        <item>@string/inline_vertex_shaders_on</item>
-        <item>@string/inline_vertex_shaders_off</item>
-    </string-array>
-    <integer-array name="inlineVertexShadersValues">
-        <item>0</item>
-        <item>1</item>
-        <item>2</item>
-    </integer-array>
-
     <string-array name="updateCheckChannels">
         <item>@string/update_check_channel_stable</item>
         <item>@string/update_check_channel_prerelease</item>

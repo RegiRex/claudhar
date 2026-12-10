@@ -3,7 +3,6 @@
 // Refer to the license.txt file included.
 // Modified by the Claudhar Project in 2026; changes are marked "Claudhar:".
 
-#include <atomic>
 #include <memory>
 #include <SPIRV/GlslangToSpv.h>
 #include <glslang/Include/ResourceLimits.h>
@@ -170,10 +169,6 @@ bool InitializeCompiler() {
 /// of SPIRV-Tools that inlining needs, not its optimizer, which stays off by default: a
 /// function with several returns is first given one. Called by CompileGLSL, on the thread
 /// that compiles the shader.
-/// Claudhar: whether CompileGLSL inlines vertex shaders (SetInlineVertexShaders). On until a
-/// renderer decides, so the host tests and tools keep writing what Qualcomm's driver needs.
-std::atomic<bool> inline_vertex_shaders{true};
-
 void InlineFunctions(std::vector<u32>& code) {
     spvtools::Optimizer optimizer{SPV_ENV_VULKAN_1_1};
     optimizer.RegisterPass(spvtools::CreateMergeReturnPass())
@@ -247,19 +242,12 @@ std::vector<u32> CompileGLSL(std::string_view code, vk::ShaderStageFlagBits stag
         LOG_INFO(Render_Vulkan, "SPIR-V conversion messages: {}", spv_messages);
     }
 
-    // Claudhar: see InlineFunctions and SetInlineVertexShaders. With the optimizer on, glslang
-    // has inlined already.
-    if (stage == vk::ShaderStageFlagBits::eVertex && options.disableOptimizer &&
-        inline_vertex_shaders.load(std::memory_order_relaxed)) {
+    // Claudhar: see InlineFunctions. With the optimizer on, glslang has inlined already.
+    if (stage == vk::ShaderStageFlagBits::eVertex && options.disableOptimizer) {
         InlineFunctions(out_code);
     }
 
     return out_code;
-}
-
-// Claudhar: see the header.
-void SetInlineVertexShaders(bool on) {
-    inline_vertex_shaders.store(on, std::memory_order_relaxed);
 }
 
 vk::ShaderModule CompileSPV(std::span<const u32> code, vk::Device device) {
