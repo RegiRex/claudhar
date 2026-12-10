@@ -67,6 +67,13 @@ enum class IntSetting(
     CPU_CLOCK_SPEED(SettingKeys.cpu_clock_percentage(), CitraSettings.SECTION_CORE, 100),
     TEXTURE_FILTER(SettingKeys.texture_filter(), CitraSettings.SECTION_RENDERER, 0),
     TEXTURE_SAMPLING(SettingKeys.texture_sampling(), CitraSettings.SECTION_RENDERER, 0),
+
+    // Claudhar: 0 inlines vertex shaders on Qualcomm's own driver only, 1 always, 2 never.
+    INLINE_VERTEX_SHADERS(
+        SettingKeys.inline_vertex_shaders(),
+        CitraSettings.SECTION_RENDERER,
+        0
+    ),
     DELAY_RENDER_THREAD_US(
         SettingKeys.delay_game_render_thread_us(),
         CitraSettings.SECTION_RENDERER,

@@ -238,15 +238,16 @@ class GamesFragment : Fragment() {
         setInsets()
     }
 
-    private fun getMajorVersion(version: String): Int? = version.split('.')[0].toIntOrNull()
-
+    // Claudhar: versions are full.beta.alpha, so a build whose third number is not 0 is an
+    // alpha, published as a prerelease, and checks for prereleases by itself.
     private fun isPrereleaseBuild(): Boolean {
         val version = BuildConfig.GIT_VERSION
         return (
             version.contains("alpha") ||
                 version.contains("beta") ||
                 version.contains("rc") ||
-                version.contains("test")
+                version.contains("test") ||
+                (UpdateChecker.versionNumbers(version)?.get(2) ?: 0) > 0
             )
     }
 
@@ -266,24 +267,19 @@ class GamesFragment : Fragment() {
                         (CitraSettings.activeSettings.get(IntSetting.UPDATE_CHECK_CHANNEL) == 1)
                 val latestReleaseTag = UpdateChecker.getLatestRelease(checkForPrereleaseUpdates)
 
+                // Claudhar: offered only when newer than this build, by all three numbers;
+                // Azahar offered any release whose name differed, older ones included.
                 if (!latestReleaseTag.isNullOrEmpty() &&
-                    latestReleaseTag != BuildConfig.GIT_VERSION
+                    UpdateChecker.isNewer(latestReleaseTag, BuildConfig.GIT_VERSION)
                 ) {
-                    val latestMajorVersion = getMajorVersion(latestReleaseTag)
-                    val currentMajorVersion = getMajorVersion(BuildConfig.GIT_VERSION)
-                    if (latestMajorVersion != null &&
-                        currentMajorVersion != null &&
-                        currentMajorVersion <= latestMajorVersion
-                    ) {
-                        UpdateAvailableNotificationFragment.newInstance(
-                            latestReleaseTag,
-                            checkForPrereleaseUpdates
+                    UpdateAvailableNotificationFragment.newInstance(
+                        latestReleaseTag,
+                        checkForPrereleaseUpdates
+                    )
+                        .show(
+                            requireActivity().supportFragmentManager,
+                            UpdateAvailableNotificationFragment.TAG
                         )
-                            .show(
-                                requireActivity().supportFragmentManager,
-                                UpdateAvailableNotificationFragment.TAG
-                            )
-                    }
                 }
             }).start()
             homeViewModel.updatePromptShown = true

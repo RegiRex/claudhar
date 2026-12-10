@@ -157,6 +157,16 @@ PipelineCache::PipelineCache(const Instance& instance_, Scheduler& scheduler_,
     LogBuildThreads(pipeline_workers, "specialized pipelines");
     LogBuildThreads(uber_workers, "GPU-vertex ubershader pipelines");
     LogBuildThreads(shader_workers, "shader modules");
+    // Claudhar: decided before any game shader is compiled; see SetInlineVertexShaders.
+    // Setting 0 inlines on Qualcomm's own driver only, which needs it; 1 always; 2 never.
+    // It is in the profile, so a disk cache written the other way is written again.
+    const u32 inline_setting = Settings::values.inline_vertex_shaders.GetValue();
+    const bool inline_vs =
+        inline_setting == 1 ||
+        (inline_setting == 0 && instance.GetDriverID() == vk::DriverIdKHR::eQualcommProprietary);
+    SetInlineVertexShaders(inline_vs);
+    LOG_INFO(Render_Vulkan, "Claudhar: vertex shaders inlined: {} (setting {}, driver {})",
+             inline_vs, inline_setting, vk::to_string(instance.GetDriverID()));
     profile = Pica::Shader::Profile{
         .enable_accurate_mul = false,
         .has_separable_shaders = true,
@@ -171,6 +181,7 @@ PipelineCache::PipelineCache(const Instance& instance_, Scheduler& scheduler_,
         .vk_disable_spirv_optimizer = Settings::values.disable_spirv_optimizer.GetValue(),
         .vk_use_spirv_generator = Settings::values.spirv_shader_gen.GetValue(),
         .is_vulkan = true,
+        .vk_inline_vertex_shaders = inline_vs,
     };
 
     const auto& traits = instance.GetAllTraits();

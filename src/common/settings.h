@@ -536,6 +536,9 @@ struct Values {
     SwitchableSetting<bool> spirv_shader_gen{true, Keys::spirv_shader_gen};
     SwitchableSetting<bool> disable_spirv_optimizer{true, Keys::disable_spirv_optimizer};
     SwitchableSetting<bool> async_shader_compilation{false, Keys::async_shader_compilation};
+    // Claudhar: whether vertex shaders are inlined before the driver sees them
+    // (Vulkan::SetInlineVertexShaders): 0 on Qualcomm's own driver only, 1 always, 2 never.
+    SwitchableSetting<u32, true> inline_vertex_shaders{0, 0, 2, Keys::inline_vertex_shaders};
     SwitchableSetting<bool> async_presentation{true, Keys::async_presentation};
     SwitchableSetting<bool> use_hw_shader{true, Keys::use_hw_shader};
     SwitchableSetting<bool> use_disk_shader_cache{true, Keys::use_disk_shader_cache};

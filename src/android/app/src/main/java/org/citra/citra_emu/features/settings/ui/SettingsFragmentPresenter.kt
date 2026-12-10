@@ -1062,6 +1062,19 @@ class SettingsFragmentPresenter(
                     BooleanSetting.DISABLE_SPIRV_OPTIMIZER.defaultValue
                 )
             )
+            // Claudhar: see Settings::values.inline_vertex_shaders; per game, like the driver.
+            add(
+                SingleChoiceSetting(
+                    editingSettings,
+                    IntSetting.INLINE_VERTEX_SHADERS,
+                    R.string.inline_vertex_shaders,
+                    R.string.inline_vertex_shaders_description,
+                    R.array.inlineVertexShadersNames,
+                    R.array.inlineVertexShadersValues,
+                    IntSetting.INLINE_VERTEX_SHADERS.key,
+                    IntSetting.INLINE_VERTEX_SHADERS.defaultValue
+                )
+            )
             add(
                 SwitchSetting(
                     editingSettings,

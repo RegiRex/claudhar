@@ -167,6 +167,11 @@ static const char* android_config_default_file_content = (BOOST_HANA_STRING(R"(
 # 1 - 9999: Speed limit as a percentage of target game speed. 100 (default)
 )") DECLARE_KEY(turbo_limit) BOOST_HANA_STRING(R"(
 
+# Claudhar: whether vertex shaders are inlined before the GPU driver sees them. Qualcomm's own
+# driver needs it; it made Turnip slower in Sonic & All-Stars Racing Transformed.
+# 0: Only on Qualcomm's own driver (default), 1: Always, 2: Never
+)") DECLARE_KEY(inline_vertex_shaders) BOOST_HANA_STRING(R"(
+
 # The clear color for the renderer. What shows up on the sides of the bottom screen.
 # Must be in range of 0.0-1.0. Defaults to 0.0 for all.
 )") DECLARE_KEY(bg_red) BOOST_HANA_STRING(R"(

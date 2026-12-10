@@ -1,0 +1,27 @@
+# 2026-12-10, 00:33-00:45 (UTC-5): Sonic on Turnip, 0.0.10 against 0.0.11 and 0.1.1
+
+Sonic & All-Stars Racing Transformed, the same race each time, Turnip v27.0.0-R1, 4x,
+turbo up to 400%, played by the owner and watched over adb. Each build was installed from
+its published APK, one after the other (0.0.10 after an uninstall, the others over it), so
+the Thor was at a similar temperature (GPU 42 C at the first start, 64 C at the last).
+
+| Build | Race, 10-second windows (median) | Seconds under 100% | Frames over 50 ms | Vulkan worker wait per frame | Of the worker's time, waiting for the submit lock |
+|---|---|---|---|---|---|
+| 0.0.10-alpha | 117-141% (131%) | 13 of 159 | 21 | 0.6-1.8 ms | 0.6-1.0 ms |
+| 0.0.11-alpha | 116-131% (125%) | 12 of 129 | 18 | 0.55-1.06 ms | 0.2-0.6 ms |
+| 0.1.1 | 102-127% (118%) | 21 of 129 | 18 | 1.5-3.2 ms | 1.4-2.5 ms |
+
+The same race on 0.1.1 the evening before gave 118% too
+([0.1.1 runs](2026-12-09_0.1.1_thor_four_games.md)).
+
+- The guest CPU and the recording of GPU commands cost the same in all three (6-7 ms and
+  5-6 ms a frame). What grew is the Vulkan worker's wait for the submit lock, which the
+  present thread holds across its queue submit and vkQueuePresentKHR. The GPU was 99% busy
+  in all three, so the likely cause is more GPU work per frame, which makes presenting
+  take longer.
+- Of what 0.1.0 (tested as 0.0.12-alpha) changed, two things touch what Sonic draws: vertex
+  shaders inlined by SPIRV-Tools before the driver sees them (3200e3a), and surfaces taking
+  held images. Sonic has no jumps on uniform bools (650a87a measured it unchanged) and
+  draws nothing with the ubershader.
+- The inlining was made for Qualcomm's driver. 0.1.2 makes it a setting, on for Qualcomm's
+  own driver only by default, to test whether it is the cause.
