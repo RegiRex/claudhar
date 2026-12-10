@@ -272,6 +272,15 @@ public:
         return retired_images;
     }
 
+    /// Claudhar: whether a new surface takes held images (Settings::values.reuse_surface_images,
+    /// decided once when the runtime is made). On Qualcomm's own driver taking them keeps
+    /// Xenoblade at 226% instead of 186%, its driver needing about 10 ms to destroy and 33 ms
+    /// to create an image there; on Turnip v27 it slowed Sonic & All-Stars Racing from about
+    /// 130% to 118% (docs/device_logs/2026-12-10_sonic_turnip_bisect.md). Emulation thread.
+    bool ReuseForNewSurfaces() const {
+        return reuse_for_new_surfaces;
+    }
+
 private:
     /// Clears a partial texture rect using a clear rectangle
     void ClearTextureWithRenderpass(Surface& surface, const VideoCore::TextureClear& clear);
@@ -287,6 +296,7 @@ private:
     // Claudhar: the rasterizer destroys its cache, and with it every surface, before the
     // runtime, so every surface has retired its images here before this frees them.
     RetiredImages retired_images;
+    bool reuse_for_new_surfaces; ///< Claudhar: see ReuseForNewSurfaces.
 };
 
 class Surface : public VideoCore::SurfaceBase {

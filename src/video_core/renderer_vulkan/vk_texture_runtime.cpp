@@ -23,6 +23,7 @@
 #include "common/literals.h"
 #include "common/microprofile.h"
 #include "common/scope_exit.h"
+#include "common/settings.h"
 #include "video_core/custom_textures/material.h"
 #include "video_core/rasterizer_cache/texture_codec.h"
 #include "video_core/rasterizer_cache/utils.h"
@@ -198,7 +199,8 @@ void Handle::Create(u32 width, u32 height, u32 levels, TextureType type, vk::For
     }
 
     // Claudhar: a held image of exactly this kind is taken instead of creating one, when the
-    // caller allows it (Surface::ScaleUp, which overwrites all of it). The
+    // caller allows it (a new surface, see ReuseForNewSurfaces, or Surface::ScaleUp, which
+    // overwrites all of it). The
     // cache destroys a surface only once the GPU is done with it. It keeps its views
     // and framebuffer, which were made for the same image and format.
     if (reuse && retired &&
@@ -433,7 +435,16 @@ TextureRuntime::TextureRuntime(const Instance& instance, Scheduler& scheduler,
                       DOWNLOAD_BUFFER_SIZE,
                       Claudhar::Diagnostics::Stream::Downloads,
                       BufferType::Download},
-      num_swapchain_images{num_swapchain_images_} {}
+      num_swapchain_images{num_swapchain_images_} {
+    // Claudhar: see ReuseForNewSurfaces. 0 takes held images on Qualcomm's own driver only,
+    // 1 always, 2 never; a setting for testing other drivers with each.
+    const u32 setting = Settings::values.reuse_surface_images.GetValue();
+    reuse_for_new_surfaces =
+        setting == 1 ||
+        (setting == 0 && instance.GetDriverID() == vk::DriverIdKHR::eQualcommProprietary);
+    LOG_INFO(Render_Vulkan, "Claudhar: new surfaces take held images: {} (setting {}, driver {})",
+             reuse_for_new_surfaces, setting, vk::to_string(instance.GetDriverID()));
+}
 
 TextureRuntime::~TextureRuntime() = default;
 
@@ -930,20 +941,19 @@ Surface::Surface(TextureRuntime& runtime_, const VideoCore::SurfaceParams& param
     }
 
     const bool need_format_list = is_mutable && instance.IsImageFormatListSupported();
-    // Claudhar: a new surface's images are created, not taken from the held ones
-    // (RetiredImages), as before 0.1.0: Sonic & All-Stars Racing makes about 1,000 surfaces
-    // a second, and with nearly all taken from held images it raced on Turnip at about 118%
-    // instead of 125-131% (docs/device_logs/2026-12-10_sonic_turnip_bisect.md). Held images
-    // still go to ScaleUp, where they took the scene-change pauses away in 0.1.1.
+    // Claudhar: a new surface's images may be held ones of the same kind (RetiredImages)
+    // where the runtime says so (ReuseForNewSurfaces); its contents are undefined either way,
+    // and the barrier below discards them. ScaleUp always takes held images.
+    const bool reuse = runtime.ReuseForNewSurfaces();
     handles[Type::Base].Create(width, height, levels, texture_type, format, usage, flags,
                                traits.aspect, need_format_list, DebugName(false),
-                               &runtime.Retired(), false);
+                               &runtime.Retired(), reuse);
     raw_images[num_images++] = handles[Type::Base].image;
 
     if (res_scale != 1) {
         handles[Type::Scaled].Create(GetScaledWidth(), GetScaledHeight(), levels, texture_type,
                                      format, usage, flags, traits.aspect, need_format_list,
-                                     DebugName(true), &runtime.Retired(), false);
+                                     DebugName(true), &runtime.Retired(), reuse);
         raw_images[num_images++] = handles[Type::Scaled].image;
     }
 

@@ -1018,6 +1018,20 @@ class SettingsFragmentPresenter(
                     BooleanSetting.DISABLE_SPIRV_OPTIMIZER.defaultValue
                 )
             )
+            // Claudhar (0.1.4): Settings::values.reuse_surface_images, for testing Turnip
+            // drivers with it on and off; only here, until its use on them is known.
+            add(
+                SingleChoiceSetting(
+                    editingSettings,
+                    IntSetting.REUSE_SURFACE_IMAGES,
+                    R.string.reuse_surface_images,
+                    R.string.reuse_surface_images_description,
+                    R.array.reuseSurfaceImagesNames,
+                    R.array.reuseSurfaceImagesValues,
+                    IntSetting.REUSE_SURFACE_IMAGES.key,
+                    IntSetting.REUSE_SURFACE_IMAGES.defaultValue
+                )
+            )
         }
     }
 

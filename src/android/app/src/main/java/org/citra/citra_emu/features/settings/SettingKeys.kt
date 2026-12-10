@@ -50,6 +50,9 @@ object SettingKeys {
     external fun turbo_limit(): String
     external fun texture_filter(): String
     external fun texture_sampling(): String
+
+    // Claudhar: Settings::values.reuse_surface_images.
+    external fun reuse_surface_images(): String
     external fun delay_game_render_thread_us(): String
     external fun simulate_3ds_gpu_timings(): String
     external fun layout_option(): String

@@ -50,6 +50,7 @@ foreach(KEY IN ITEMS
     "resolution_factor"
     "frame_limit"
     "turbo_limit"
+    "reuse_surface_images" # Claudhar: TextureRuntime::ReuseForNewSurfaces
     "texture_filter"
     "texture_sampling"
     "delay_game_render_thread_us"
