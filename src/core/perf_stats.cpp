@@ -18,6 +18,27 @@
 #include "core/perf_stats.h"
 #include "video_core/gpu.h"
 
+#ifndef _WIN32
+#include <time.h>
+#endif
+
+namespace {
+
+/// Claudhar (adapted from Azahar-rf 1731280): the processor time the calling thread has used
+/// so far, or zero where it cannot be told. For FrameLimiter::LastIntervalCpu.
+std::chrono::microseconds ThreadCpuTime() {
+#ifndef _WIN32
+    timespec time{};
+    if (clock_gettime(CLOCK_THREAD_CPUTIME_ID, &time) == 0) {
+        return std::chrono::microseconds{static_cast<s64>(time.tv_sec) * 1'000'000 +
+                                         time.tv_nsec / 1000};
+    }
+#endif
+    return std::chrono::microseconds::zero();
+}
+
+} // Anonymous namespace
+
 using namespace std::chrono_literals;
 using DoubleSecs = std::chrono::duration<double, std::chrono::seconds::period>;
 using std::chrono::duration_cast;
@@ -241,6 +262,16 @@ void FrameLimiter::DoFrameLimiting(microseconds current_system_time_us) {
     }
 
     auto now = Clock::now();
+    // Claudhar: the interval since the last call, for the processor clock governor: the
+    // emulated time, the host's work (the time since the last sleep ended) and, of that, the
+    // time this thread ran (the rest it waited, for the GPU or a file).
+    last_interval_emulated = current_system_time_us - previous_system_time_us;
+    last_interval_work = duration_cast<microseconds>(now - previous_walltime);
+    const microseconds cpu_time = ThreadCpuTime();
+    last_interval_cpu = previous_cpu_time > microseconds::zero() && cpu_time > previous_cpu_time
+                            ? std::min(cpu_time - previous_cpu_time, last_interval_work)
+                            : microseconds::zero();
+    previous_cpu_time = cpu_time;
     double sleep_scale = Settings::GetFrameLimit() / 100.0;
 
     if (Settings::GetFrameLimit() == 0) {

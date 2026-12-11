@@ -211,6 +211,20 @@ public:
         return last_wait;
     }
 
+    /// Claudhar: the emulated time from the DoFrameLimiting before the last one to the last
+    /// one, the host time the emulation worked in it (the limiter's sleep left out), and how
+    /// much of that work the emulation thread itself ran (zero where the system does not
+    /// tell). Emulation thread. For Core::Timing::GovernProcessorClock.
+    [[nodiscard]] std::chrono::microseconds LastIntervalEmulated() const {
+        return last_interval_emulated;
+    }
+    [[nodiscard]] std::chrono::microseconds LastIntervalWork() const {
+        return last_interval_work;
+    }
+    [[nodiscard]] std::chrono::microseconds LastIntervalCpu() const {
+        return last_interval_cpu;
+    }
+
 private:
     void WaitForFrameAdvance();
 
@@ -226,6 +240,13 @@ private:
 
     /// Claudhar: see LastWait.
     std::chrono::microseconds last_wait{0};
+
+    /// Claudhar: see LastIntervalEmulated; previous_cpu_time is the thread's processor time
+    /// at the last call.
+    std::chrono::microseconds last_interval_emulated{0};
+    std::chrono::microseconds last_interval_work{0};
+    std::chrono::microseconds last_interval_cpu{0};
+    std::chrono::microseconds previous_cpu_time{0};
 
     /// Whether to use frame advancing (i.e. frame by frame)
     std::atomic_bool frame_advancing_enabled;

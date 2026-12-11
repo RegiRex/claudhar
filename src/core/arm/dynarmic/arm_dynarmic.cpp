@@ -1,6 +1,7 @@
 // Copyright 2016-2026 Citra Emulator Project / Azahar Emulator Project
 // Licensed under GPLv2 or any later version
 // Refer to the license.txt file included.
+// Modified by the Claudhar Project in 2026; changes are marked "Claudhar:".
 
 #include <csignal>
 #include <cstring>
@@ -164,8 +165,10 @@ public:
         parent.GetTimer().AddTicks(ticks);
     }
     std::uint64_t GetTicksRemaining() override {
-        s64 ticks = parent.GetTimer().GetDowncount();
-        return static_cast<u64>(ticks <= 0 ? 0 : ticks);
+        // Claudhar: in the ticks the recompiled code counts and hands to AddTicks, which are
+        // not the timer's where the processor's clock is not the console's own (see
+        // Core::Timing::Timer::GetInstructionTicksLeft).
+        return parent.GetTimer().GetInstructionTicksLeft();
     }
     std::uint64_t GetTicksForCode(bool is_thumb, VAddr, std::uint32_t instruction) override {
         return Core::TicksForInstruction(is_thumb, instruction);

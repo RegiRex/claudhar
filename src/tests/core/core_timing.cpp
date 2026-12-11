@@ -1,8 +1,11 @@
 // Copyright 2016 Dolphin Emulator Project / 2017 Dolphin Emulator Project
 // Licensed under GPLv2+
 // Refer to the license.txt file included.
+// Modified by the Claudhar Project in 2026; changes are marked "Claudhar:".
 
 #include <catch2/catch_test_macros.hpp>
+
+#include <chrono>
 
 #include <array>
 #include <bitset>
@@ -197,3 +200,129 @@ TEST_CASE("CoreTiming[ChainScheduling]", "[core]") {
 }
 
 // TODO: Add tests for multiple timers
+
+// Claudhar: the processor clock of a title that asks for the New 3DS's 804 MHz.
+
+namespace ProcessorClockTest {
+
+/// Runs core 0 of `timing` for one slice of `slice` timer ticks, all of it busy (the
+/// recompiler is given GetInstructionTicksLeft and uses all of it), as the emulation loop does.
+void RunBusySlice(Core::Timing& timing, s64 slice) {
+    auto timer = timing.GetTimer(0);
+    timer->Advance();
+    timer->SetNextSlice(slice);
+    timer->AddTicks(timer->GetInstructionTicksLeft());
+}
+
+/// Hands the governor `stretches` stretches of ten VBlanks in which the host worked
+/// `work_us` for each VBlank of 16,667 emulated us, with core 0 busy throughout.
+void Govern(Core::Timing& timing, int stretches, s64 work_us, s64 cpu_us) {
+    using std::chrono::microseconds;
+    for (int i = 0; i < stretches * 10; i++) {
+        RunBusySlice(timing, 1000);
+        timing.GovernProcessorClock(microseconds{16'667}, microseconds{work_us},
+                                    microseconds{cpu_us}, 1.0, false);
+    }
+}
+
+} // namespace ProcessorClockTest
+
+TEST_CASE("CoreTiming[ProcessorClockMultiplier]", "[core]") {
+    Core::Timing timing(1, 100);
+    auto timer = timing.GetTimer(0);
+    timer->Advance();
+    timer->SetNextSlice(1000);
+    REQUIRE(timer->GetInstructionTicksLeft() == 1000);
+
+    // At 804 MHz the title's instructions take a third of the system's ticks
+    timing.SetProcessorClockMultiplier(3);
+    REQUIRE(timing.ProcessorClockMhz() == 804.0);
+    REQUIRE(timer->GetInstructionTicksLeft() == 3000);
+    timer->AddTicks(3000);
+    REQUIRE(timer->GetDowncount() == 0);
+
+    // A part of a tick is not lost: three single ticks of instructions take one of the timer's
+    timer->Advance();
+    timer->SetNextSlice(1000);
+    timer->AddTicks(1);
+    timer->AddTicks(1);
+    REQUIRE(timer->GetDowncount() >= 999);
+    timer->AddTicks(1);
+    REQUIRE(timer->GetDowncount() == 999);
+    // GetInstructionTicksLeft uses up the rest
+    timer->AddTicks(timer->GetInstructionTicksLeft());
+    REQUIRE(timer->GetDowncount() <= 0);
+
+    // The percentage setting multiplies with it
+    timing.UpdateClockSpeed(200);
+    REQUIRE(timing.ProcessorClockMhz() == 1608.0);
+    timing.SetProcessorClockMultiplier(1);
+    REQUIRE(timing.ProcessorClockMhz() == 536.0);
+}
+
+TEST_CASE("CoreTiming[GovernProcessorClock]", "[core]") {
+    using namespace ProcessorClockTest;
+    Core::Timing timing(1, 100);
+    timing.SetProcessorClockMultiplier(3);
+
+    // With room on the host the title keeps all it asked for
+    Govern(timing, 3, 8'000, 8'000);
+    REQUIRE(timing.ProcessorClockMhz() == 804.0);
+
+    // A host that cannot keep real time gives less, down to the console's own clock where
+    // the thread itself runs in real time there
+    Govern(timing, 2, 25'000, 25'000);
+    const double lowered = timing.ProcessorClockMhz();
+    REQUIRE(lowered < 804.0);
+    REQUIRE(lowered >= 268.0);
+    Govern(timing, 10, 50'000, 10'000);
+    REQUIRE(timing.ProcessorClockMhz() == 268.0);
+
+    // And all of it again once there is room, a step at a time
+    Govern(timing, 1, 4'000, 4'000);
+    REQUIRE(timing.ProcessorClockMhz() > 268.0);
+    Govern(timing, 20, 4'000, 4'000);
+    REQUIRE(timing.ProcessorClockMhz() == 804.0);
+
+    // An input movie gets all it asked for whatever the host does
+    for (int i = 0; i < 30; i++) {
+        RunBusySlice(timing, 1000);
+        timing.GovernProcessorClock(std::chrono::microseconds{16'667},
+                                    std::chrono::microseconds{50'000},
+                                    std::chrono::microseconds{50'000}, 1.0, true);
+    }
+    REQUIRE(timing.ProcessorClockMhz() == 804.0);
+}
+
+TEST_CASE("CoreTiming[GovernProcessorClockIdleTitle]", "[core]") {
+    Core::Timing timing(1, 100);
+    timing.SetProcessorClockMultiplier(3);
+    // A title whose processor idles is not given less for a slow host: the time does not go
+    // to its instructions, and less of a clock would not shorten it
+    for (int i = 0; i < 50; i++) {
+        auto timer = timing.GetTimer(0);
+        timer->Advance();
+        timer->SetNextSlice(1000);
+        timer->AddTicks(timer->GetInstructionTicksLeft() / 2);
+        timer->Idle();
+        timing.GovernProcessorClock(std::chrono::microseconds{16'667},
+                                    std::chrono::microseconds{40'000},
+                                    std::chrono::microseconds{40'000}, 1.0, false);
+    }
+    REQUIRE(timing.ProcessorClockMhz() == 804.0);
+}
+
+TEST_CASE("CoreTiming[GovernProcessorClockOldTitle]", "[core]") {
+    using namespace ProcessorClockTest;
+    Core::Timing timing(1, 100);
+    // A title at the console's own clock keeps it while the thread's own work fits, even
+    // where waits make the host's work too long
+    Govern(timing, 10, 30'000, 10'000);
+    REQUIRE(timing.ProcessorClockMhz() == 268.0);
+    // and is given less only when the thread itself cannot run in real time, for a while
+    Govern(timing, 2, 30'000, 30'000);
+    REQUIRE(timing.ProcessorClockMhz() == 268.0);
+    Govern(timing, 3, 30'000, 30'000);
+    REQUIRE(timing.ProcessorClockMhz() < 268.0);
+    REQUIRE(timing.ProcessorClockMhz() >= 268.0 * 0.4);
+}

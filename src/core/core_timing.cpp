@@ -1,8 +1,10 @@
 // Copyright 2008 Dolphin Emulator Project / 2017 Citra Emulator Project
 // Licensed under GPLv2+
 // Refer to the license.txt file included.
+// Modified by the Claudhar Project in 2026; changes are marked "Claudhar:".
 
 #include <algorithm>
+#include <cmath>
 #include <random>
 #include <tuple>
 #include "common/assert.h"
@@ -44,8 +46,144 @@ s64 Timing::GenerateBaseTicks() {
 }
 
 void Timing::UpdateClockSpeed(u32 cpu_clock_percentage) {
+    // Claudhar: the percentage is kept, so that the processor clock multiplier and the
+    // governor can scale with it.
+    clock_percentage = std::max<u32>(cpu_clock_percentage, 1);
     for (auto& timer : timers) {
-        timer->cpu_clock_scale = 100.0 / cpu_clock_percentage;
+        timer->cpu_clock_scale = 100.0 / (clock_percentage * processor_clock_granted);
+    }
+}
+
+void Timing::SetProcessorClockMultiplier(u32 multiplier) {
+    // Claudhar: a title starts with all it asked for; the governor starts over.
+    processor_clock_multiplier = std::max<u32>(multiplier, 1);
+    processor_clock_granted = processor_clock_multiplier;
+    processor_clock_logged = processor_clock_granted;
+    clock_governor = {};
+    UpdateClockSpeed(clock_percentage);
+}
+
+double Timing::ProcessorClockMhz() const {
+    return 268.0 * clock_percentage / 100.0 * processor_clock_granted;
+}
+
+void Timing::GovernProcessorClock(std::chrono::microseconds emulated,
+                                  std::chrono::microseconds host_work,
+                                  std::chrono::microseconds host_cpu, double speed_limit,
+                                  bool reproducible) {
+    // Claudhar: adapted from Azahar-rf (1731280, 85801af). Idle time is read from each
+    // timer's running total (Azahar-rf reads the per-slice count, which Advance clears).
+    const double asked = processor_clock_multiplier;
+    double granted = processor_clock_granted;
+    if (reproducible) {
+        granted = asked;
+        clock_governor = {};
+    } else {
+        // A pause, a state being loaded or turbo off the scale says nothing about the host
+        constexpr std::chrono::milliseconds NOT_A_MEASURE{250};
+        if (emulated <= std::chrono::microseconds::zero() || host_work > NOT_A_MEASURE ||
+            speed_limit <= 0.0) {
+            clock_governor = {};
+            return;
+        }
+        // Decided anew every sixth of an emulated second
+        constexpr u32 STRETCH_VBLANKS = 10;
+        clock_governor.emulated_us += emulated.count();
+        clock_governor.work_us += host_work.count();
+        clock_governor.cpu_us += host_cpu.count();
+        if (++clock_governor.vblanks < STRETCH_VBLANKS) {
+            return;
+        }
+
+        // The share of the stretch in which the busiest emulated core ran the title's code
+        double busiest = 0.0;
+        const std::size_t cores = std::min(timers.size(), clock_governor.ticks.size());
+        for (std::size_t core = 0; core < cores; core++) {
+            const u64 ticks = timers[core]->GetTicks();
+            const u64 idle_ticks = timers[core]->GetTotalIdleTicks();
+            const u64 passed = ticks - clock_governor.ticks[core];
+            const u64 idled = idle_ticks - clock_governor.idle_ticks[core];
+            if (clock_governor.has_baseline && passed > 0) {
+                busiest =
+                    std::max(busiest, 1.0 - static_cast<double>(std::min(idled, passed)) / passed);
+            }
+            clock_governor.ticks[core] = ticks;
+            clock_governor.idle_ticks[core] = idle_ticks;
+        }
+        // The host's work for the stretch against the real time the stretch may take, and the
+        // same of the time the thread itself ran (its waits left out; zero where not known)
+        const double load = static_cast<double>(clock_governor.work_us) * speed_limit /
+                            static_cast<double>(clock_governor.emulated_us);
+        const double own_load = static_cast<double>(clock_governor.cpu_us) * speed_limit /
+                                static_cast<double>(clock_governor.emulated_us);
+        const bool measured = clock_governor.has_baseline;
+        clock_governor.vblanks = 0;
+        clock_governor.emulated_us = 0;
+        clock_governor.work_us = 0;
+        clock_governor.cpu_us = 0;
+        clock_governor.has_baseline = true;
+        if (!measured) {
+            return;
+        }
+
+        // Less is given only to a title that uses all it gets, where the host's work goes with
+        // what is given, and then as much less as the work is too much, with a margin. More is
+        // given again while the host has room, a step at a time and no further than the same
+        // margin. Between the two marks nothing changes.
+        constexpr double TOO_MUCH = 0.93;
+        constexpr double AIM = 0.85;
+        constexpr double ROOM = 0.80;
+        constexpr double ALL_OF_IT = 0.9;
+        constexpr double STEP_UP = 1.1;
+        // The least a title is given, of the Old 3DS's clock
+        constexpr double LEAST = 0.4;
+        if (granted < LEAST) {
+            granted = LEAST;
+        } else if (granted > 1.0) {
+            if (load > TOO_MUCH && busiest > ALL_OF_IT) {
+                granted = std::clamp(granted * AIM / load, 1.0, asked);
+            } else if (load < ROOM && granted < asked) {
+                granted = std::min(asked, granted * std::min(STEP_UP, AIM / std::max(load, 0.01)));
+            }
+        } else if (own_load > TOO_MUCH && busiest > ALL_OF_IT) {
+            // At the console's own clock the thread's own work is more than real time allows:
+            // below it then, by what the thread ran and not by what it waited (less of a clock
+            // does not shorten a wait), only when it has been so for a while (a burst of code
+            // being recompiled looks the same for a moment), and a step at a time.
+            constexpr u32 FOR_A_WHILE = 3;
+            constexpr double STEP_DOWN = 0.75;
+            if (++clock_governor.overloaded >= FOR_A_WHILE) {
+                granted = std::clamp(std::max(granted * AIM / own_load, granted * STEP_DOWN), LEAST,
+                                     granted);
+            }
+        } else if (granted < 1.0) {
+            clock_governor.overloaded = 0;
+            if (own_load < ROOM) {
+                granted =
+                    std::min(1.0, granted * std::min(STEP_UP, AIM / std::max(own_load, 0.01)));
+            }
+        } else {
+            clock_governor.overloaded = 0;
+            if (load < ROOM && granted < asked) {
+                granted = std::min(asked, granted * std::min(STEP_UP, AIM / std::max(load, 0.01)));
+            }
+        }
+    }
+    if (granted == processor_clock_granted) {
+        return;
+    }
+    processor_clock_granted = granted;
+    UpdateClockSpeed(clock_percentage);
+    // Claudhar log line: when the clock has moved by a good part, and when it is back to all
+    // that was asked for
+    if (std::abs(granted - processor_clock_logged) >=
+            std::min(0.25, 0.15 * processor_clock_logged) ||
+        (granted == asked && processor_clock_logged != asked)) {
+        processor_clock_logged = granted;
+        LOG_INFO(Core_Timing,
+                 "Claudhar processor clock: {:.0f} MHz of the {:.0f} MHz asked for is what the "
+                 "host manages",
+                 ProcessorClockMhz(), 268.0 * clock_percentage / 100.0 * asked);
     }
 }
 
@@ -176,7 +314,34 @@ u64 Timing::Timer::GetTicks() const {
 }
 
 void Timing::Timer::AddTicks(u64 ticks) {
-    downcount -= static_cast<u64>(ticks * cpu_clock_scale);
+    // Claudhar (adapted from Azahar-rf 414db59): at the console's own clock a tick is a tick;
+    // at another, what is left of a tick counts with the next ones (see tick_remainder).
+    if (cpu_clock_scale == 1.0) {
+        downcount -= ticks;
+        return;
+    }
+    const double scaled = static_cast<double>(ticks) * cpu_clock_scale + tick_remainder;
+    const u64 whole = static_cast<u64>(scaled);
+    tick_remainder = scaled - static_cast<double>(whole);
+    downcount -= whole;
+}
+
+u64 Timing::Timer::GetInstructionTicksLeft() const {
+    // Claudhar (adapted from Azahar-rf 414db59): the fewest instruction ticks for which
+    // AddTicks takes all of the downcount; the loop corrects the rounding of the division.
+    if (downcount <= 0) {
+        return 0;
+    }
+    if (cpu_clock_scale == 1.0) {
+        return static_cast<u64>(downcount);
+    }
+    const double left = static_cast<double>(downcount) - tick_remainder;
+    u64 ticks = static_cast<u64>(std::ceil(left / cpu_clock_scale));
+    while (static_cast<double>(ticks) * cpu_clock_scale + tick_remainder <
+           static_cast<double>(downcount)) {
+        ticks++;
+    }
+    return ticks;
 }
 
 u64 Timing::Timer::GetIdleTicks() const {
@@ -247,6 +412,7 @@ void Timing::Timer::SetNextSlice(s64 max_slice_length) {
 
 void Timing::Timer::Idle() {
     idled_cycles += downcount;
+    total_idled_ticks += static_cast<u64>(std::max<s64>(downcount, 0)); // Claudhar
     downcount = 0;
 }
 

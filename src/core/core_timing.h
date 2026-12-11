@@ -1,6 +1,7 @@
 // Copyright 2008 Dolphin Emulator Project / 2017 Citra Emulator Project
 // Licensed under GPLv2+
 // Refer to the license.txt file included.
+// Modified by the Claudhar Project in 2026; changes are marked "Claudhar:".
 
 #pragma once
 
@@ -17,6 +18,7 @@
  *   ScheduleEvent(periodInCycles - cyclesLate, callback, "whatever")
  */
 
+#include <array>
 #include <chrono>
 #include <functional>
 #include <limits>
@@ -199,9 +201,24 @@ public:
         u64 GetTicks() const;
         u64 GetIdleTicks() const;
 
+        /// Claudhar: every tick this timer has idled since it was made, which Advance does not
+        /// clear as it does GetIdleTicks. Emulation thread. For Timing::GovernProcessorClock.
+        u64 GetTotalIdleTicks() const {
+            return total_idled_ticks;
+        }
+
         void AddTicks(u64 ticks);
 
         s64 GetDowncount() const;
+
+        /**
+         * Claudhar (adapted from Azahar-rf 414db59): how many ticks of instructions, as AddTicks
+         * takes them, use up what is left of the slice. At the console's own clock that is the
+         * downcount. At another clock a tick of an instruction is not one of the timer's: given
+         * the downcount at three times the clock, the recompiler came back with two thirds of
+         * its slice left and went round all the cores again for each third. Emulation thread.
+         */
+        u64 GetInstructionTicksLeft() const;
 
         void ForceExceptionCheck(s64 cycles);
 
@@ -235,6 +252,14 @@ public:
         // Stores a scaling for the internal clockspeed. Changing this number results in
         // under/overclocking the guest cpu
         double cpu_clock_scale = 1.0;
+
+        // Claudhar: part of a tick that instructions have taken and AddTicks has not yet
+        // counted. Dropped, a short loop would take no time at a fast clock, and one that waits
+        // for an event would never see it come.
+        double tick_remainder = 0.0;
+
+        // Claudhar: see GetTotalIdleTicks. Not part of a save state: the governor starts over.
+        u64 total_idled_ticks = 0;
 
         template <class Archive>
         void serialize(Archive& ar, const unsigned int) {
@@ -278,8 +303,44 @@ public:
 
     /**
      * Updates the value of the cpu clock scaling to the new percentage.
+     * Claudhar: the processor clock multiplier (SetProcessorClockMultiplier) and what the
+     * governor grants of it multiply with the percentage.
      */
     void UpdateClockSpeed(u32 cpu_clock_percentage);
+
+    /**
+     * Claudhar (adapted from Azahar-rf d4a9728): sets how many times the Old 3DS's processor
+     * clock the emulated processor runs at: 3 for a title that asks for the New 3DS's 804 MHz.
+     * The system's own clock, which timers, VBlanks and svcGetSystemTick go by, ticks on as
+     * before: the title's instructions take less of it. Emulation thread (the kernel, when a
+     * title starts or a save state is loaded).
+     */
+    void SetProcessorClockMultiplier(u32 multiplier);
+
+    /**
+     * Claudhar (adapted from Azahar-rf 1731280 and 85801af): fits the processor clock of a
+     * title that asked for more than the Old 3DS's to what the host can deliver. Called on the
+     * emulation thread once per VBlank, after the frame limiter, with the emulated time since
+     * the call before, the host time the emulation worked for it (the limiter's sleep left
+     * out), the part of that the thread itself ran (zero where the system does not tell) and
+     * the speed limit (1 for real time).
+     *
+     * A title given three times the instructions per VBlank that uses them all costs the host
+     * three times the work too; where the host does not have that, everything ran slow, sound
+     * included. Such a title is given what the host manages in real time instead, never less
+     * than the console's own clock for this reason, and all it asked for again as soon as
+     * there is room. Below the console's own clock it goes only for a host that cannot run the
+     * thread itself in real time even there (by `host_cpu`, waits left out), down to two fifths
+     * of that clock. With `reproducible` (an input movie) the title gets all it asked for.
+     */
+    void GovernProcessorClock(std::chrono::microseconds emulated,
+                              std::chrono::microseconds host_work,
+                              std::chrono::microseconds host_cpu, double speed_limit,
+                              bool reproducible);
+
+    /// Claudhar: the processor clock in use, in MHz (268 times the percentage, the multiplier
+    /// and what the governor grants). For the log.
+    [[nodiscard]] double ProcessorClockMhz() const;
 
     std::chrono::microseconds GetGlobalTimeUs() const;
 
@@ -304,6 +365,31 @@ private:
     // When true, the event queue can't be modified. Used while deserializing to workaround
     // destructor side effects.
     bool event_queue_locked = false;
+
+    // Claudhar: what the scaling of the timers is made of. None is part of a save state: the
+    // percentage is a setting and the multiplier follows from the state of the kernel.
+    u32 clock_percentage = 100;
+    u32 processor_clock_multiplier = 1;
+    /// Claudhar: what of processor_clock_multiplier the title is given at the moment, and
+    /// what was last logged
+    double processor_clock_granted = 1.0;
+    double processor_clock_logged = 1.0;
+    /// Claudhar: what GovernProcessorClock has gathered for its next decision: the VBlanks
+    /// of the stretch, the emulated time and the host's work in them, and where the ticks and
+    /// the idle ticks of each core stood when the stretch began
+    struct ClockGovernor {
+        u32 vblanks = 0;
+        s64 emulated_us = 0;
+        s64 work_us = 0;
+        s64 cpu_us = 0;
+        /// Stretches in a row in which the thread's own work was too much at the console's
+        /// clock or below
+        u32 overloaded = 0;
+        bool has_baseline = false;
+        std::array<u64, 4> ticks{};
+        std::array<u64, 4> idle_ticks{};
+    };
+    ClockGovernor clock_governor;
 
     template <class Archive>
     void serialize(Archive& ar, const unsigned int file_version) {

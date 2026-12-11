@@ -1,13 +1,16 @@
 // Copyright 2014-2026 Citra Emulator Project / Azahar Emulator Project
 // Licensed under GPLv2 or any later version
 // Refer to the license.txt file included.
+// Modified by the Claudhar Project in 2026; changes are marked "Claudhar:".
 
 #include <boost/serialization/shared_ptr.hpp>
 #include <boost/serialization/unordered_map.hpp>
 #include <boost/serialization/vector.hpp>
 #include "common/archives.h"
+#include "common/logging/log.h"
 #include "common/serialization/atomic.h"
 #include "common/settings.h"
+#include "core/core_timing.h"
 #include "core/hle/kernel/client_port.h"
 #include "core/hle/kernel/config_mem.h"
 #include "core/hle/kernel/handle_table.h"
@@ -179,6 +182,18 @@ void KernelSystem::ResetThreadIDs() {
     next_thread_id = 0;
 }
 
+void KernelSystem::SetRunning804MHz(bool enable) {
+    running_804MHz = enable;
+    // Claudhar (adapted from Azahar-rf d4a9728): the processor then runs at three times the
+    // Old 3DS's clock, with the system's clock left as it is. Azahar only kept the flag, so a
+    // title made for 804 MHz (Xenoblade Chronicles 3D) got a third of its processor and left
+    // frames out where it is busy (battles), though the host had time to spare.
+    constexpr u32 NEW_3DS_MULTIPLIER = 3;
+    const u32 multiplier = enable ? NEW_3DS_MULTIPLIER : 1;
+    LOG_INFO(Kernel, "Claudhar processor clock: {} MHz asked for by the title", 268 * multiplier);
+    timing.SetProcessorClockMultiplier(multiplier);
+}
+
 void KernelSystem::UpdateCPUAndMemoryState(u64 title_id, MemoryMode memory_mode,
                                            New3dsHwCapabilities n3ds_hw_cap) {
     if (Settings::values.is_new_3ds) {
@@ -250,6 +265,8 @@ void KernelSystem::serialize(Archive& ar, const unsigned int) {
         for (auto& process : process_list) {
             process->vm_manager.Unlock();
         }
+        // Claudhar: the processor's clock is no part of the timing's own state.
+        SetRunning804MHz(running_804MHz);
     }
 }
 SERIALIZE_IMPL(KernelSystem)

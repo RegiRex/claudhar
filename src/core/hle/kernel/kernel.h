@@ -1,6 +1,7 @@
 // Copyright 2014-2026 Citra Emulator Project / Azahar Emulator Project
 // Licensed under GPLv2 or any later version
 // Refer to the license.txt file included.
+// Modified by the Claudhar Project in 2026; changes are marked "Claudhar:".
 
 // PPSSPP Project
 // Licensed under GPLv2 or any later version
@@ -370,9 +371,9 @@ public:
         return memory_mode;
     }
 
-    void SetRunning804MHz(bool enable) {
-        running_804MHz = enable;
-    }
+    /// Claudhar: also sets the emulated processor's clock (three times the Old 3DS's when
+    /// enabled), which before only this flag recorded. Emulation thread.
+    void SetRunning804MHz(bool enable);
 
     bool GetRunning804MHz() const {
         return running_804MHz;
