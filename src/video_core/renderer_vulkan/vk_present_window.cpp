@@ -4,6 +4,7 @@
 // Modified by the Claudhar Project in 2026; changes are marked "Claudhar:".
 
 #include "claudhar/diagnostics/frame_profile.h"
+#include "claudhar/pacing/screen_record.h"
 #include "common/microprofile.h"
 #include "common/settings.h"
 #include "common/thread.h"
@@ -520,7 +521,11 @@ void PresentWindow::CopyToSwapchain(Frame* frame) {
     }
 
     swapchain.Present();
-    Claudhar::Diagnostics::Presents().NoteLockHeld(std::chrono::steady_clock::now() - locked);
+    // Claudhar: one more use of the clock read: the screen record times the images handed
+    // to this window's display from one to the next.
+    const auto presented = std::chrono::steady_clock::now();
+    Claudhar::Diagnostics::Presents().NoteLockHeld(presented - locked);
+    Claudhar::Pacing::Screen().NotePresent(emu_window.isSecondary() ? 1 : 0, presented);
 }
 
 vk::RenderPass PresentWindow::CreateRenderpass() {

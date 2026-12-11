@@ -6,5 +6,6 @@
 # Azahar code it reuses. One subdirectory per module.
 add_subdirectory(diagnostics)
 add_subdirectory(jobs)
+add_subdirectory(pacing)
 add_subdirectory(probe)
 add_subdirectory(shading)

@@ -3,10 +3,13 @@
 // Refer to the license.txt file included.
 // Modified by the Claudhar Project in 2026; changes are marked "Claudhar:".
 
+#include <chrono>
 #include "claudhar/diagnostics/frame_profile.h"
+#include "claudhar/pacing/screen_record.h"
 #include "common/archives.h"
 #include "common/hacks/hack_manager.h"
 #include "common/microprofile.h"
+#include "common/settings.h"
 #include "core/core.h"
 #include "core/core_timing.h"
 #include "core/hle/service/gsp/gsp_gpu.h"
@@ -128,8 +131,30 @@ PAddr GPU::VirtualToPhysicalAddress(VAddr addr) {
 }
 
 void GPU::SetInterruptHandler(Service::GSP::InterruptHandler handler) {
-    impl->signal_interrupt = handler;
-    impl->pica.SetInterruptHandler(handler);
+    // Claudhar: the completions of the game's drawing (a command list, a display transfer, a
+    // memory fill) pass through the completion pace on their way to the service. The model
+    // of the console's GPU time gives each a delay; while the host has room, a delay that
+    // would reach past the next VBlank is shortened to end before it, so that the model
+    // does not make the game leave frames out that the host could have shown (see
+    // completion_pace.h). Other interrupts and the setting being off change nothing. Called
+    // on the emulation thread, once per completion; two clock reads of the emulated time.
+    Impl* const state = impl.get();
+    Service::GSP::InterruptHandler paced = [state, handler](Service::GSP::InterruptId id,
+                                                            u64 delay) {
+        using Service::GSP::InterruptId;
+        const bool completion = id == InterruptId::P3D || id == InterruptId::PPF ||
+                                id == InterruptId::PSC0 || id == InterruptId::PSC1;
+        if (completion && delay != 0 && Settings::values.simulate_3ds_gpu_timings.GetValue()) {
+            const u64 now = static_cast<u64>(state->timing.GetGlobalTicks());
+            const u64 left = state->next_vblank_ticks > now
+                                 ? cyclesToNs(static_cast<s64>(state->next_vblank_ticks - now))
+                                 : 0;
+            delay = state->completion_pace.Pace(delay, left);
+        }
+        handler(id, delay);
+    };
+    impl->signal_interrupt = paced;
+    impl->pica.SetInterruptHandler(paced);
 }
 
 void GPU::FlushRegion(PAddr addr, u32 size) {
@@ -287,6 +312,9 @@ void GPU::SetBufferSwap(u32 screen_id, const Service::GSP::FrameBufferInfo& info
     if (screen_id == 0) {
         MicroProfileFlip();
         impl->system.perf_stats->EndGameFrame();
+        // Claudhar: the game's own frames, for the completion pace and the screen log line.
+        ++impl->game_frames;
+        Claudhar::Pacing::Screen().NoteGameFrame();
         right_eye_disabler->ReportEndFrame();
     }
 }
@@ -498,6 +526,10 @@ void GPU::MemoryTransfer() {
 }
 
 void GPU::VBlankCallback(std::uintptr_t user_data, s64 cycles_late) {
+    // Claudhar: when the next VBlank comes, in emulated time, for the completion pace.
+    impl->next_vblank_ticks =
+        static_cast<u64>(impl->timing.GetGlobalTicks() + FRAME_TICKS - cycles_late);
+
     // Signal to GSP that GPU interrupt has occurred
     impl->signal_interrupt(Service::GSP::InterruptId::PDC0, 0);
     impl->signal_interrupt(Service::GSP::InterruptId::PDC1, 0);
@@ -509,6 +541,34 @@ void GPU::VBlankCallback(std::uintptr_t user_data, s64 cycles_late) {
         // time before and after that moment into the right frames.
         const Claudhar::Diagnostics::ScopedPresenting presenting;
         impl->renderer->SwapBuffers();
+    }
+
+    // Claudhar: the frame limiter has waited by now (inside SwapBuffers), so the VBlank's
+    // share of waiting is known: the completion pace judges from it whether the host has
+    // room, and the screen record counts the VBlank. A VBlank that took over a second spans
+    // a pause or a stall of the app, which says nothing about room: the stretch starts over.
+    {
+        const auto now = std::chrono::steady_clock::now();
+        const auto wall = now - impl->last_vblank;
+        Claudhar::Pacing::CompletionPace& pace = impl->completion_pace;
+        if (impl->last_vblank == std::chrono::steady_clock::time_point{} ||
+            wall > std::chrono::seconds{1}) {
+            pace.Restart();
+        } else if (const auto change = pace.NoteVBlank(wall, impl->system.frame_limiter.LastWait(),
+                                                       impl->game_frames);
+                   change && Settings::values.simulate_3ds_gpu_timings.GetValue()) {
+            // Claudhar log line: only when the state changes, at most once per half second
+            // of emulated time.
+            LOG_INFO(HW_GPU,
+                     "Claudhar pace: the host worked for {:.0f}% of the time with {:.2f} frames "
+                     "of the game a VBlank: the model of the console's GPU time {}",
+                     change->work * 100.f, change->frame_rate,
+                     change->model_sets_pace
+                         ? "sets the game's pace from now on"
+                         : "is kept from telling completions after the VBlank from now on");
+        }
+        impl->last_vblank = now;
+        Claudhar::Pacing::Screen().NoteVBlank(pace.ModelSetsPace(), pace.TakeShortened());
     }
 
     // Reschedule recurrent event

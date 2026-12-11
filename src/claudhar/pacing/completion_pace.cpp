@@ -1,0 +1,107 @@
+// Copyright 2026 Claudhar Project
+// Licensed under GPLv3 or any later version
+// Refer to the LICENSE.txt file included.
+
+// See completion_pace.h.
+
+#include <algorithm>
+#include <array>
+#include <utility>
+#include "claudhar/pacing/completion_pace.h"
+
+namespace Claudhar::Pacing {
+
+float CompletionPace::FullRate(float rate) const {
+    if (held_rate > 0.f) {
+        return held_rate;
+    }
+    // Frames per VBlank of games at 60, 30, 20 and 15 frames a second. A game the model
+    // holds back is somewhere below the rate it aims for.
+    static constexpr std::array<float, 4> AIMS = {1.f / 4, 1.f / 3, 1.f / 2, 1.f};
+    for (const float aim : AIMS) {
+        if (aim >= rate * 1.02f) {
+            return aim;
+        }
+    }
+    return 1.f;
+}
+
+std::optional<CompletionPace::Change> CompletionPace::NoteVBlank(std::chrono::nanoseconds wall_,
+                                                                 std::chrono::nanoseconds waited_,
+                                                                 u64 game_frames) {
+    if (!started) {
+        // The time before the first VBlank of a stretch is not followed.
+        started = true;
+        vblanks = 0;
+        wall = waited = {};
+        first_game_frames = game_frames;
+        return std::nullopt;
+    }
+    wall += wall_;
+    waited += waited_;
+    if (++vblanks < WINDOW) {
+        return std::nullopt;
+    }
+    const float idle = wall.count() > 0 ? static_cast<float>(static_cast<double>(waited.count()) /
+                                                             static_cast<double>(wall.count()))
+                                        : 0.f;
+    const float work = 1.f - std::clamp(idle, 0.f, 1.f);
+    const float rate = static_cast<float>(game_frames - first_game_frames) / WINDOW;
+    const bool keeping_up = idle >= KEEPING_UP;
+    vblanks = 0;
+    wall = waited = {};
+    first_game_frames = game_frames;
+
+    bool change;
+    if (!model_sets_pace) {
+        ++held_stretches;
+        if (keeping_up && rate > 0.f) {
+            held_rate = rate;
+        }
+        if (held_stretches == SETTLED) {
+            needed = STRETCHES; // Holding completions has lasted: the next try is a quick one.
+        }
+        for_change = keeping_up ? 0 : for_change + 1;
+        change = for_change >= STRETCHES;
+        if (change && held_stretches < SETTLED) {
+            needed = std::min(needed * 2, MAX_STRETCHES);
+        }
+    } else {
+        // The host's work grows with the frames the game makes; a game with no frames in the
+        // stretch (a loading screen) tells nothing about that, and is scaled as a slow one.
+        const float at_full_rate = work * std::max(1.f, FullRate(rate) / std::max(rate, 0.125f));
+        for_change = keeping_up && at_full_rate < ROOM ? for_change + 1 : 0;
+        change = for_change >= needed;
+        if (change) {
+            held_stretches = 0;
+        }
+    }
+    if (!change) {
+        return std::nullopt;
+    }
+    for_change = 0;
+    model_sets_pace = !model_sets_pace;
+    return Change{model_sets_pace, work, rate};
+}
+
+u64 CompletionPace::Pace(u64 delay_ns, u64 ns_to_vblank) {
+    if (model_sets_pace || delay_ns == 0 || ns_to_vblank == 0 ||
+        delay_ns + GUARD_NS <= ns_to_vblank) {
+        return delay_ns;
+    }
+    const u64 paced = ns_to_vblank > GUARD_NS ? ns_to_vblank - GUARD_NS : 0;
+    ++shortened.count;
+    shortened.total_ns += delay_ns - paced;
+    return paced;
+}
+
+CompletionPace::Shortened CompletionPace::TakeShortened() {
+    return std::exchange(shortened, {});
+}
+
+void CompletionPace::Restart() {
+    started = false;
+    for_change = 0;
+}
+
+} // namespace Claudhar::Pacing

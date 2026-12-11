@@ -1,0 +1,243 @@
+// Copyright 2026 Claudhar Project
+// Licensed under GPLv3 or any later version
+// Refer to the LICENSE.txt file included.
+
+// Tests the completion pace and the screen record with made-up times, so that they are
+// checked without a device: a completion is shortened only when it would reach past the
+// VBlank and only while the host has room; the model of the console's GPU time is left alone
+// after two stretches without waiting and held again once the host's work, scaled to the
+// frame rate the game would have, leaves room; a return that fails soon makes the next one
+// wait longer; and the screen line counts the game's frames in VBlanks and each window's
+// presents in time, each in exactly one interval.
+
+#include <chrono>
+#include <string>
+#include <catch2/catch_test_macros.hpp>
+#include "claudhar/pacing/completion_pace.h"
+#include "claudhar/pacing/screen_record.h"
+
+using namespace std::chrono_literals;
+using Claudhar::Pacing::CompletionPace;
+using Claudhar::Pacing::ScreenRecord;
+
+namespace {
+
+/// The game's frames so far, kept across stretches for one pace.
+struct Game {
+    CompletionPace pace;
+    u64 frames = 0;
+
+    /// One stretch of VBlanks of 16 ms each, of which the limiter waited `waited`, with
+    /// `frames_in_stretch` frames of the game. Returns the change it ended with, if any.
+    std::optional<CompletionPace::Change> Stretch(std::chrono::microseconds waited,
+                                                  u32 frames_in_stretch) {
+        std::optional<CompletionPace::Change> change;
+        for (u32 i = 0; i < CompletionPace::WINDOW; ++i) {
+            // The frames are spread over the stretch, the last VBlank taking the rest.
+            frames += frames_in_stretch / CompletionPace::WINDOW;
+            if (i + 1 == CompletionPace::WINDOW) {
+                frames += frames_in_stretch % CompletionPace::WINDOW;
+            }
+            if (const auto c = pace.NoteVBlank(16ms, waited, frames)) {
+                change = c;
+            }
+        }
+        return change;
+    }
+};
+
+} // namespace
+
+TEST_CASE("Claudhar completion pace shortens only what reaches past the VBlank",
+          "[claudhar][pacing]") {
+    CompletionPace pace;
+    // 10 ms left: a 5 ms delay ends in time, a 9 ms one is within the guard, a 30 ms one is
+    // past the VBlank.
+    CHECK(pace.Pace(5'000'000, 10'000'000) == 5'000'000);
+    CHECK(pace.Pace(9'000'000, 10'000'000) == 10'000'000 - CompletionPace::GUARD_NS);
+    CHECK(pace.Pace(30'000'000, 10'000'000) == 10'000'000 - CompletionPace::GUARD_NS);
+    // Less than the guard left: told at once. No delay, or no known VBlank: untouched.
+    CHECK(pace.Pace(30'000'000, 1'000'000) == 0);
+    CHECK(pace.Pace(0, 10'000'000) == 0);
+    CHECK(pace.Pace(30'000'000, 0) == 30'000'000);
+
+    const auto shortened = pace.TakeShortened();
+    CHECK(shortened.count == 3);
+    CHECK(shortened.total_ns == 500'000 + 21'500'000 + 30'000'000);
+    CHECK(pace.TakeShortened().count == 0);
+}
+
+TEST_CASE("Claudhar completion pace leaves the model alone on a host without room",
+          "[claudhar][pacing]") {
+    Game game;
+    static_cast<void>(game.pace.NoteVBlank(16ms, 0us, 0)); // The first VBlank starts a stretch.
+    CHECK_FALSE(game.pace.ModelSetsPace());
+
+    // The limiter waits for half of every VBlank: room, nothing changes.
+    CHECK_FALSE(game.Stretch(8000us, 15));
+    // One stretch without waiting is not enough; a second in a row is.
+    CHECK_FALSE(game.Stretch(0us, 15));
+    const auto change = game.Stretch(0us, 15);
+    REQUIRE(change);
+    CHECK(change->model_sets_pace);
+    CHECK(change->work == 1.f);
+    CHECK(change->frame_rate == 0.5f);
+    CHECK(game.pace.ModelSetsPace());
+    // The model's delays pass untouched now.
+    CHECK(game.pace.Pace(30'000'000, 10'000'000) == 30'000'000);
+    CHECK(game.pace.TakeShortened().count == 0);
+}
+
+TEST_CASE("Claudhar completion pace holds completions again when the work leaves room",
+          "[claudhar][pacing]") {
+    Game game;
+    static_cast<void>(game.pace.NoteVBlank(16ms, 0us, 0));
+    // Held with room at 15 frames a stretch, long enough for that state to count as settled.
+    for (int i = 0; i < 8; ++i) {
+        CHECK_FALSE(game.Stretch(8000us, 15));
+    }
+    // Turbo: no waiting, the model takes over.
+    CHECK_FALSE(game.Stretch(0us, 15));
+    REQUIRE(game.Stretch(0us, 15));
+
+    // Back at full speed the model costs frames (10 a stretch instead of 15) and the host
+    // works for half of the time: at 15 frames that would be 75%, which leaves room.
+    CHECK_FALSE(game.Stretch(8000us, 10));
+    const auto back = game.Stretch(8000us, 10);
+    REQUIRE(back);
+    CHECK_FALSE(back->model_sets_pace);
+
+    // With the host working for 70% of the time, 15 frames would take 105%: no room.
+    Game busy;
+    static_cast<void>(busy.pace.NoteVBlank(16ms, 0us, 0));
+    for (int i = 0; i < 8; ++i) {
+        static_cast<void>(busy.Stretch(8000us, 15));
+    }
+    static_cast<void>(busy.Stretch(0us, 15));
+    REQUIRE(busy.Stretch(0us, 15));
+    for (int i = 0; i < 10; ++i) {
+        CHECK_FALSE(busy.Stretch(4800us, 10));
+    }
+    CHECK(busy.pace.ModelSetsPace());
+}
+
+TEST_CASE("Claudhar completion pace guesses the frame rate it never saw", "[claudhar][pacing]") {
+    // A game that started under turbo: completions were never held with room.
+    Game game;
+    static_cast<void>(game.pace.NoteVBlank(16ms, 0us, 0));
+    static_cast<void>(game.Stretch(0us, 10));
+    REQUIRE(game.Stretch(0us, 10));
+
+    // 10 frames a stretch is a third of a frame a VBlank: exactly a rate games aim for, so
+    // the next one up, a half, is what holding may bring. Work of 50% would become 75%.
+    CHECK_FALSE(game.Stretch(8000us, 10));
+    const auto back = game.Stretch(8000us, 10);
+    REQUIRE(back);
+    CHECK_FALSE(back->model_sets_pace);
+
+    // At a frame every VBlank there is nothing above to aim for: the work is taken as it is.
+    Game full;
+    static_cast<void>(full.pace.NoteVBlank(16ms, 0us, 0));
+    static_cast<void>(full.Stretch(0us, 30));
+    REQUIRE(full.Stretch(0us, 30));
+    CHECK_FALSE(full.Stretch(8000us, 30));
+    REQUIRE(full.Stretch(8000us, 30));
+    CHECK_FALSE(full.pace.ModelSetsPace());
+}
+
+TEST_CASE("Claudhar completion pace waits longer after a return that failed",
+          "[claudhar][pacing]") {
+    Game game;
+    static_cast<void>(game.pace.NoteVBlank(16ms, 0us, 0));
+    static_cast<void>(game.Stretch(0us, 10));
+    REQUIRE(game.Stretch(0us, 10));
+    // Room under the model: held again after two stretches.
+    static_cast<void>(game.Stretch(8000us, 10));
+    REQUIRE(game.Stretch(8000us, 10));
+    // Held, the host does not keep up: back to the model within two stretches.
+    static_cast<void>(game.Stretch(0us, 15));
+    REQUIRE(game.Stretch(0us, 15));
+    CHECK(game.pace.ModelSetsPace());
+    // The same room as before now takes four stretches in a row. The rate with completions
+    // held is still unknown (they were never held with room), so it is guessed again.
+    for (int i = 0; i < 3; ++i) {
+        CHECK_FALSE(game.Stretch(8000us, 10));
+    }
+    REQUIRE(game.Stretch(8000us, 10));
+    CHECK_FALSE(game.pace.ModelSetsPace());
+}
+
+TEST_CASE("Claudhar completion pace starts a stretch over after a pause", "[claudhar][pacing]") {
+    Game game;
+    static_cast<void>(game.pace.NoteVBlank(16ms, 0us, 0));
+    CHECK_FALSE(game.Stretch(0us, 15));
+    // One more stretch without waiting would hand over to the model; a pause in between
+    // makes the count start again.
+    game.pace.Restart();
+    static_cast<void>(game.pace.NoteVBlank(16ms, 0us, game.frames));
+    CHECK_FALSE(game.Stretch(0us, 15));
+    CHECK(game.Stretch(0us, 15));
+}
+
+TEST_CASE("Claudhar screen record counts the game's frames in VBlanks", "[claudhar][pacing]") {
+    ScreenRecord record;
+    const auto vblank = [&](bool model = false, CompletionPace::Shortened s = {}) {
+        record.NoteVBlank(model, s);
+    };
+    // A frame every second VBlank four times, then one after three VBlanks, then one after
+    // five, with the model setting the pace for the last five VBlanks.
+    record.NoteGameFrame();
+    for (int i = 0; i < 4; ++i) {
+        vblank();
+        vblank();
+        record.NoteGameFrame();
+    }
+    vblank(false, {2, 3'000'000});
+    vblank();
+    vblank();
+    record.NoteGameFrame();
+    for (int i = 0; i < 5; ++i) {
+        vblank(true);
+    }
+    record.NoteGameFrame();
+
+    const std::string text = record.TakeSummary();
+    CHECK(text.find("the game's frames 7 in 16 VBlanks (26.2 a second at full speed)") !=
+          std::string::npos);
+    CHECK(text.find("1 for 0, 2 for 4, 3 for 1, more for 1, at most 5") != std::string::npos);
+    CHECK(text.find("main screen 0 (") != std::string::npos);
+    CHECK(text.find("second screen") == std::string::npos);
+    CHECK(text.find("set the pace for 5 VBlanks; 2 completions told early, by 3.0 ms in all") !=
+          std::string::npos);
+    // The next interval starts from nothing, but still counts from the last frame.
+    vblank();
+    record.NoteGameFrame();
+    CHECK(record.TakeSummary().find("the game's frames 1 in 1 VBlanks") != std::string::npos);
+}
+
+TEST_CASE("Claudhar screen record times each window's presents", "[claudhar][pacing]") {
+    ScreenRecord record;
+    const ScreenRecord::Clock::time_point start = ScreenRecord::Clock::time_point{} + 1h;
+    // Main screen: gaps of 33, 33, 50 and 70 ms. Second screen: one gap of 16 ms.
+    record.NotePresent(0, start);
+    record.NotePresent(0, start + 33ms);
+    record.NotePresent(0, start + 66ms);
+    record.NotePresent(0, start + 116ms);
+    record.NotePresent(0, start + 186ms);
+    record.NotePresent(1, start);
+    record.NotePresent(1, start + 16ms);
+
+    std::string text = record.TakeSummary();
+    CHECK(text.find("main screen 5 (gaps over 20 ms 4, over 40 ms 2, over 60 ms 1, longest 70 "
+                    "ms)") != std::string::npos);
+    CHECK(text.find("second screen 2 (gaps over 20 ms 0, over 40 ms 0, over 60 ms 0, longest 16 "
+                    "ms)") != std::string::npos);
+
+    // After a pause the next present is not timed from the one before it.
+    record.SkipGap();
+    record.NotePresent(0, start + 10s);
+    record.NotePresent(0, start + 10s + 16ms);
+    text = record.TakeSummary();
+    CHECK(text.find("main screen 2 (gaps over 20 ms 0, over 40 ms 0, over 60 ms 0, longest 16 "
+                    "ms)") != std::string::npos);
+}

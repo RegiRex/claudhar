@@ -1,6 +1,7 @@
 // Copyright 2017-2026 Citra Emulator Project / Azahar Emulator Project
 // Licensed under GPLv3 or any later version
 // Refer to the LICENSE.txt file included.
+// Modified by the Claudhar Project in 2026; changes are marked "Claudhar:".
 
 #pragma once
 
@@ -203,6 +204,13 @@ public:
      */
     void SetWaitCallback(WaitCallback callback);
 
+    /// Claudhar: how long the last DoFrameLimiting waited, zero when the emulation had no
+    /// time to spare. Emulation thread. It tells whether the host keeps up with the speed
+    /// limit (Claudhar::Pacing::CompletionPace).
+    [[nodiscard]] std::chrono::microseconds LastWait() const {
+        return last_wait;
+    }
+
 private:
     void WaitForFrameAdvance();
 
@@ -215,6 +223,9 @@ private:
 
     /// Accumulated difference between walltime and emulated time
     std::chrono::microseconds frame_limiting_delta_err{0};
+
+    /// Claudhar: see LastWait.
+    std::chrono::microseconds last_wait{0};
 
     /// Whether to use frame advancing (i.e. frame by frame)
     std::atomic_bool frame_advancing_enabled;

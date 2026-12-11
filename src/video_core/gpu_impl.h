@@ -2,9 +2,12 @@
 // Copyright 2024 Azahar Emulator Project
 // Licensed under GPLv2 or any later version
 // Refer to the license.txt file included.
+// Modified by the Claudhar Project in 2026; changes are marked "Claudhar:".
 
 #pragma once
 
+#include <chrono>
+#include "claudhar/pacing/completion_pace.h"
 #include "common/archives.h"
 #include "common/microprofile.h"
 #include "core/core.h"
@@ -35,6 +38,13 @@ struct GPU::Impl {
     std::unique_ptr<SwRenderer::SwBlitter> sw_blitter;
     Core::TimingEventType* vblank_event;
     Service::GSP::InterruptHandler signal_interrupt;
+    // Claudhar: when the game is told that its drawing is done (see completion_pace.h), and
+    // what that rule is given: the emulated time of the next VBlank, the game's own frames
+    // so far and the host's time of the last VBlank. Emulation thread only.
+    Claudhar::Pacing::CompletionPace completion_pace;
+    u64 next_vblank_ticks = 0;
+    u64 game_frames = 0;
+    std::chrono::steady_clock::time_point last_vblank{};
 
     explicit Impl(Core::System& system, Frontend::EmuWindow& emu_window,
                   Frontend::EmuWindow* secondary_window)

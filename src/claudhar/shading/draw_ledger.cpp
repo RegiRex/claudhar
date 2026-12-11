@@ -9,6 +9,7 @@
 #include <fmt/format.h>
 
 #include "claudhar/diagnostics/frame_profile.h"
+#include "claudhar/pacing/screen_record.h"
 #include "claudhar/shading/draw_ledger.h"
 #include "common/logging/log.h"
 
@@ -111,6 +112,8 @@ void DrawLedger::CountFrame(Clock::time_point now) {
         }
     } else {
         profile.SkipFrame(now);
+        // The images presented before and after a pause are not one gap of the game's.
+        Pacing::Screen().SkipGap();
         if (first) {
             last_log = now; // The first timings cover the first frames, not the loading.
             profile.Reset();
@@ -119,6 +122,8 @@ void DrawLedger::CountFrame(Clock::time_point now) {
             // that the first threads line reports this game's presents only.
             static_cast<void>(Diagnostics::Presents().TakeLongestLockHeld());
             static_cast<void>(Diagnostics::Presents().TakeLongestAcquire());
+            // The same for the screen record: its first line is of this game's frames.
+            static_cast<void>(Pacing::Screen().TakeSummary());
             // A mark asked for before this renderer's first frame belongs to the loading
             // screen or to the game before (one closed while paused never took it): drop it.
             static_cast<void>(TakeMarkRequest());
@@ -232,6 +237,9 @@ bool DrawLedger::LogPeriodically(std::chrono::seconds interval, Clock::time_poin
     // Claudhar log line, one per interval: the background builds that finished in it and the
     // ubershader's share of the draws in its long frames.
     LOG_INFO(Render_Vulkan, "Claudhar builds: {}", TakeBuildsSummary());
+    // Claudhar log line, one per interval: the frames the game itself made, counted in
+    // VBlanks, and the images handed to the display.
+    LOG_INFO(Render_Vulkan, "Claudhar screen: {}", Pacing::Screen().TakeSummary());
     if (!stalls.empty()) {
         // Claudhar log line: only in an interval in which a stream buffer stalled.
         LOG_INFO(Render_Vulkan, "Claudhar stream buffers: {}", stalls);

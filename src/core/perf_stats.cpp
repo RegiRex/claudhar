@@ -1,6 +1,7 @@
 // Copyright 2017-2026 Citra Emulator Project / Azahar Emulator Project
 // Licensed under GPLv3 or any later version
 // Refer to the LICENSE.txt file included.
+// Modified by the Claudhar Project in 2026; changes are marked "Claudhar:".
 
 #include <algorithm>
 #include <chrono>
@@ -231,6 +232,8 @@ void FrameLimiter::WaitOnce() {
 }
 
 void FrameLimiter::DoFrameLimiting(microseconds current_system_time_us) {
+    // Claudhar: kept for LastWait; it stays zero on every path that does not sleep.
+    last_wait = microseconds::zero();
     if (frame_advancing_enabled) {
         // Frame advancing is enabled: wait on event instead of doing framelimiting
         WaitForFrameAdvance();
@@ -263,6 +266,7 @@ void FrameLimiter::DoFrameLimiting(microseconds current_system_time_us) {
             std::this_thread::sleep_for(frame_limiting_delta_err);
         }
         auto now_after_sleep = Clock::now();
+        last_wait = duration_cast<microseconds>(now_after_sleep - now); // Claudhar
         frame_limiting_delta_err -= duration_cast<microseconds>(now_after_sleep - now);
         now = now_after_sleep;
     }
