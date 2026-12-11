@@ -345,7 +345,7 @@ public:
     }
 
     /// Returns resolution scale of the surface
-    u32 GetResScale() const noexcept {
+    Common::ResolutionScale GetResScale() const noexcept {
         return res_scale;
     }
 
@@ -385,7 +385,7 @@ public:
                   const VideoCore::StagingData& staging);
 
     /// Scales up the surface to match the new resolution scale.
-    void ScaleUp(u32 new_scale);
+    void ScaleUp(Common::ResolutionScale new_scale);
 
     /// Returns the bpp of the internal surface format
     u32 GetInternalBytesPerPixel() const;
@@ -438,7 +438,7 @@ public:
           formats(std::exchange(
               other.formats, {VideoCore::PixelFormat::Invalid, VideoCore::PixelFormat::Invalid})),
           width(std::exchange(other.width, 0)), height(std::exchange(other.height, 0)),
-          res_scale(std::exchange(other.res_scale, 1)) {}
+          res_scale(std::exchange(other.res_scale, {})) {}
 
     Framebuffer& operator=(Framebuffer&& other) noexcept {
         VideoCore::FramebufferParams::operator=(std::move(other));
@@ -452,7 +452,7 @@ public:
                                 {VideoCore::PixelFormat::Invalid, VideoCore::PixelFormat::Invalid});
         width = std::exchange(other.width, 0);
         height = std::exchange(other.height, 0);
-        res_scale = std::exchange(other.res_scale, 1);
+        res_scale = std::exchange(other.res_scale, {});
 
         return *this;
     }
@@ -481,7 +481,7 @@ public:
         return render_pass;
     }
 
-    u32 Scale() const noexcept {
+    Common::ResolutionScale Scale() const noexcept {
         return res_scale;
     }
 
@@ -506,7 +506,7 @@ private:
                                                   VideoCore::PixelFormat::Invalid};
     u32 width{};
     u32 height{};
-    u32 res_scale{1};
+    Common::ResolutionScale res_scale; // Claudhar: in quarter steps
 };
 
 class Sampler {

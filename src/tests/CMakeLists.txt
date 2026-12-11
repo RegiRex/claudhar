@@ -21,6 +21,7 @@ add_executable(tests
     audio_core/decoder_tests.cpp
     video_core/pica_types.cpp
     video_core/shader.cpp
+    video_core/resolution_scale.cpp
     video_core/shader_decompiler.cpp
     audio_core/merryhime_3ds_audio/merry_audio/merry_audio.cpp
     audio_core/merryhime_3ds_audio/merry_audio/merry_audio.h

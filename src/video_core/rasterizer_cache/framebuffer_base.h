@@ -1,6 +1,7 @@
 // Copyright 2023-2025 Citra Emulator Project / Azahar Emulator Project
 // Licensed under GPLv2 or any later version
 // Refer to the license.txt file included.
+// Modified by the Claudhar Project in 2026; changes are marked "Claudhar:".
 
 #pragma once
 
@@ -14,11 +15,13 @@ namespace VideoCore {
 
 class SurfaceBase;
 
+/// Claudhar: not in whole host pixels. Where the resolution scale is not a whole number,
+/// neither is the place of the viewport the game asks for. (From Azahar-rf.)
 struct ViewportInfo {
-    s32 x;
-    s32 y;
-    s32 width;
-    s32 height;
+    f32 x;
+    f32 y;
+    f32 width;
+    f32 height;
 };
 
 struct FramebufferParams {
@@ -68,8 +71,11 @@ public:
                                bool flip_rect, const Pica::RasterizerRegs& regs,
                                Common::Rectangle<u32> surfaces_rect)
         : res_cache{res_cache_}, fb{fb_} {
-        const u32 res_scale = fb->Scale();
-        const u32 height = surfaces_rect.GetHeight() / res_scale;
+        // Claudhar: the scale may have a fraction (see SurfaceParams::res_scale). Edges go
+        // to the first host pixel of the guest pixel, the viewport to where the guest's
+        // border lies. At a whole scale both are the products they replace.
+        const Common::ResolutionScale res_scale = fb->Scale();
+        const u32 height = res_scale.GuestEnd(surfaces_rect.GetHeight());
 
         // Determine the draw rectangle (render area + scissor)
         Common::Rectangle viewport_rect = regs.GetViewportRect();
@@ -77,37 +83,41 @@ public:
             viewport_rect = viewport_rect.VerticalMirror(height);
         }
 
+        const Common::Rectangle<s32> viewport_scaled = res_scale.HostRect(viewport_rect);
         draw_rect.left =
-            std::clamp<s32>(static_cast<s32>(surfaces_rect.left) + viewport_rect.left * res_scale,
+            std::clamp<s32>(static_cast<s32>(surfaces_rect.left) + viewport_scaled.left,
                             surfaces_rect.left, surfaces_rect.right);
         draw_rect.top =
-            std::clamp<s32>(static_cast<s32>(surfaces_rect.bottom) + viewport_rect.top * res_scale,
+            std::clamp<s32>(static_cast<s32>(surfaces_rect.bottom) + viewport_scaled.top,
                             surfaces_rect.bottom, surfaces_rect.top);
         draw_rect.right =
-            std::clamp<s32>(static_cast<s32>(surfaces_rect.left) + viewport_rect.right * res_scale,
+            std::clamp<s32>(static_cast<s32>(surfaces_rect.left) + viewport_scaled.right,
                             surfaces_rect.left, surfaces_rect.right);
-        draw_rect.bottom = std::clamp<s32>(static_cast<s32>(surfaces_rect.bottom) +
-                                               viewport_rect.bottom * res_scale,
-                                           surfaces_rect.bottom, surfaces_rect.top);
+        draw_rect.bottom =
+            std::clamp<s32>(static_cast<s32>(surfaces_rect.bottom) + viewport_scaled.bottom,
+                            surfaces_rect.bottom, surfaces_rect.top);
 
-        // Update viewport
-        viewport.x = static_cast<s32>(surfaces_rect.left) + viewport_rect.left * res_scale;
-        viewport.y = static_cast<s32>(surfaces_rect.bottom) + viewport_rect.bottom * res_scale;
-        viewport.width = static_cast<s32>(viewport_rect.GetWidth() * res_scale);
-        viewport.height = static_cast<s32>(viewport_rect.GetHeight() * res_scale);
+        // Update viewport. (Its size is what the game says, whichever way round its corners
+        // end up.)
+        viewport.x = static_cast<f32>(surfaces_rect.left) + res_scale.Border(viewport_rect.left);
+        viewport.y =
+            static_cast<f32>(surfaces_rect.bottom) + res_scale.Border(viewport_rect.bottom);
+        viewport.width = res_scale.Border(viewport_rect.GetWidth());
+        viewport.height = res_scale.Border(viewport_rect.GetHeight());
 
         // Scissor checks are window-, not viewport-relative, which means that if the cached texture
         // sub-rect changes, the scissor bounds also need to be updated.
-        scissor_rect.left = static_cast<s32>(surfaces_rect.left + regs.scissor_test.x1 * res_scale);
-        scissor_rect.bottom =
-            static_cast<s32>(surfaces_rect.bottom + regs.scissor_test.y1 * res_scale);
+        const u32 scissor_x1 = regs.scissor_test.x1;
+        const u32 scissor_y1 = regs.scissor_test.y1;
+        scissor_rect.left = static_cast<s32>(surfaces_rect.left + res_scale.Host(scissor_x1));
+        scissor_rect.bottom = static_cast<s32>(surfaces_rect.bottom + res_scale.Host(scissor_y1));
 
         // x2, y2 have +1 added to cover the entire pixel area, otherwise you might get cracks when
         // scaling or doing multisampling.
-        scissor_rect.right =
-            static_cast<s32>(surfaces_rect.left + (regs.scissor_test.x2 + 1) * res_scale);
-        scissor_rect.top =
-            static_cast<s32>(surfaces_rect.bottom + (regs.scissor_test.y2 + 1) * res_scale);
+        const u32 scissor_x2 = regs.scissor_test.x2 + 1;
+        const u32 scissor_y2 = regs.scissor_test.y2 + 1;
+        scissor_rect.right = static_cast<s32>(surfaces_rect.left + res_scale.Host(scissor_x2));
+        scissor_rect.top = static_cast<s32>(surfaces_rect.bottom + res_scale.Host(scissor_y2));
 
         if (flip_rect) {
             scissor_rect = scissor_rect.VerticalMirror(height);
@@ -115,7 +125,7 @@ public:
     }
 
     ~FramebufferHelper() {
-        const Common::Rectangle draw_rect_unscaled{draw_rect / fb->Scale()};
+        const Common::Rectangle draw_rect_unscaled{fb->Scale().GuestRect(draw_rect)}; // Claudhar
         const auto invalidate = [&](SurfaceId surface_id, u32 level) {
             const auto& surface = res_cache->GetSurface(surface_id);
             const SurfaceInterval interval = surface.GetSubRectInterval(draw_rect_unscaled, level);

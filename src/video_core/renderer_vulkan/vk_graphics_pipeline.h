@@ -279,7 +279,7 @@ struct DynamicPipelineInfo {
     u8 stencil_write_mask;
 
     Common::Rectangle<u32> scissor;
-    Common::Rectangle<s32> viewport;
+    Common::Rectangle<f32> viewport; // Claudhar: see ViewportInfo
 
     bool operator==(const DynamicPipelineInfo& other) const noexcept {
         return std::memcmp(this, &other, sizeof(DynamicPipelineInfo)) == 0;

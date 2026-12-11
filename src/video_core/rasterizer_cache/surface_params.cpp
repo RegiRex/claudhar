@@ -1,6 +1,7 @@
 // Copyright 2022 Citra Emulator Project
 // Licensed under GPLv2 or any later version
 // Refer to the license.txt file included.
+// Modified by the Claudhar Project in 2026; changes are marked "Claudhar:".
 
 #include "common/alignment.h"
 #include "video_core/rasterizer_cache/surface_params.h"
@@ -98,7 +99,7 @@ Common::Rectangle<u32> SurfaceParams::GetSubRect(const SurfaceParams& sub_surfac
 }
 
 Common::Rectangle<u32> SurfaceParams::GetScaledSubRect(const SurfaceParams& sub_surface) const {
-    return GetSubRect(sub_surface) * res_scale;
+    return res_scale.HostRect(GetSubRect(sub_surface)); // Claudhar: see res_scale
 }
 
 SurfaceParams SurfaceParams::FromInterval(SurfaceInterval interval) const {

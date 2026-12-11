@@ -1,11 +1,13 @@
 // Copyright 2022 Citra Emulator Project
 // Licensed under GPLv2 or any later version
 // Refer to the license.txt file included.
+// Modified by the Claudhar Project in 2026; changes are marked "Claudhar:".
 
 #pragma once
 
 #include <boost/icl/right_open_interval.hpp>
 #include "common/math_util.h"
+#include "common/resolution_scale.h"
 #include "video_core/custom_textures/custom_format.h"
 #include "video_core/rasterizer_cache/pixel_format.h"
 
@@ -64,11 +66,11 @@ public:
     }
 
     [[nodiscard]] u32 GetScaledWidth() const noexcept {
-        return width * res_scale;
+        return res_scale.Host(width);
     }
 
     [[nodiscard]] u32 GetScaledHeight() const noexcept {
-        return height * res_scale;
+        return res_scale.Host(height);
     }
 
     [[nodiscard]] Common::Rectangle<u32> GetRect(u32 level = 0) const noexcept {
@@ -103,7 +105,11 @@ public:
     u32 height = 0;
     u32 stride = 0;
     u32 levels = 1;
-    u32 res_scale = 1;
+    // Claudhar: host pixels per guest pixel in steps of a quarter (4.5x fills 1080 lines),
+    // where it was a whole number. Lengths and rectangles are scaled with its Host and
+    // HostRect and brought back with Guest and GuestEnd, never by multiplying: at a whole
+    // factor those are the multiplication and division they replace.
+    Common::ResolutionScale res_scale;
 
     bool is_tiled = false;
     TextureType texture_type = TextureType::Texture2D;

@@ -1,6 +1,7 @@
 // Copyright 2015-2026 Citra Emulator Project / Azahar Emulator Project
 // Licensed under GPLv2 or any later version
 // Refer to the license.txt file included.
+// Modified by the Claudhar Project in 2026; changes are marked "Claudhar:".
 
 #pragma once
 
@@ -30,6 +31,14 @@ MICROPROFILE_DECLARE(RasterizerCache_Invalidation);
 
 constexpr auto RangeFromInterval(const auto& map, const auto& interval) {
     return boost::make_iterator_range(map.equal_range(interval));
+}
+
+/// Claudhar: whether two rectangles of host pixels can be copied one to the other. Those of the
+/// same guest pixels in two surfaces of one scale mostly can; where the scale is not a whole
+/// number and the rectangle not one of whole tiles, its place decides whether it has a host
+/// pixel more or less. Then the pixels are blitted instead. (From Azahar-rf.)
+inline bool HasSameSize(const Common::Rectangle<u32>& a, const Common::Rectangle<u32>& b) {
+    return a.GetWidth() == b.GetWidth() && a.GetHeight() == b.GetHeight();
 }
 
 template <class T>
@@ -111,7 +120,7 @@ void RasterizerCache<T>::TickFrame() {
         UnregisterAll();
     }
 
-    const u32 scale_factor = renderer.GetResolutionScaleFactor();
+    const Common::ResolutionScale scale_factor = renderer.GetResolutionScaleFactor();
     const bool resolution_scale_changed = resolution_scale_factor != scale_factor;
     const bool use_custom_texture_changed =
         Settings::values.custom_textures.GetValue() != use_custom_textures;
@@ -226,25 +235,27 @@ bool RasterizerCache<T>::AccelerateTextureCopy(const Pica::DisplayTransferConfig
     src_params.size = ((src_params.height - 1) * src_params.stride) + src_params.width;
     src_params.end = src_params.addr + src_params.size;
 
-    const auto [src_surface_id, src_rect] = GetTexCopySurface(src_params);
+    // Claudhar: GetTexCopySurface gives the guest rectangle, from which the sizes are taken
+    // as they are; dividing host pixels by the scale no longer gives them. (From Azahar-rf.)
+    const auto [src_surface_id, src_subrect] = GetTexCopySurface(src_params);
     if (!src_surface_id) {
         return false;
     }
 
     const SurfaceParams src_info = slot_surfaces[src_surface_id];
-    if (output_gap != 0 &&
-        (output_width != src_info.BytesInPixels(src_rect.GetWidth() / src_info.res_scale) *
-                             (src_info.is_tiled ? 8 : 1) ||
-         output_gap % src_info.BytesInPixels(src_info.is_tiled ? 64 : 1) != 0)) {
+    const Common::Rectangle<u32> src_rect = src_info.res_scale.HostRect(src_subrect);
+    if (output_gap != 0 && (output_width != src_info.BytesInPixels(src_subrect.GetWidth()) *
+                                                (src_info.is_tiled ? 8 : 1) ||
+                            output_gap % src_info.BytesInPixels(src_info.is_tiled ? 64 : 1) != 0)) {
         return false;
     }
 
     SurfaceParams dst_params = src_info;
     dst_params.addr = config.GetPhysicalOutputAddress();
-    dst_params.width = src_rect.GetWidth() / src_info.res_scale;
+    dst_params.width = src_subrect.GetWidth();
     dst_params.stride =
         dst_params.width + src_info.PixelsInBytes(src_info.is_tiled ? output_gap / 8 : output_gap);
-    dst_params.height = src_rect.GetHeight() / src_info.res_scale;
+    dst_params.height = src_subrect.GetHeight();
     dst_params.res_scale = src_info.res_scale;
     dst_params.UpdateParams();
 
@@ -264,22 +275,33 @@ bool RasterizerCache<T>::AccelerateTextureCopy(const Pica::DisplayTransferConfig
         return false;
     }
 
-    if (src_rect.GetWidth() != dst_rect.GetWidth()) {
+    // Claudhar: at a scale with a fraction the same guest pixels can take a host pixel more
+    // in one surface than in the other (see HasSameSize); they are blitted then. At a whole
+    // scale this branch is never taken.
+    if (src_surface.res_scale == dst_surface.res_scale && !HasSameSize(src_rect, dst_rect)) {
+        const TextureBlit texture_blit = {
+            .src_level = src_surface.LevelOf(src_params.addr),
+            .dst_level = dst_surface.LevelOf(dst_params.addr),
+            .src_rect = src_rect,
+            .dst_rect = dst_rect,
+        };
+        runtime.BlitTextures(src_surface, dst_surface, texture_blit);
+    } else if (src_rect.GetWidth() != dst_rect.GetWidth()) {
         LOG_ERROR(
             HW_GPU,
             "Surface source and destination width mismatch, skipping... src_width={}, dst_width={}",
             src_rect.GetWidth(), dst_rect.GetHeight());
         return false;
+    } else {
+        const TextureCopy texture_copy = {
+            .src_level = src_surface.LevelOf(src_params.addr),
+            .dst_level = dst_surface.LevelOf(dst_params.addr),
+            .src_offset = {src_rect.left, src_rect.bottom},
+            .dst_offset = {dst_rect.left, dst_rect.bottom},
+            .extent = {src_rect.GetWidth(), src_rect.GetHeight()},
+        };
+        runtime.CopyTextures(src_surface, dst_surface, texture_copy);
     }
-
-    const TextureCopy texture_copy = {
-        .src_level = src_surface.LevelOf(src_params.addr),
-        .dst_level = dst_surface.LevelOf(dst_params.addr),
-        .src_offset = {src_rect.left, src_rect.bottom},
-        .dst_offset = {dst_rect.left, dst_rect.bottom},
-        .extent = {src_rect.GetWidth(), src_rect.GetHeight()},
-    };
-    runtime.CopyTextures(src_surface, dst_surface, texture_copy);
 
     InvalidateRegion(dst_params.addr, dst_params.size, dst_surface_id);
     return true;
@@ -365,7 +387,8 @@ bool RasterizerCache<T>::AccelerateFill(const Pica::MemoryFillConfig& config) {
     params.end = config.GetEndAddress();
     params.size = params.end - params.addr;
     params.type = SurfaceType::Fill;
-    params.res_scale = std::numeric_limits<u16>::max();
+    // Claudhar: a fill has no pixels of its own; this stands for "any scale", as before.
+    params.res_scale = Common::ResolutionScale::FromSteps(std::numeric_limits<u16>::max());
 
     SurfaceId fill_surface_id = slot_surfaces.insert(runtime, params);
     Surface& fill_surface = slot_surfaces[fill_surface_id];
@@ -450,15 +473,17 @@ void RasterizerCache<T>::CopySurface(Surface& src_surface, Surface& dst_surface,
         return;
     }
 
-    const u32 src_scale = src_surface.res_scale;
-    const u32 dst_scale = dst_surface.res_scale;
+    const Common::ResolutionScale src_scale = src_surface.res_scale;
+    const Common::ResolutionScale dst_scale = dst_surface.res_scale;
     if (src_scale > dst_scale) {
         dst_surface.ScaleUp(src_scale);
     }
 
     const auto src_rect = src_surface.GetScaledSubRect(subrect_params);
     const auto dst_rect = dst_surface.GetScaledSubRect(subrect_params);
-    if (src_scale == dst_scale) {
+    // Claudhar: between surfaces of one scale that is a copy, unless the guest pixels lie
+    // where they come to a host pixel more in one of the two (see HasSameSize).
+    if (src_scale == dst_scale && HasSameSize(src_rect, dst_rect)) {
         const TextureCopy copy = {
             .src_level = src_surface.LevelOf(copy_addr),
             .dst_level = dst_surface.LevelOf(copy_addr),
@@ -581,7 +606,12 @@ SurfaceId RasterizerCache<T>::GetTextureSurface(const Pica::Texture::TextureInfo
     params.levels = max_level + 1;
     params.is_tiled = true;
     params.pixel_format = PixelFormatFromTextureFormat(info.format);
-    params.res_scale = filter != Settings::TextureFilter::NoFilter ? resolution_scale_factor : 1;
+    // Claudhar: a filtered texture is scaled by a whole factor, the next one up from the
+    // resolution scale: the filters are written for whole factors, and the smallest levels
+    // of a texture would not come out as whole host pixels at the others.
+    params.res_scale = filter != Settings::TextureFilter::NoFilter
+                           ? Common::ResolutionScale::Whole(resolution_scale_factor.RoundedUp())
+                           : Common::ResolutionScale{};
     SurfaceFlagBits initial_flags{};
     if (info.is_shadow_source) {
         initial_flags |= SurfaceFlagBits::ShadowSource;
@@ -643,7 +673,7 @@ typename T::Surface& RasterizerCache<T>::GetTextureCube(const TextureCubeConfig&
         };
         info.SetDefaultStride();
 
-        u32 res_scale = 1;
+        Common::ResolutionScale res_scale;
         for (u32 i = 0; i < addresses.size(); i++) {
             if (!addresses[i]) {
                 continue;
@@ -825,7 +855,7 @@ typename RasterizerCache<T>::SurfaceRect_Tuple RasterizerCache<T>::GetTexCopySur
             ASSERT(match_subrect.GetInterval() == params.GetInterval());
         }
 
-        rect = match_surface.GetScaledSubRect(match_subrect);
+        rect = match_surface.GetSubRect(match_subrect); // Claudhar: the guest rectangle
     }
 
     return std::make_pair(match_id, rect);
@@ -880,7 +910,7 @@ SurfaceId RasterizerCache<T>::FindMatch(const SurfaceParams& params, ScaleMatch 
                                         std::optional<SurfaceInterval> validate_interval) {
     SurfaceId match_id{};
     bool match_valid = false;
-    u32 match_scale = 0;
+    auto match_scale = Common::ResolutionScale::FromSteps(0);
     SurfaceInterval match_interval{};
 
     ForEachSurfaceInRegion(params.addr, params.size, [&](SurfaceId surface_id, Surface& surface) {
@@ -1031,7 +1061,7 @@ void RasterizerCache<T>::ValidateSurface(SurfaceId surface_id, PAddr addr, u32 s
 
     // Filtered mipmaps often look really bad. We can achieve better quality by
     // generating them from the base level.
-    if (surface.res_scale != 1 && level != 0) {
+    if (!surface.res_scale.IsNative() && level != 0) {
         runtime.GenerateMipmaps(surface);
     }
 }
@@ -1208,7 +1238,7 @@ bool RasterizerCache<T>::ValidateByReinterpretation(Surface& surface, SurfacePar
         if (boost::icl::is_empty(copy_interval & interval)) {
             return false;
         }
-        const u32 res_scale = src_surface.res_scale;
+        const Common::ResolutionScale res_scale = src_surface.res_scale;
         if (res_scale > surface.res_scale) {
             surface.ScaleUp(res_scale);
         }
@@ -1221,7 +1251,10 @@ bool RasterizerCache<T>::ValidateByReinterpretation(Surface& surface, SurfacePar
             .dst_level = surface.LevelOf(addr),
             .src_offset = {src_rect.left, src_rect.bottom},
             .dst_offset = {dst_rect.left, dst_rect.bottom},
-            .extent = {src_rect.GetWidth(), src_rect.GetHeight()},
+            // Claudhar: the smaller of the two, which differ by a host pixel at most and
+            // only at a scale with a fraction (see HasSameSize).
+            .extent = {std::min(src_rect.GetWidth(), dst_rect.GetWidth()),
+                       std::min(src_rect.GetHeight(), dst_rect.GetHeight())},
         };
         return runtime.Reinterpret(src_surface, surface, reinterpret);
     }

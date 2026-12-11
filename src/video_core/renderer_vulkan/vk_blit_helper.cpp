@@ -500,11 +500,16 @@ bool BlitHelper::ConvertDS24S8ToRGBA8(Surface& source, Surface& dest,
                                         static_cast<int>(copy.src_offset.y)},
             .dst_offset = Common::Vec2i{static_cast<int>(copy.dst_offset.x),
                                         static_cast<int>(copy.dst_offset.y)},
+            // Claudhar: the shader stops at the extent, see the dispatch below.
+            .src_extent = Common::Vec2i{static_cast<int>(copy.extent.width),
+                                        static_cast<int>(copy.extent.height)},
         };
         cmdbuf.pushConstants(compute_pipeline_layout, vk::ShaderStageFlagBits::eCompute, 0,
                              sizeof(info), &info);
 
-        cmdbuf.dispatch(copy.extent.width / 8, copy.extent.height / 8, 1);
+        // Claudhar: rounded up. The host pixels of a tile are not a multiple of eight at
+        // every resolution scale; at a whole scale this is the same count as before.
+        cmdbuf.dispatch((copy.extent.width + 7) / 8, (copy.extent.height + 7) / 8, 1);
 
         cmdbuf.pipelineBarrier(vk::PipelineStageFlagBits::eComputeShader,
                                vk::PipelineStageFlagBits::eEarlyFragmentTests |
@@ -768,7 +773,7 @@ void BlitHelper::FilterPass(Surface& surface, vk::Pipeline pipeline, vk::Pipelin
         .aspects = {surface.Aspect(), vk::ImageAspectFlags{}},
     };
     renderpass_cache.BeginRendering(render_pass);
-    const float src_scale = static_cast<float>(surface.GetResScale());
+    const float src_scale = surface.GetResScale().Factor();
     // Calculate normalized texture coordinates like OpenGL does
     const auto src_extent = surface.RealExtent(false); // Get unscaled texture extent
     const float tex_scale_x =
@@ -858,7 +863,7 @@ void BlitHelper::FilterPassThreeTextures(Surface& surface, vk::Pipeline pipeline
     };
     renderpass_cache.BeginRendering(render_pass);
 
-    const float src_scale = static_cast<float>(surface.GetResScale());
+    const float src_scale = surface.GetResScale().Factor();
     // Calculate normalized texture coordinates like OpenGL does
     const auto src_extent = surface.RealExtent(false); // Get unscaled texture extent
     const float tex_scale_x =

@@ -1,10 +1,12 @@
 // Copyright 2014-2026 Citra Emulator Project / Azahar Emulator Project
 // Licensed under GPLv2 or any later version
 // Refer to the license.txt file included.
+// Modified by the Claudhar Project in 2026; changes are marked "Claudhar:".
 
 #pragma once
 
 #include "common/common_types.h"
+#include "common/resolution_scale.h"
 #include "core/frontend/framebuffer_layout.h"
 #include "video_core/rasterizer_interface.h"
 
@@ -65,7 +67,8 @@ public:
     virtual void NotifySurfaceChanged(bool second) {}
 
     /// Returns the resolution scale factor relative to the native 3DS screen resolution
-    u32 GetResolutionScaleFactor();
+    /// Claudhar: in steps of a quarter.
+    Common::ResolutionScale GetResolutionScaleFactor();
 
     /// Updates the framebuffer layout of the contained render window handle.
     void UpdateCurrentFramebufferLayout(bool is_portrait_mode = {});

@@ -1,6 +1,7 @@
 // Copyright 2023-2026 Citra Emulator Project / Azahar Emulator Project
 // Licensed under GPLv2 or any later version
 // Refer to the license.txt file included.
+// Modified by the Claudhar Project in 2026; changes are marked "Claudhar:".
 
 #pragma once
 
@@ -140,7 +141,7 @@ public:
     void Attach(GLenum target, u32 level, u32 layer, bool scaled = true);
 
     /// Scales up the surface to match the new resolution scale.
-    void ScaleUp(u32 new_scale);
+    void ScaleUp(Common::ResolutionScale new_scale); // Claudhar: in quarter steps
 
     /// Returns the bpp of the internal surface format
     u32 GetInternalBytesPerPixel() const;
@@ -173,7 +174,7 @@ public:
     Framebuffer(Framebuffer&& o) noexcept = default;
     Framebuffer& operator=(Framebuffer&& o) noexcept = default;
 
-    [[nodiscard]] u32 Scale() const noexcept {
+    [[nodiscard]] Common::ResolutionScale Scale() const noexcept {
         return res_scale;
     }
 
@@ -190,7 +191,7 @@ public:
     }
 
 private:
-    u32 res_scale{1};
+    Common::ResolutionScale res_scale; // Claudhar: in quarter steps
     std::array<GLuint, 2> attachments{};
     OGLFramebuffer framebuffer;
 };

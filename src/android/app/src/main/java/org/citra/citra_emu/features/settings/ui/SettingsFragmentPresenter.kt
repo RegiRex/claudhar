@@ -979,10 +979,12 @@ class SettingsFragmentPresenter(
                     IntSetting.RESOLUTION_FACTOR,
                     R.string.internal_resolution,
                     R.string.internal_resolution_description,
-                    R.array.resolutionFactorNames,
-                    R.array.resolutionFactorValues,
+                    0,
+                    0,
                     IntSetting.RESOLUTION_FACTOR.key,
-                    IntSetting.RESOLUTION_FACTOR.defaultValue
+                    IntSetting.RESOLUTION_FACTOR.defaultValue,
+                    ownChoices = RESOLUTION_FACTORS.map { resolutionName(it) }.toTypedArray(),
+                    ownValues = RESOLUTION_FACTORS
                 )
             )
             add(
@@ -1033,6 +1035,21 @@ class SettingsFragmentPresenter(
                 )
             )
         }
+    }
+
+    // Claudhar: the name of an internal resolution given in quarters, as "4.5x Native
+    // (1800x1080)". (From Azahar-rf.)
+    private fun resolutionName(quarters: Int): String = when (quarters) {
+        0 -> settingsActivity.getString(R.string.internal_resolution_setting_auto)
+
+        4 -> settingsActivity.getString(R.string.internal_resolution_setting_1x)
+
+        else -> settingsActivity.getString(
+            R.string.internal_resolution_setting_scaled,
+            IntSetting.RESOLUTION_FACTOR.valueToString(quarters),
+            SCREEN_WIDTH * quarters / 4,
+            SCREEN_HEIGHT * quarters / 4
+        )
     }
 
     private fun addGraphicsSettings(sl: ArrayList<SettingsItem>) {
@@ -1092,10 +1109,12 @@ class SettingsFragmentPresenter(
                     IntSetting.RESOLUTION_FACTOR,
                     R.string.internal_resolution,
                     R.string.internal_resolution_description,
-                    R.array.resolutionFactorNames,
-                    R.array.resolutionFactorValues,
+                    0,
+                    0,
                     IntSetting.RESOLUTION_FACTOR.key,
-                    IntSetting.RESOLUTION_FACTOR.defaultValue
+                    IntSetting.RESOLUTION_FACTOR.defaultValue,
+                    ownChoices = RESOLUTION_FACTORS.map { resolutionName(it) }.toTypedArray(),
+                    ownValues = RESOLUTION_FACTORS
                 )
             )
             add(
@@ -2220,5 +2239,15 @@ class SettingsFragmentPresenter(
                 )
             )
         }
+    }
+
+    companion object {
+        // Claudhar: the internal resolutions offered, in quarters as IntSetting.RESOLUTION_FACTOR:
+        // by the screen, then every quarter from the console's own resolution to 8 times
+        // that, then the whole factors that were offered before, up to 18.
+        private val RESOLUTION_FACTORS =
+            intArrayOf(0) + (4..32).toList() + (9..18).map { it * 4 }
+        private const val SCREEN_WIDTH = 400
+        private const val SCREEN_HEIGHT = 240
     }
 }

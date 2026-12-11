@@ -660,7 +660,8 @@ bool RasterizerVulkan::Draw(bool accelerate, bool is_indexed) {
 
     // Configure viewport and scissor
     const auto viewport = fb_helper.Viewport();
-    pipeline_info.dynamic_info.viewport = Common::Rectangle<s32>{
+    // Claudhar: in fractions of a host pixel, see ViewportInfo.
+    pipeline_info.dynamic_info.viewport = Common::Rectangle<f32>{
         viewport.x,
         viewport.y,
         viewport.x + viewport.width,

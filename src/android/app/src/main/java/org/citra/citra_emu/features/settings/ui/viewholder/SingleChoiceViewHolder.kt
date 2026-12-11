@@ -45,10 +45,10 @@ class SingleChoiceViewHolder(val binding: ListItemSettingBinding, adapter: Setti
         when (val item = setting) {
             is SingleChoiceSetting -> {
                 val resMgr = binding.textSettingDescription.context.resources
-                val values = resMgr.getIntArray(item.valuesId)
-                values.forEachIndexed { i: Int, value: Int ->
-                    if (value == (setting as SingleChoiceSetting).selectedValue) {
-                        return resMgr.getStringArray(item.choicesId)[i]
+                // Claudhar: the choices may be the setting's own.
+                item.values(resMgr)?.forEachIndexed { i: Int, value: Int ->
+                    if (value == item.selectedValue) {
+                        return item.choices(resMgr)[i]
                     }
                 }
                 return ""

@@ -1,6 +1,7 @@
 // Copyright 2023-2026 Citra Emulator Project / Azahar Emulator Project
 // Licensed under GPLv2 or any later version
 // Refer to the license.txt file included.
+// Modified by the Claudhar Project in 2026; changes are marked "Claudhar:".
 
 #pragma once
 
@@ -226,7 +227,7 @@ private:
     Common::SlotVector<Framebuffer> slot_framebuffers;
     SurfaceMap dirty_regions;
     PageMap cached_pages;
-    u32 resolution_scale_factor;
+    Common::ResolutionScale resolution_scale_factor; // Claudhar: in quarter steps
     FramebufferParams fb_params;
     Settings::TextureFilter filter;
     bool dump_textures;

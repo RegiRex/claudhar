@@ -17,6 +17,11 @@ layout(push_constant, std140) uniform ComputeInfo {
 };
 
 void main() {
+    // Claudhar: the rectangle is not a whole number of groups of eight at every resolution
+    // scale, and the pixels past it belong to something else. (From Azahar-rf.)
+    if (any(greaterThanEqual(ivec2(gl_GlobalInvocationID.xy), extent))) {
+        return;
+    }
     ivec2 src_coord = src_offset + ivec2(gl_GlobalInvocationID.xy);
     ivec2 dst_coord = dst_offset + ivec2(gl_GlobalInvocationID.xy);
     highp uint depth_val =

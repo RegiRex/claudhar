@@ -913,10 +913,11 @@ void PipelineCache::BindPipeline(PipelineInfo& info) {
                       depth_stencil = info.state.depth_stencil](vk::CommandBuffer cmdbuf) {
         if (dynamic.viewport != current_dynamic.viewport || is_dirty) {
             const vk::Viewport vk_viewport = {
-                .x = static_cast<f32>(dynamic.viewport.left),
-                .y = static_cast<f32>(dynamic.viewport.top),
-                .width = static_cast<f32>(dynamic.viewport.GetWidth()),
-                .height = static_cast<f32>(dynamic.viewport.GetHeight()),
+                // Claudhar: the viewport is kept in fractions of a host pixel.
+                .x = dynamic.viewport.left,
+                .y = dynamic.viewport.top,
+                .width = dynamic.viewport.right - dynamic.viewport.left,
+                .height = dynamic.viewport.bottom - dynamic.viewport.top,
                 .minDepth = 0.f,
                 .maxDepth = 1.f,
             };

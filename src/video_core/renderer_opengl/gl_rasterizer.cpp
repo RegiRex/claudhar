@@ -1,7 +1,9 @@
 // Copyright 2022-2026 Citra Emulator Project / Azahar Emulator Project
 // Licensed under GPLv2 or any later version
 // Refer to the license.txt file included.
+// Modified by the Claudhar Project in 2026; changes are marked "Claudhar:".
 
+#include <cmath>
 #include "common/alignment.h"
 #include "common/assert.h"
 #include "common/literals.h"
@@ -591,10 +593,13 @@ bool RasterizerOpenGL::Draw(bool accelerate, bool is_indexed) {
 
     // Sync the viewport
     const auto viewport = fb_helper.Viewport();
-    state.viewport.x = static_cast<GLint>(viewport.x);
-    state.viewport.y = static_cast<GLint>(viewport.y);
-    state.viewport.width = static_cast<GLsizei>(viewport.width);
-    state.viewport.height = static_cast<GLsizei>(viewport.height);
+    // Claudhar: in whole pixels, glViewport takes no others. (From Azahar-rf.)
+    state.viewport.x = static_cast<GLint>(std::lround(viewport.x));
+    state.viewport.y = static_cast<GLint>(std::lround(viewport.y));
+    state.viewport.width =
+        static_cast<GLsizei>(std::lround(viewport.x + viewport.width)) - state.viewport.x;
+    state.viewport.height =
+        static_cast<GLsizei>(std::lround(viewport.y + viewport.height)) - state.viewport.y;
 
     // Viewport can have negative offsets or larger dimensions than our framebuffer sub-rect.
     // Enable scissor test to prevent drawing outside of the framebuffer region

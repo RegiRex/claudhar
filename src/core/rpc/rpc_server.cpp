@@ -1,6 +1,7 @@
 // Copyright 2019-2026 Citra Emulator Project / Azahar Emulator Project
 // Licensed under GPLv3 or any later version
 // Refer to the LICENSE.txt file included.
+// Modified by the Claudhar Project in 2026; changes are marked "Claudhar:".
 
 #include <algorithm>
 #include <chrono>
@@ -180,7 +181,7 @@ void RPCServer::HandleTakeScreenshot(std::unique_ptr<Packet> packet, u32 res_sca
     }
 
     if (res_scale == 0) {
-        res_scale = renderer.GetResolutionScaleFactor();
+        res_scale = renderer.GetResolutionScaleFactor().RoundedUp(); // Claudhar: whole
     }
     const bool is_secondary = True(flags & ScreenshotFlags::SecondaryWindow);
     const auto layout = Layout::FrameLayoutFromResolutionScale(res_scale, is_secondary);

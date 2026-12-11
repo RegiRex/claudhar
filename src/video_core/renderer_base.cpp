@@ -3,6 +3,7 @@
 // Refer to the license.txt file included.
 // Modified by the Claudhar Project in 2026; changes are marked "Claudhar:".
 
+#include <algorithm>
 #include "claudhar/diagnostics/frame_profile.h"
 #include "common/settings.h"
 #include "core/core.h"
@@ -19,16 +20,19 @@ RendererBase::RendererBase(Core::System& system_, Frontend::EmuWindow& window,
 
 RendererBase::~RendererBase() = default;
 
-u32 RendererBase::GetResolutionScaleFactor() {
+// Claudhar: the setting is a factor in steps of 0.25 (from Azahar-rf). "Auto" (0) still
+// picks a whole factor from the window, as before.
+Common::ResolutionScale RendererBase::GetResolutionScaleFactor() {
     const auto graphics_api = Settings::GetWorkingGraphicsAPI();
     if (graphics_api == Settings::GraphicsAPI::Software) {
         // Software renderer always render at native resolution
-        return 1;
+        return {};
     }
 
-    const u32 scale_factor = Settings::values.resolution_factor.GetValue();
-    return scale_factor != 0 ? scale_factor
-                             : render_window.GetFramebufferLayout().GetScalingRatio();
+    const float scale_factor = Settings::values.resolution_factor.GetValue();
+    return scale_factor != 0.f ? Common::ResolutionScale::Closest(scale_factor)
+                               : Common::ResolutionScale::Whole(std::max<u32>(
+                                     render_window.GetFramebufferLayout().GetScalingRatio(), 1));
 }
 
 void RendererBase::UpdateCurrentFramebufferLayout(bool is_portrait_mode) {

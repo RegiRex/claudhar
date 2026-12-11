@@ -561,7 +561,9 @@ struct Values {
     SwitchableSetting<bool> use_display_refresh_rate_detection{
         true, Keys::use_display_refresh_rate_detection};
     Setting<bool> use_shader_jit{true, Keys::use_shader_jit};
-    SwitchableSetting<u32, true> resolution_factor{1, 0, 18, Keys::resolution_factor};
+    // Claudhar: a factor in steps of 0.25, as 4.5 for 1080 lines (from Azahar-rf); 0 goes by
+    // the window. It was a whole number.
+    SwitchableSetting<float, true> resolution_factor{1.f, 0.f, 18.f, Keys::resolution_factor};
     SwitchableSetting<bool> use_integer_scaling{false, Keys::use_integer_scaling};
     SwitchableSetting<double, true> frame_limit{100, 0, 1000, Keys::frame_limit};
     SwitchableSetting<double, true> turbo_limit{200, 0, 1000, Keys::turbo_limit};
