@@ -547,7 +547,11 @@ struct Values {
     // ubershader while they build in the background.
     SwitchableSetting<bool> claudhar_prepare_before_start{false,
                                                           Keys::claudhar_prepare_before_start};
-    SwitchableSetting<bool> use_skip_duplicate_frames{false, Keys::use_skip_duplicate_frames};
+    // Claudhar: on by default. Presenting the image of the VBlank before again cost a compose
+    // and a present for nothing and made the display's queue uneven (60 images a second for
+    // a game that draws 30). The renderer presents again after a few VBlanks without a new
+    // frame, so a game that draws without swapping buffers still shows.
+    SwitchableSetting<bool> use_skip_duplicate_frames{true, Keys::use_skip_duplicate_frames};
     SwitchableSetting<bool> shaders_accurate_mul{true, Keys::shaders_accurate_mul};
 #ifdef ANDROID // TODO: Fuck this -OS
     SwitchableSetting<bool> use_vsync{false, Keys::use_vsync};

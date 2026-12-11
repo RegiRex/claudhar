@@ -1,6 +1,7 @@
 // Copyright 2023-2026 Citra Emulator Project / Azahar Emulator Project
 // Licensed under GPLv2 or any later version
 // Refer to the license.txt file included.
+// Modified by the Claudhar Project in 2026; changes are marked "Claudhar:".
 
 #pragma once
 
@@ -153,6 +154,9 @@ private:
     bool isSecondaryWindow;
     bool secondaryWindowEnabled;
     bool screenRendered;
+    /// Claudhar: VBlanks in a row at which no image was presented because the game had made
+    /// no new frame ("Skip Presenting Duplicate Frames"). Emulation thread, in SwapBuffers.
+    u32 unchanged_vblanks = 0;
 };
 
 } // namespace Vulkan

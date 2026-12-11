@@ -1145,9 +1145,26 @@ void RendererVulkan::SwapBuffers() {
     }
 #endif
 
+    // Claudhar: with "Skip Presenting Duplicate Frames" on, a VBlank at which the game has
+    // made no new frame presents nothing, and the screens are not composed for it either
+    // (they were before, although nothing used them). After MAX_UNCHANGED_VBLANKS such
+    // VBlanks an image is presented anyway: a game may draw into the buffers on display
+    // without swapping them, and the layout or the window may have changed. RenderToWindow
+    // tests the same flag, which the forced present sets.
+    static constexpr u32 MAX_UNCHANGED_VBLANKS = 6;
+    const bool skips = Settings::values.use_skip_duplicate_frames.GetValue();
+    unchanged_vblanks = Core::PerfStats::game_frames_updated ? 0 : unchanged_vblanks + 1;
+    if (skips && unchanged_vblanks >= MAX_UNCHANGED_VBLANKS) {
+        Core::PerfStats::game_frames_updated = true;
+        unchanged_vblanks = 0;
+    }
+    const bool present_image = !skips || Core::PerfStats::game_frames_updated;
+
     const Layout::FramebufferLayout& layout = render_window.GetFramebufferLayout();
-    PrepareRendertarget();
-    RenderScreenshot();
+    if (present_image || settings.screenshot_requested.load()) {
+        PrepareRendertarget();
+        RenderScreenshot();
+    }
     isSecondaryWindow = false;
     RenderToWindow(main_present_window, layout, false);
 #ifndef ANDROID
@@ -1176,7 +1193,12 @@ void RendererVulkan::SwapBuffers() {
         secondary_window->PollEvents();
     }
 #endif
-    if (!screenRendered) {
+    if (!present_image) {
+        // Claudhar: nothing was presented, so nothing has sent what the game drew since the
+        // last VBlank to the GPU: send it, without waiting for the GPU to finish it as
+        // Azahar did here, which held the emulation thread at every skipped VBlank.
+        scheduler.Flush();
+    } else if (!screenRendered) {
         scheduler.Finish();
     }
 
