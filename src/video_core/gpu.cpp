@@ -548,14 +548,26 @@ void GPU::VBlankCallback(std::uintptr_t user_data, s64 cycles_late) {
     // room, and the screen record counts the VBlank. A VBlank that took over a second spans
     // a pause or a stall of the app, which says nothing about room: the stretch starts over.
     {
+        constexpr std::chrono::nanoseconds FULL_SPEED_VBLANK{
+            cyclesToNs(static_cast<s64>(FRAME_TICKS))};
         const auto now = std::chrono::steady_clock::now();
         const auto wall = now - impl->last_vblank;
         Claudhar::Pacing::CompletionPace& pace = impl->completion_pace;
         if (impl->last_vblank == std::chrono::steady_clock::time_point{} ||
             wall > std::chrono::seconds{1}) {
             pace.Restart();
-        } else if (const auto change = pace.NoteVBlank(wall, impl->system.frame_limiter.LastWait(),
-                                                       impl->game_frames);
+        } else if (const auto change = pace.NoteVBlank(
+                       wall, impl->system.frame_limiter.LastWait(), impl->game_frames,
+                       // A VBlank's length at 100% speed, so that turbo is judged against full
+                       // speed instead of always counting as having no room, and at the speed
+                       // limit (0 when unlimited), so that a stretch that kept its pace counts
+                       // as keeping up wherever the host waited.
+                       FULL_SPEED_VBLANK,
+                       Settings::GetFrameLimit() > 0
+                           ? std::chrono::nanoseconds{static_cast<s64>(
+                                 static_cast<double>(FULL_SPEED_VBLANK.count()) * 100.0 /
+                                 Settings::GetFrameLimit())}
+                           : std::chrono::nanoseconds{0});
                    change && Settings::values.simulate_3ds_gpu_timings.GetValue()) {
             // Claudhar log line: only when the state changes, at most once per half second
             // of emulated time.

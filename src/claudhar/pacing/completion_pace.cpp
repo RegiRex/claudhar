@@ -28,28 +28,42 @@ float CompletionPace::FullRate(float rate) const {
 
 std::optional<CompletionPace::Change> CompletionPace::NoteVBlank(std::chrono::nanoseconds wall_,
                                                                  std::chrono::nanoseconds waited_,
-                                                                 u64 game_frames) {
+                                                                 u64 game_frames,
+                                                                 std::chrono::nanoseconds full_,
+                                                                 std::chrono::nanoseconds limit_) {
     if (!started) {
         // The time before the first VBlank of a stretch is not followed.
         started = true;
         vblanks = 0;
-        wall = waited = {};
+        wall = waited = full = limit = {};
         first_game_frames = game_frames;
         return std::nullopt;
     }
     wall += wall_;
     waited += waited_;
+    full += full_;
+    limit += limit_;
     if (++vblanks < WINDOW) {
         return std::nullopt;
     }
-    const float idle = wall.count() > 0 ? static_cast<float>(static_cast<double>(waited.count()) /
-                                                             static_cast<double>(wall.count()))
-                                        : 0.f;
+    // Faster than full speed, the host's idle share is that of the full-speed time: the time
+    // it would have left at 100%, the cap the game needs. At or below full speed the stretch
+    // is the longer one and this is the limiter's own waiting, as before.
+    const auto span = std::max(wall, full);
+    const auto busy = std::max(wall - waited, std::chrono::nanoseconds{0});
+    const float idle = span.count() > 0
+                           ? static_cast<float>(1.0 - static_cast<double>(busy.count()) /
+                                                          static_cast<double>(span.count()))
+                           : 0.f;
     const float work = 1.f - std::clamp(idle, 0.f, 1.f);
     const float rate = static_cast<float>(game_frames - first_game_frames) / WINDOW;
-    const bool keeping_up = idle >= KEEPING_UP;
+    // At the speed limit within the share KEEPING_UP allows, the emulation was not behind.
+    const bool at_speed =
+        limit.count() > 0 && static_cast<double>(wall.count()) <=
+                                 static_cast<double>(limit.count()) * (1.0 + KEEPING_UP);
+    const bool keeping_up = idle >= KEEPING_UP || at_speed;
     vblanks = 0;
-    wall = waited = {};
+    wall = waited = full = limit = {};
     first_game_frames = game_frames;
 
     bool change;

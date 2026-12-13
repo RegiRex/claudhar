@@ -145,6 +145,77 @@ TEST_CASE("Claudhar completion pace guesses the frame rate it never saw", "[clau
     CHECK_FALSE(full.pace.ModelSetsPace());
 }
 
+TEST_CASE("Claudhar completion pace judges turbo against full speed", "[claudhar][pacing]") {
+    // Turbo at 200%: VBlanks of 8 ms, the limiter never waits. Judged by the stretch alone the
+    // host always counts as busy; against the 16 ms a VBlank takes at full speed it works half
+    // of the time, and a game at 20 frames a second has room for 30 (75%).
+    const auto turbo = [](CompletionPace& pace, u64& frames, u32 frames_in_stretch,
+                          std::chrono::nanoseconds full) {
+        std::optional<CompletionPace::Change> change;
+        for (u32 i = 0; i < CompletionPace::WINDOW; ++i) {
+            if (i + 1 == CompletionPace::WINDOW) {
+                frames +=
+                    frames_in_stretch; // Counted at the stretch's end: only the total matters.
+            }
+            if (const auto c = pace.NoteVBlank(8ms, 0us, frames, full)) {
+                change = c;
+            }
+        }
+        return change;
+    };
+    CompletionPace pace;
+    u64 frames = 0;
+    static_cast<void>(pace.NoteVBlank(16ms, 0us, 0, 16ms));
+    static_cast<void>(turbo(pace, frames, 0, 0ms)); // A loading screen, judged the old way.
+    REQUIRE(turbo(pace, frames, 0, 0ms));
+    REQUIRE(pace.ModelSetsPace());
+    CHECK_FALSE(turbo(pace, frames, 10, 16ms));
+    const auto back = turbo(pace, frames, 10, 16ms);
+    REQUIRE(back);
+    CHECK_FALSE(back->model_sets_pace);
+
+    // Without the full-speed length it stays as before: turbo has no room.
+    CompletionPace old;
+    u64 old_frames = 0;
+    static_cast<void>(old.NoteVBlank(16ms, 0us, 0));
+    for (int i = 0; i < 10; ++i) {
+        static_cast<void>(turbo(old, old_frames, 10, 0ms));
+    }
+    CHECK(old.ModelSetsPace());
+
+    // A host that would be busy for 98% of full speed has no room even under turbo.
+    CompletionPace busy;
+    u64 busy_frames = 0;
+    static_cast<void>(busy.NoteVBlank(16ms, 0us, 0, 8160us));
+    for (int i = 0; i < 10; ++i) {
+        static_cast<void>(turbo(busy, busy_frames, 10, 8160us));
+    }
+    CHECK(busy.ModelSetsPace());
+}
+
+TEST_CASE("Claudhar completion pace counts a stretch at its speed limit as keeping up",
+          "[claudhar][pacing]") {
+    // VBlanks of 16 ms at a 100% limit, the limiter never waiting (the waiting went into
+    // presentation): the emulation kept its pace, so completions stay held.
+    CompletionPace pace;
+    static_cast<void>(pace.NoteVBlank(16ms, 0us, 0, 16ms, 16ms));
+    u64 frames = 0;
+    for (u32 i = 0; i < CompletionPace::WINDOW * 10; ++i) {
+        CHECK_FALSE(pace.NoteVBlank(16ms, 0us, ++frames, 16ms, 16ms));
+    }
+    CHECK_FALSE(pace.ModelSetsPace());
+
+    // Behind: VBlanks of 18 ms against 16 at the limit. The model takes over.
+    std::optional<CompletionPace::Change> change;
+    for (u32 i = 0; i < CompletionPace::WINDOW * 2; ++i) {
+        if (const auto c = pace.NoteVBlank(18ms, 0us, ++frames, 16ms, 16ms)) {
+            change = c;
+        }
+    }
+    REQUIRE(change);
+    CHECK(change->model_sets_pace);
+}
+
 TEST_CASE("Claudhar completion pace waits longer after a return that failed",
           "[claudhar][pacing]") {
     Game game;

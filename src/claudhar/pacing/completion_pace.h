@@ -13,10 +13,17 @@
 // its speed limit, as it always is under turbo) the model is left alone: it is then what lets
 // the game shed frames instead of the emulation slowing down.
 //
-// Room is judged from how long the frame limiter waited, over stretches of 30 VBlanks. Going
+// Room is judged from how long the frame limiter waited, over stretches of 30 VBlanks. A
+// stretch shorter than it would take at full speed (turbo, or a limit above 100%) is judged
+// by the host's work against the full-speed time instead: turbo never leaves the limiter time
+// to wait, yet a host that would be idle for much of every frame at full speed has room, and
+// holding completions there only lowers how far above full speed the game runs. Going
 // back to holding completions is only tried when the work the host did, scaled up to the
 // frame rate the game had when completions were last held, would still leave room; a try
 // that fails soon makes the next one wait longer, so the two states do not alternate.
+// A stretch that ran at its speed limit kept up however little the limiter waited: on the
+// Thor the waiting can move into presentation for a second at a time, and a stall followed
+// by the limiter's catch-up also leaves it little to wait, neither of which is a lack of room.
 //
 // All of it is called by the emulation thread only. Nothing here allocates or logs.
 
@@ -45,9 +52,12 @@ public:
 
     /// A VBlank ended: `wall` passed since the one before, of which the frame limiter waited
     /// `waited`; the game has swapped the top screen's buffers `game_frames` times in all.
-    /// Returns the change of state, if this VBlank ended a stretch that brought one.
+    /// `full_speed` is how long a VBlank lasts at 100% speed and `at_limit` how long at the
+    /// speed limit (0: judge by `wall` alone). Returns the change of state, if this VBlank
+    /// ended a stretch that brought one.
     std::optional<Change> NoteVBlank(std::chrono::nanoseconds wall, std::chrono::nanoseconds waited,
-                                     u64 game_frames);
+                                     u64 game_frames, std::chrono::nanoseconds full_speed = {},
+                                     std::chrono::nanoseconds at_limit = {});
 
     /// The delay to tell a completion after, given the delay the model asks for and the time
     /// left until the next VBlank (0 when that is not known). Counts what it shortens.
@@ -91,9 +101,11 @@ private:
     u32 vblanks = 0;      ///< VBlanks of the stretch so far
     std::chrono::nanoseconds wall{};
     std::chrono::nanoseconds waited{};
-    u64 first_game_frames = 0; ///< The game's frame count when the stretch began
-    u32 for_change = 0;        ///< Stretches in a row that spoke for the other state
-    u32 needed = STRETCHES;    ///< Such stretches needed to go back to holding completions
+    std::chrono::nanoseconds full{};  ///< The stretch's VBlanks at full speed
+    std::chrono::nanoseconds limit{}; ///< The stretch's VBlanks at the speed limit
+    u64 first_game_frames = 0;        ///< The game's frame count when the stretch began
+    u32 for_change = 0;               ///< Stretches in a row that spoke for the other state
+    u32 needed = STRETCHES;           ///< Such stretches needed to go back to holding completions
     /// Stretches since completions were last held again. The state a game starts in is not
     /// a return that could fail, so it counts as settled from the start.
     u32 held_stretches = SETTLED;
