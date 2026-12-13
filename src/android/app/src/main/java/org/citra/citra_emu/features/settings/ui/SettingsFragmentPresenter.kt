@@ -300,7 +300,8 @@ class SettingsFragmentPresenter(
                     R.string.turbo_limit,
                     R.string.turbo_limit_description,
                     100,
-                    400,
+                    // Claudhar: up from 400, for faster devices and lighter games.
+                    1000,
                     "%",
                     IntSetting.TURBO_LIMIT.key,
                     IntSetting.TURBO_LIMIT.defaultValue.toFloat()
