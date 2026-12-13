@@ -1993,6 +1993,18 @@ class SettingsFragmentPresenter(
                     BooleanSetting.ENABLE_REALTIME_AUDIO.defaultValue
                 )
             )
+            // Claudhar: only usable while Enable Realtime Audio is on.
+            add(
+                SwitchSetting(
+                    editingSettings,
+                    BooleanSetting.REALTIME_AUDIO_SLOW_ONLY,
+                    R.string.realtime_audio_slow_only,
+                    R.string.realtime_audio_slow_only_description,
+                    BooleanSetting.REALTIME_AUDIO_SLOW_ONLY.key,
+                    BooleanSetting.REALTIME_AUDIO_SLOW_ONLY.defaultValue,
+                    isEnabled = editingSettings.get(BooleanSetting.ENABLE_REALTIME_AUDIO)
+                )
+            )
             add(
                 SwitchSetting(
                     editingSettings,

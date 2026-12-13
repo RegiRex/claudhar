@@ -1,6 +1,7 @@
 // Copyright 2017-2026 Citra Emulator Project / Azahar Emulator Project
 // Licensed under GPLv2 or any later version
 // Refer to the license.txt file included.
+// Modified by the Claudhar Project in 2026; changes are marked "Claudhar:".
 
 #include <algorithm>
 
@@ -465,11 +466,22 @@ void DspHle::Impl::AudioTickCallback(s64 cycles_late) {
     }
 
     // Reschedule recurrent event
-    const double time_scale =
+    double time_scale =
         Settings::values.enable_realtime_audio
             ? std::max(0.01, // Arbitrary small value to prevent time_scale from approaching zero
                        Core::System::GetInstance().GetStableFrameTimeScale())
             : 1.0;
+    // Claudhar: a scale under 1 means the game runs faster than a real 3DS, and realtime audio
+    // would then hold the sound (and a cutscene waiting on it) to 1x. With the setting on and the
+    // speed limit above 100% (turbo, or 0 for unlimited), audio follows the game instead. At a
+    // 100% limit the scale keeps its small swings both ways, as before.
+    if (Settings::values.enable_realtime_audio && Settings::values.realtime_audio_slow_only &&
+        time_scale < 1.0) {
+        const auto limit = Settings::GetFrameLimit();
+        if (limit == 0 || limit > 100) {
+            time_scale = 1.0;
+        }
+    }
     s64 adjusted_ticks = static_cast<s64>(audio_frame_ticks / time_scale - cycles_late);
     core_timing.ScheduleEvent(adjusted_ticks, tick_event);
 }

@@ -436,6 +436,11 @@ static const char* android_config_default_file_content = (BOOST_HANA_STRING(R"(
 # 0 (default): No, 1: Yes
 )") DECLARE_KEY(enable_realtime_audio) BOOST_HANA_STRING(R"(
 
+# Claudhar: with realtime audio on, apply it only while the game runs below full speed, so turbo
+# speeds the audio up with the game and cutscenes that wait for their voice track keep up.
+# 0 (default): No, 1: Yes
+)") DECLARE_KEY(realtime_audio_slow_only) BOOST_HANA_STRING(R"(
+
 # Simulates whether headphones are plugged in to the emulated 3DS system
 # 0 (default): No, 1: Yes
 )") DECLARE_KEY(simulate_headphones_plugged) BOOST_HANA_STRING(R"(

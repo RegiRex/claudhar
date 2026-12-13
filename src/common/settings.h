@@ -653,6 +653,10 @@ struct Values {
     SwitchableSetting<AudioEmulation> audio_emulation{AudioEmulation::HLE, Keys::audio_emulation};
     SwitchableSetting<bool> enable_audio_stretching{true, Keys::enable_audio_stretching};
     SwitchableSetting<bool> enable_realtime_audio{false, Keys::enable_realtime_audio};
+    // Claudhar: with realtime audio on, scale the audio clock only while the game runs below full
+    // speed. Above it (turbo, or a speed limit over 100%) audio follows the game, so cutscenes that
+    // wait on their voice track are not held to 1x. Off keeps Azahar's behaviour.
+    SwitchableSetting<bool> realtime_audio_slow_only{false, Keys::realtime_audio_slow_only};
     SwitchableSetting<float, true> volume{1.f, 0.f, 1.f, Keys::volume};
     Setting<AudioCore::SinkType> output_type{AudioCore::SinkType::Auto, Keys::output_type};
     Setting<std::string> output_device{"Auto", Keys::output_device};
