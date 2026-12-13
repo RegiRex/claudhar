@@ -1,6 +1,7 @@
 // Copyright 2023-2026 Citra Emulator Project / Azahar Emulator Project
 // Licensed under GPLv2 or any later version
 // Refer to the license.txt file included.
+// Modified by the Claudhar Project in 2026; changes are marked "Claudhar:".
 
 #pragma once
 
@@ -31,6 +32,17 @@ public:
 
     vk::SurfaceKHR GetSurface() const {
         return surface;
+    }
+
+    /// Claudhar: whether the present mode was chosen for a speed limit above 100% (or none),
+    /// so that the present window can rebuild the swapchain when turbo crosses it.
+    bool ChosenForFastLimit() const {
+        return chosen_for_fast_limit;
+    }
+
+    /// Claudhar: whether a speed limit calls for the faster present mode.
+    static bool IsFastLimit(double frame_limit) {
+        return frame_limit > 100 || frame_limit == 0;
     }
 
     vk::Image Image() const {
@@ -107,6 +119,7 @@ private:
     u32 frame_index = 0;
     bool needs_recreation = true;
     bool low_refresh_rate;
+    bool chosen_for_fast_limit = false; ///< Claudhar: see ChosenForFastLimit
 };
 
 } // namespace Vulkan

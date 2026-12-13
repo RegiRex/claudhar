@@ -376,9 +376,11 @@ void PresentWindow::NotifySurfaceChanged() {
 }
 
 void PresentWindow::CopyToSwapchain(Frame* frame) {
-    const auto recreate_swapchain = [&] {
+    // Claudhar: `new_surface` false rebuilds on the surface in use (for a present mode
+    // change); Android's wait for the next surface would otherwise never end.
+    const auto recreate_swapchain = [&](bool new_surface = true) {
 #ifdef ANDROID
-        {
+        if (new_surface) {
             std::unique_lock lock{recreate_surface_mutex};
             recreate_surface_cv.wait(lock, [this]() { return surface != next_surface; });
             surface = next_surface;
@@ -399,6 +401,15 @@ void PresentWindow::CopyToSwapchain(Frame* frame) {
         recreate_swapchain();
     }
 #endif
+
+    // Claudhar: the present mode is chosen for the speed limit when the swapchain is made, at
+    // a game's start, and turbo changes the limit later. Kept, Fifo held turbo to one image
+    // per display refresh: Fire Emblem's map, a new image every VBlank, stopped at 199% on the
+    // Thor's 120 Hz screen with the host idle. Crossing 100% either way rebuilds it once.
+    if (swapchain.ChosenForFastLimit() != Swapchain::IsFastLimit(Settings::GetFrameLimit()))
+        [[unlikely]] {
+        recreate_swapchain(false);
+    }
 
     while (!swapchain.AcquireNextImage()) {
         recreate_swapchain();

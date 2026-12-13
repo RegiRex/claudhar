@@ -97,7 +97,7 @@ void Swapchain::Create(u32 width_, u32 height_, vk::SurfaceKHR surface_, bool lo
     // an image can wait for a display refresh, and the image count how many frames may be
     // queued before the emulation thread waits for a free one; the log had neither. On
     // Android the mode is chosen here and kept until the next swapchain, also when turbo
-    // changes the speed limit afterwards.
+    // changes the speed limit afterwards, until 0.1.7: crossing 100% now makes a new one.
     LOG_INFO(Render_Vulkan,
              "Claudhar swapchain: {}x{}, {} images, present mode {} (VSync setting {}, frame "
              "limit {:.0f}%)",
@@ -210,6 +210,9 @@ void Swapchain::SetPresentMode() {
     };
 
     present_mode = vk::PresentModeKHR::eFifo;
+    // Claudhar: noted on every path, so that a swapchain made at 100% is rebuilt once turbo
+    // starts instead of holding turbo to one image per display refresh (see present window).
+    chosen_for_fast_limit = IsFastLimit(Settings::GetFrameLimit());
     const bool has_immediate = find_mode(vk::PresentModeKHR::eImmediate);
     const bool has_mailbox = find_mode(vk::PresentModeKHR::eMailbox);
     if (!has_immediate && !has_mailbox) {
@@ -229,8 +232,7 @@ void Swapchain::SetPresentMode() {
 
     // If vsync is enabled attempt to use mailbox mode in case the user wants to speedup/slowdown
     // the game. If mailbox is not available use immediate and warn about it.
-    if (use_vsync &&
-        (frame_limit > 100 || frame_limit == 0 || low_refresh_rate)) { // 0 = unthrottled
+    if (use_vsync && (IsFastLimit(frame_limit) || low_refresh_rate)) { // 0 = unthrottled
         present_mode = has_mailbox ? vk::PresentModeKHR::eMailbox : vk::PresentModeKHR::eImmediate;
         if (!has_mailbox) {
             LOG_WARNING(
