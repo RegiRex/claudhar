@@ -62,6 +62,13 @@ public:
     /// zero with "Pace Frames to the Display" off. That window's present thread.
     void NotePaced(std::size_t window, DisplayPace::Counts counts);
 
+    /// `count` finished images of `window` were not handed to the display ("Skip Images the
+    /// Display Cannot Show", in turbo). That window's present thread.
+    void NoteUnshown(std::size_t window, u32 count) {
+        presents[window < WINDOWS ? window : WINDOWS - 1].unshown.fetch_add(
+            count, std::memory_order_relaxed);
+    }
+
     /// The next present of each window is not timed from the one before: after a pause.
     /// Emulation thread.
     void SkipGap();
@@ -90,6 +97,7 @@ private:
         std::atomic<u32> paced{0};
         std::atomic<u32> late{0};
         std::atomic<u32> restarts{0};
+        std::atomic<u32> unshown{0}; ///< NoteUnshown
     };
 
     std::array<Presents, WINDOWS> presents;

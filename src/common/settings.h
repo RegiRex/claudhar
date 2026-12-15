@@ -560,6 +560,17 @@ struct Values {
     // the display time it should appear at (VK_GOOGLE_display_timing), a whole number of
     // refreshes after the one before. For testing; see claudhar/pacing/display_pace.h.
     SwitchableSetting<bool> claudhar_display_pace{false, Keys::claudhar_display_pace};
+    // Claudhar (0.1.10): in turbo a window's present thread hands the display only the newest
+    // of the images waiting for it and lets the others go undisplayed, so the emulation
+    // thread does not wait for vkQueuePresentKHR, which takes a refresh a call on the Thor
+    // even in Mailbox mode. Guest rendering skips nothing. For testing; see
+    // vk_present_window.cpp.
+    SwitchableSetting<bool> claudhar_skip_display{false, Keys::claudhar_skip_display};
+    // Claudhar (0.1.10): how many threads build specialized pipelines; 0 keeps the choice of
+    // 0.1.8 (all hardware threads but two). For testing whether fewer builds at once shorten
+    // the long frames of a cold cache or more shorten the time on the ubershader. Read when
+    // the renderer is made; see vk_pipeline_cache.cpp.
+    SwitchableSetting<u16, true> claudhar_build_threads{0, 0, 8, Keys::claudhar_build_threads};
     // Claudhar: on by default. Presenting the image of the VBlank before again cost a compose
     // and a present for nothing and made the display's queue uneven (60 images a second for
     // a game that draws 30). The renderer presents again after a few VBlanks without a new

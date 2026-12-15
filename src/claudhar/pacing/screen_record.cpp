@@ -112,6 +112,7 @@ std::string ScreenRecord::TakeSummary() {
         const u32 paced = p.paced.exchange(0, std::memory_order_relaxed);
         const u32 late = p.late.exchange(0, std::memory_order_relaxed);
         const u32 restarts = p.restarts.exchange(0, std::memory_order_relaxed);
+        const u32 unshown = p.unshown.exchange(0, std::memory_order_relaxed);
         if (i != 0 && count == 0) {
             continue; // No second screen in use.
         }
@@ -119,11 +120,11 @@ std::string ScreenRecord::TakeSummary() {
                             "longest {:.0f} ms; vkQueuePresentKHR {:.2f} ms each, over 2 ms {}, "
                             "over 4 ms {}, over 8 ms {}; the wait for an image {:.2f} ms each, "
                             "over 4 ms {}; given a display time {}, late for it {}, pacing "
-                            "restarted {})",
+                            "restarted {}; finished but not shown {})",
                             i == 0 ? "" : ",", names[i], count, over_20, over_40, over_60,
                             Ms(longest), calls ? Ms(present) / calls : 0.0, present_over_2,
                             present_over_4, present_over_8, calls ? Ms(acquire) / calls : 0.0,
-                            acquire_over_4, paced, late, restarts);
+                            acquire_over_4, paced, late, restarts, unshown);
     }
     text += fmt::format("; the model of the console's GPU time set the pace for {} VBlanks; "
                         "{} completions told early, by {:.1f} ms in all",

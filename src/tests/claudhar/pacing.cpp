@@ -371,10 +371,13 @@ TEST_CASE("Claudhar screen record sums each window's display calls", "[claudhar]
     record.NoteCalls(0, 0ms, 3ms);
     record.NoteCalls(0, 6ms, 9ms);
     record.NotePaced(0, {.paced = 5, .late = 2, .restarts = 1});
+    record.NoteUnshown(0, 4);
+    record.NoteUnshown(0, 3);
     std::string text = record.TakeSummary();
     CHECK(text.find("vkQueuePresentKHR 4.33 ms each, over 2 ms 2, over 4 ms 1, over 8 ms 1; the "
                     "wait for an image 2.00 ms each, over 4 ms 1; given a display time 5, late "
-                    "for it 2, pacing restarted 1)") != std::string::npos);
+                    "for it 2, pacing restarted 1; finished but not shown 7)") !=
+          std::string::npos);
     // Counted once.
     text = record.TakeSummary();
     CHECK(text.find("vkQueuePresentKHR 0.00 ms each, over 2 ms 0") != std::string::npos);

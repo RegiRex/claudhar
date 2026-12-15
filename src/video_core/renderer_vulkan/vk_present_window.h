@@ -75,6 +75,9 @@ public:
 private:
     void PresentThread(std::stop_token token);
 
+    /// Claudhar (0.1.10): gives back a frame whose image is not shown; see the definition.
+    void ReleaseUnshown(Frame* frame);
+
     void CopyToSwapchain(Frame* frame);
 
     vk::RenderPass CreateRenderpass();
@@ -114,6 +117,9 @@ private:
     // Claudhar (0.1.9): "Pace Frames to the Display"; present thread only.
     Claudhar::Pacing::DisplayPace display_pace;
     u64 last_vblank{};
+    // Claudhar (0.1.10): the images the present thread took but does not show, per round of
+    // its loop; kept as a member so that the loop allocates nothing. Present thread only.
+    std::vector<Frame*> unshown;
 };
 
 } // namespace Vulkan

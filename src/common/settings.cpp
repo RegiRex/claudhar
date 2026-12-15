@@ -144,6 +144,8 @@ void LogSettings() {
     log_setting("Claudhar_MergePasses", values.claudhar_merge_passes.GetValue());
     log_setting("Claudhar_PresentQueue", values.claudhar_present_queue.GetValue());
     log_setting("Claudhar_DisplayPace", values.claudhar_display_pace.GetValue());
+    log_setting("Claudhar_SkipDisplay", values.claudhar_skip_display.GetValue());
+    log_setting("Claudhar_BuildThreads", values.claudhar_build_threads.GetValue());
     log_setting("Audio_Emulation", GetAudioEmulationName(values.audio_emulation.GetValue()));
     log_setting("Audio_OutputType", values.output_type.GetValue());
     log_setting("Audio_OutputDevice", values.output_device.GetValue());
@@ -229,6 +231,8 @@ void RestoreGlobalState(bool is_powered_on) {
     values.claudhar_merge_passes.SetGlobal(true);         // Claudhar
     values.claudhar_present_queue.SetGlobal(true);        // Claudhar
     values.claudhar_display_pace.SetGlobal(true);         // Claudhar
+    values.claudhar_skip_display.SetGlobal(true);         // Claudhar
+    values.claudhar_build_threads.SetGlobal(true);        // Claudhar
     values.shaders_accurate_mul.SetGlobal(true);
     values.use_vsync.SetGlobal(true);
     values.use_skip_duplicate_frames.SetGlobal(true);

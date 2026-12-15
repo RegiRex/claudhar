@@ -336,6 +336,28 @@ void PresentWindow::WaitPresent() {
     std::scoped_lock swapchain_lock{swapchain_mutex};
 }
 
+/// Claudhar (0.1.10): gives back a frame whose image is not shown. Its render_ready
+/// semaphore was signalled by the renderer's submit and has to be waited on once before the
+/// frame is used again, and GetRenderFrame waits for its present_done fence: a submit with
+/// no commands does both, in the order the GPU finishes the frame's rendering in. No
+/// swapchain image is taken and nothing is presented. That window's present thread; takes
+/// the lock of the queue it submits to.
+void PresentWindow::ReleaseUnshown(Frame* frame) {
+    static constexpr vk::PipelineStageFlags wait_stage = vk::PipelineStageFlagBits::eAllGraphics;
+    const vk::SubmitInfo submit_info = {
+        .waitSemaphoreCount = 1,
+        .pWaitSemaphores = &frame->render_ready,
+        .pWaitDstStageMask = &wait_stage,
+    };
+    std::scoped_lock lock{*window_queue_lock};
+    try {
+        window_queue.submit(submit_info, frame->present_done);
+    } catch (vk::DeviceLostError&) {
+        LOG_CRITICAL(Render_Vulkan, "Device lost while releasing an unshown frame");
+        UNREACHABLE();
+    }
+}
+
 void PresentWindow::PresentThread(std::stop_token token) {
     Common::SetCurrentThreadName("VulkanPresent");
     while (!token.stop_requested()) {
@@ -350,12 +372,41 @@ void PresentWindow::PresentThread(std::stop_token token) {
         // Take the frame and notify anyone waiting
         Frame* frame = present_queue.front();
         present_queue.pop();
+        // Claudhar (0.1.10): "Skip Images the Display Cannot Show". In turbo the emulation
+        // finishes images faster than vkQueuePresentKHR takes them (a refresh a call on the
+        // Thor, also in Mailbox mode), and then waits here for a free frame. With the setting
+        // on, only the newest of the images waiting goes to the display; the older ones were
+        // drawn in full and are let go unshown below. At 100% or less nothing is skipped.
+        unshown.clear();
+        if (Settings::values.claudhar_skip_display.GetValue() &&
+            Swapchain::IsFastLimit(Settings::GetFrameLimit())) {
+            while (!present_queue.empty()) {
+                unshown.push_back(frame);
+                frame = present_queue.front();
+                present_queue.pop();
+            }
+        }
         frame_cv.notify_one();
 
         // By exchanging the lock ownership we take the swapchain lock
         // before the queue lock goes out of scope. This way the swapchain
         // lock in WaitPresent is guaranteed to occur after here.
         std::exchange(lock, std::unique_lock{swapchain_mutex});
+
+        // Claudhar (0.1.10): the older images first, so that their frames are free again
+        // before this thread sits in the display call.
+        if (!unshown.empty()) {
+            for (Frame* const older : unshown) {
+                ReleaseUnshown(older);
+            }
+            Claudhar::Pacing::Screen().NoteUnshown(emu_window.isSecondary() ? 1 : 0,
+                                                   static_cast<u32>(unshown.size()));
+            std::scoped_lock fl{free_mutex};
+            for (Frame* const older : unshown) {
+                free_queue.push(older);
+            }
+            free_cv.notify_all();
+        }
 
         CopyToSwapchain(frame);
 

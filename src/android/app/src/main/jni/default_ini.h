@@ -164,6 +164,17 @@ static const char* android_config_default_file_content = (BOOST_HANA_STRING(R"(
 # 0 (default): Off, 1: On
 )") DECLARE_KEY(claudhar_display_pace) BOOST_HANA_STRING(R"(
 
+# Claudhar: in turbo, when a screen has more finished images waiting than the display takes,
+# only the newest is handed to it; the others are let go undisplayed, so the emulation does
+# not wait for the display. Every frame is still drawn; for testing
+# 0 (default): Off, 1: On
+)") DECLARE_KEY(claudhar_skip_display) BOOST_HANA_STRING(R"(
+
+# Claudhar: the number of threads that build specialized pipelines in the background.
+# Takes effect when a game starts; for testing
+# 0 (default): all hardware threads but two, 1-8: that many
+)") DECLARE_KEY(claudhar_build_threads) BOOST_HANA_STRING(R"(
+
 # Resolution scale factor
 # 0: Auto (scales resolution to window size), 1: Native 3DS screen resolution, Otherwise a scale
 # factor for the 3DS resolution, in steps of 0.25 (4.5 for 1800x1080)

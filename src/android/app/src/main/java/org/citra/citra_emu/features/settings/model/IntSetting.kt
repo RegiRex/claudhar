@@ -85,6 +85,8 @@ enum class IntSetting(
         CitraSettings.SECTION_RENDERER,
         0
     ),
+    // Claudhar (0.1.10): 0 lets the app choose; shown in the Testing section.
+    BUILD_THREADS(SettingKeys.claudhar_build_threads(), CitraSettings.SECTION_RENDERER, 0),
     ORIENTATION_OPTION(SettingKeys.screen_orientation(), CitraSettings.SECTION_LAYOUT, 2),
     // Claudhar: in [Renderer], where the native config reads it and where frame_limit is. In
     // [Core], the app wrote the value there, but its reader ignores sections, so an older

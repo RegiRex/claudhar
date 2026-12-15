@@ -48,6 +48,10 @@ foreach(KEY IN ITEMS
     # (0.1.9).
     "claudhar_present_queue"
     "claudhar_display_pace"
+    # Claudhar (0.1.10): images the display cannot show are not waited for in turbo, and the
+    # count of threads that build specialized pipelines.
+    "claudhar_skip_display"
+    "claudhar_build_threads"
     "shaders_accurate_mul"
     "use_vsync"
     "use_skip_duplicate_frames"

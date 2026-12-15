@@ -48,6 +48,12 @@
     <!-- Claudhar: Settings::values.claudhar_display_pace -->
     <string name="display_pace">Pace Frames to the Display (experimental)</string>
     <string name="display_pace_description">At 100% speed or less with V-Sync on, tells the display when to show each image, so every frame stays on screen for the same number of refreshes. Has no effect in turbo. Takes effect when a game starts. Turn it off if the picture stutters or freezes.</string>
+    <!-- Claudhar: Settings::values.claudhar_skip_display -->
+    <string name="skip_display">Skip Images the Display Cannot Show (experimental)</string>
+    <string name="skip_display_description">In turbo, when more images are finished than the display takes, only the newest is handed to it, so the game does not wait for the display. Every frame is still drawn. Has no effect at 100% speed or less.</string>
+    <!-- Claudhar: Settings::values.claudhar_build_threads -->
+    <string name="build_threads">Shader Build Threads (experimental)</string>
+    <string name="build_threads_description">How many threads build the game\'s own shaders in the background while the fallback shader draws. 0 lets the app choose (all cores but two). Takes effect when a game starts.</string>
     <string name="prepare_before_start">Prepare graphics before starting</string>
     <string name="prepare_before_start_description">At the loading screen, build the graphics recorded in earlier sessions that the GPU driver has not built yet, as after a driver change or an update, so play starts at full speed. Otherwise they build in the background while you play. Applies at the next start.</string>
     <!-- Claudhar: the Phase 0 device probe on the home settings screen. -->

@@ -1031,6 +1031,31 @@ class SettingsFragmentPresenter(
                     BooleanSetting.DISPLAY_PACE.defaultValue
                 )
             )
+            // Claudhar (0.1.10): Settings::values.claudhar_skip_display.
+            add(
+                SwitchSetting(
+                    editingSettings,
+                    BooleanSetting.SKIP_DISPLAY,
+                    R.string.skip_display,
+                    R.string.skip_display_description,
+                    BooleanSetting.SKIP_DISPLAY.key,
+                    BooleanSetting.SKIP_DISPLAY.defaultValue
+                )
+            )
+            // Claudhar (0.1.10): Settings::values.claudhar_build_threads; 0 is automatic.
+            add(
+                SliderSetting(
+                    editingSettings,
+                    IntSetting.BUILD_THREADS,
+                    R.string.build_threads,
+                    R.string.build_threads_description,
+                    0,
+                    8,
+                    "",
+                    IntSetting.BUILD_THREADS.key,
+                    IntSetting.BUILD_THREADS.defaultValue.toFloat()
+                )
+            )
             // Claudhar (0.0.6): two Azahar settings that change the size of the shaders the
             // GPU driver compiles, for games whose vertex shaders compile slowly (Dark Moon on
             // Qualcomm's driver). They replace Quick shader builds, removed after testing.
