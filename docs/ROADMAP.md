@@ -18,7 +18,10 @@ notes under [releases/](releases/). Last updated 2026-12-15, after the Thor test
 
 ## 0.1.9: the display call and the frame pacer
 
-The 0.2.0 candidate if 0.1.8 and 0.1.9 test clean.
+The 0.2.0 candidate if 0.1.8 and 0.1.9 test clean. Built on 2026-12-15 with items 1, 2 and
+3 as two test settings, both off by default ("Present on a Separate Queue" and "Pace Frames
+to the Display"), and item 4; not yet run on a device. See
+[releases/0.1.9.md](releases/0.1.9.md).
 
 1. **Per-screen timing of the display call in the log.** `Claudhar longest:` in 0.1.8
    showed the Vulkan worker's longest chunks (51-124 ms) to be waits for the submit lock
