@@ -20,8 +20,15 @@ notes under [releases/](releases/). Last updated 2026-12-15, after the Thor test
 
 The 0.2.0 candidate if 0.1.8 and 0.1.9 test clean. Built on 2026-12-15 with items 1, 2 and
 3 as two test settings, both off by default ("Present on a Separate Queue" and "Pace Frames
-to the Display"), and item 4; not yet run on a device. See
+to the Display"), and item 4; run on the Thor the same night. See
 [releases/0.1.9.md](releases/0.1.9.md).
+
+What that run changed for the next build, in order: (1) in turbo the emulation thread
+must not wait for a free presentation frame, since `vkQueuePresentKHR` takes a refresh a
+call even in Mailbox mode: the display skips images instead, guest rendering does not;
+(2) fallback vertex shading off the emulation thread; (3) the crash at start when the
+second screen's surface is not there yet; (4) why the display pace restarts and comes late
+as often as it does; (5) the model of the console's GPU time against Dark Moon's lab scene.
 
 1. **Per-screen timing of the display call in the log.** `Claudhar longest:` in 0.1.8
    showed the Vulkan worker's longest chunks (51-124 ms) to be waits for the submit lock
