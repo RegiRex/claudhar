@@ -140,7 +140,16 @@ PipelineCache::PipelineCache(const Instance& instance_, Scheduler& scheduler_,
       // Claudhar: specialized pipelines are only an optimization now, so their compiles yield
       // to the emulation thread. Shader workers stay at normal priority: GPU-vertex
       // ubershader pipelines wait for their vertex shaders.
-      pipeline_workers{num_worker_threads, "Pipeline workers", {}, Common::ThreadPriority::Low},
+      // Claudhar (0.1.8): all hardware threads but two build them, where half did. They stay
+      // at low priority, so the emulation and its Vulkan worker keep their cores; the extra
+      // ones use what the game leaves idle. Cold in Luigi's Mansion: Dark Moon on the Thor a
+      // build took 40-130 ms and then waited up to 310 ms for one of four threads, and each
+      // frame drawn meanwhile is the ubershader's.
+      pipeline_workers{std::max<std::size_t>(num_worker_threads,
+                                             std::max(std::thread::hardware_concurrency(), 2U) - 2),
+                       "Pipeline workers",
+                       {},
+                       Common::ThreadPriority::Low},
       shader_workers{num_worker_threads, "Shader workers"},
       // Claudhar: as many as the pipeline workers (0.0.6; half before). In games whose vertex
       // shaders take seconds to compile, these are what keep draws off the CPU.
