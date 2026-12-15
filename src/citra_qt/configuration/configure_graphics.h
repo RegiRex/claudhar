@@ -1,6 +1,7 @@
 // Copyright 2016-2026 Citra Emulator Project / Azahar Emulator Project
 // Licensed under GPLv2 or any later version
 // Refer to the license.txt file included.
+// Modified by the Claudhar Project in 2026; changes are marked "Claudhar:".
 
 #pragma once
 
@@ -46,6 +47,7 @@ private:
     ConfigurationShared::CheckState spirv_shader_gen;
     ConfigurationShared::CheckState disable_spirv_optimizer;
     ConfigurationShared::CheckState simulate_3ds_gpu_timings;
+    ConfigurationShared::CheckState merge_passes; // Claudhar (0.1.9)
     std::unique_ptr<Ui::ConfigureGraphics> ui;
     QColor bg_color;
 };

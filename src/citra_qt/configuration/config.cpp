@@ -1,6 +1,7 @@
 // Copyright 2014-2026 Citra Emulator Project / Azahar Emulator Project
 // Licensed under GPLv2 or any later version
 // Refer to the license.txt file included.
+// Modified by the Claudhar Project in 2026; changes are marked "Claudhar:".
 
 #include <algorithm>
 #include <array>
@@ -290,6 +291,7 @@ void QtConfig::ReadAudioValues() {
     ReadGlobalSetting(Settings::values.audio_emulation);
     ReadGlobalSetting(Settings::values.enable_audio_stretching);
     ReadGlobalSetting(Settings::values.enable_realtime_audio);
+    ReadGlobalSetting(Settings::values.realtime_audio_slow_only); // Claudhar (0.1.9)
     ReadGlobalSetting(Settings::values.simulate_headphones_plugged);
     ReadGlobalSetting(Settings::values.volume);
 
@@ -735,6 +737,7 @@ void QtConfig::ReadRendererValues() {
     ReadGlobalSetting(Settings::values.disable_right_eye_render);
 
     ReadGlobalSetting(Settings::values.simulate_3ds_gpu_timings);
+    ReadGlobalSetting(Settings::values.claudhar_merge_passes); // Claudhar (0.1.9)
 
     if (global) {
         ReadBasicSetting(Settings::values.use_shader_jit);
@@ -950,6 +953,7 @@ void QtConfig::SaveAudioValues() {
     WriteGlobalSetting(Settings::values.audio_emulation);
     WriteGlobalSetting(Settings::values.enable_audio_stretching);
     WriteGlobalSetting(Settings::values.enable_realtime_audio);
+    WriteGlobalSetting(Settings::values.realtime_audio_slow_only); // Claudhar (0.1.9)
     WriteGlobalSetting(Settings::values.simulate_headphones_plugged);
     WriteGlobalSetting(Settings::values.volume);
 
@@ -1287,6 +1291,7 @@ void QtConfig::SaveRendererValues() {
     WriteGlobalSetting(Settings::values.disable_right_eye_render);
 
     WriteGlobalSetting(Settings::values.simulate_3ds_gpu_timings);
+    WriteGlobalSetting(Settings::values.claudhar_merge_passes); // Claudhar (0.1.9)
 
     if (global) {
         WriteSetting(Settings::QKeys::use_shader_jit, Settings::values.use_shader_jit.GetValue(),

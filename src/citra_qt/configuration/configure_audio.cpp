@@ -1,6 +1,7 @@
 // Copyright 2016-2026 Citra Emulator Project / Azahar Emulator Project
 // Licensed under GPLv2 or any later version
 // Refer to the license.txt file included.
+// Modified by the Claudhar Project in 2026; changes are marked "Claudhar:".
 
 #include <memory>
 #include <QtGlobal>
@@ -67,6 +68,9 @@ void ConfigureAudio::SetConfiguration() {
 
     ui->toggle_audio_stretching->setChecked(Settings::values.enable_audio_stretching.GetValue());
     ui->toggle_realtime_audio->setChecked(Settings::values.enable_realtime_audio.GetValue());
+    // Claudhar (0.1.9): the desktop control for Settings::values.realtime_audio_slow_only.
+    ui->toggle_realtime_audio_slow_only->setChecked(
+        Settings::values.realtime_audio_slow_only.GetValue());
     ui->simulate_headphones_plugged->setChecked(
         Settings::values.simulate_headphones_plugged.GetValue());
     SetHleFeaturesEnabled();
@@ -164,6 +168,7 @@ void ConfigureAudio::SetHleFeaturesEnabled() {
 
     ui->toggle_audio_stretching->setEnabled(is_hle);
     ui->toggle_realtime_audio->setEnabled(is_hle);
+    ui->toggle_realtime_audio_slow_only->setEnabled(is_hle); // Claudhar
 }
 
 void ConfigureAudio::ApplyConfiguration() {
@@ -171,6 +176,10 @@ void ConfigureAudio::ApplyConfiguration() {
                                              ui->toggle_audio_stretching, audio_stretching);
     ConfigurationShared::ApplyPerGameSetting(&Settings::values.enable_realtime_audio,
                                              ui->toggle_realtime_audio, realtime_audio);
+    // Claudhar (0.1.9)
+    ConfigurationShared::ApplyPerGameSetting(&Settings::values.realtime_audio_slow_only,
+                                             ui->toggle_realtime_audio_slow_only,
+                                             realtime_audio_slow_only);
     ConfigurationShared::ApplyPerGameSetting(&Settings::values.audio_emulation,
                                              ui->emulation_combo_box);
     ConfigurationShared::ApplyPerGameSetting(
@@ -257,6 +266,10 @@ void ConfigureAudio::SetupPerGameUI() {
 
     ConfigurationShared::SetColoredTristate(ui->toggle_realtime_audio,
                                             Settings::values.enable_realtime_audio, realtime_audio);
+    // Claudhar (0.1.9)
+    ConfigurationShared::SetColoredTristate(ui->toggle_realtime_audio_slow_only,
+                                            Settings::values.realtime_audio_slow_only,
+                                            realtime_audio_slow_only);
     ConfigurationShared::SetColoredTristate(ui->simulate_headphones_plugged,
                                             Settings::values.simulate_headphones_plugged,
                                             simulate_headphones_plugged);

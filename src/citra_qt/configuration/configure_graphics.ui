@@ -421,6 +421,16 @@
         </property>
        </widget>
       </item>
+     <item>
+       <widget class="QCheckBox" name="toggle_merge_passes">
+        <property name="toolTip">
+         <string>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Keeps one render pass going when a game switches between drawing with and without its depth buffer on the same image, instead of ending the pass at each switch. May speed up scenes that end many render passes a frame. Vulkan only. Turn it off if graphics look wrong.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</string>
+        </property>
+        <property name="text">
+         <string>Merge render passes (experimental)</string>
+        </property>
+       </widget>
+      </item>
      </layout>
     </widget>
    </item>

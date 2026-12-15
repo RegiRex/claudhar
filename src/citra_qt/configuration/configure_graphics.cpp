@@ -1,6 +1,7 @@
 // Copyright 2016-2026 Citra Emulator Project / Azahar Emulator Project
 // Licensed under GPLv2 or any later version
 // Refer to the license.txt file included.
+// Modified by the Claudhar Project in 2026; changes are marked "Claudhar:".
 
 #include <QColorDialog>
 #include <QStandardItemModel>
@@ -157,6 +158,8 @@ void ConfigureGraphics::SetConfiguration() {
             Settings::values.use_display_refresh_rate_detection.GetValue());
     }
     ui->simulate_3ds_gpu_timings->setChecked(Settings::values.simulate_3ds_gpu_timings.GetValue());
+    // Claudhar (0.1.9): the desktop control for Settings::values.claudhar_merge_passes.
+    ui->toggle_merge_passes->setChecked(Settings::values.claudhar_merge_passes.GetValue());
 }
 
 void ConfigureGraphics::ApplyConfiguration() {
@@ -191,6 +194,9 @@ void ConfigureGraphics::ApplyConfiguration() {
     ConfigurationShared::ApplyPerGameSetting(&Settings::values.simulate_3ds_gpu_timings,
                                              ui->simulate_3ds_gpu_timings,
                                              simulate_3ds_gpu_timings);
+    // Claudhar (0.1.9)
+    ConfigurationShared::ApplyPerGameSetting(&Settings::values.claudhar_merge_passes,
+                                             ui->toggle_merge_passes, merge_passes);
 
     if (Settings::IsConfiguringGlobal()) {
         Settings::values.use_shader_jit = ui->toggle_shader_jit->isChecked();
@@ -226,6 +232,8 @@ void ConfigureGraphics::SetupPerGameUI() {
             Settings::values.delay_game_render_thread_us.UsingGlobal());
         ui->simulate_3ds_gpu_timings->setEnabled(
             Settings::values.simulate_3ds_gpu_timings.UsingGlobal());
+        // Claudhar (0.1.9)
+        ui->toggle_merge_passes->setEnabled(Settings::values.claudhar_merge_passes.UsingGlobal());
         return;
     }
 
@@ -274,6 +282,9 @@ void ConfigureGraphics::SetupPerGameUI() {
     ConfigurationShared::SetColoredTristate(ui->simulate_3ds_gpu_timings,
                                             Settings::values.simulate_3ds_gpu_timings,
                                             simulate_3ds_gpu_timings);
+    // Claudhar (0.1.9)
+    ConfigurationShared::SetColoredTristate(ui->toggle_merge_passes,
+                                            Settings::values.claudhar_merge_passes, merge_passes);
 }
 
 void ConfigureGraphics::SetPhysicalDeviceComboVisibility(int index) {

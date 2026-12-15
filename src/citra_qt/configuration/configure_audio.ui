@@ -193,6 +193,16 @@
        </widget>
       </item>
       <item>
+       <widget class="QCheckBox" name="toggle_realtime_audio_slow_only">
+        <property name="toolTip">
+         <string>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;With realtime audio enabled, keeps the audio at full speed only while emulation runs below full speed. Above full speed (turbo) the audio follows the emulation speed.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</string>
+        </property>
+        <property name="text">
+         <string>Realtime audio only when slow</string>
+        </property>
+       </widget>
+      </item>
+      <item>
        <widget class="QCheckBox" name="simulate_headphones_plugged">
         <property name="toolTip">
          <string>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Simulates whether headphones are plugged in to the emulated 3DS system.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</string>
