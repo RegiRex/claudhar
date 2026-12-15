@@ -141,6 +141,7 @@ void LogSettings() {
     log_setting("Utility_UseDiskShaderCache", values.use_disk_shader_cache.GetValue());
     // Claudhar: the test settings, so a log shows which were on.
     log_setting("Claudhar_PrepareBeforeStart", values.claudhar_prepare_before_start.GetValue());
+    log_setting("Claudhar_MergePasses", values.claudhar_merge_passes.GetValue());
     log_setting("Audio_Emulation", GetAudioEmulationName(values.audio_emulation.GetValue()));
     log_setting("Audio_OutputType", values.output_type.GetValue());
     log_setting("Audio_OutputDevice", values.output_device.GetValue());
@@ -223,6 +224,7 @@ void RestoreGlobalState(bool is_powered_on) {
     values.use_hw_shader.SetGlobal(true);
     values.use_disk_shader_cache.SetGlobal(true);
     values.claudhar_prepare_before_start.SetGlobal(true); // Claudhar
+    values.claudhar_merge_passes.SetGlobal(true);         // Claudhar
     values.shaders_accurate_mul.SetGlobal(true);
     values.use_vsync.SetGlobal(true);
     values.use_skip_duplicate_frames.SetGlobal(true);

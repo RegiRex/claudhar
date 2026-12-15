@@ -38,6 +38,9 @@
     <string name="reuse_surface_images_on">On</string>
     <string name="reuse_surface_images_off">Off</string>
     <string name="claudhar_testing_description">The settings being tested, in one place. A game can have its own choices here, as with its other settings.</string>
+    <!-- Claudhar: Settings::values.claudhar_merge_passes -->
+    <string name="merge_passes">Merge Render Passes (experimental)</string>
+    <string name="merge_passes_description">Keeps one render pass going when a game switches between drawing with and without its depth buffer on the same image, instead of ending the pass at each switch. May speed up scenes that are limited by the GPU, such as parts of Luigi\'s Mansion: Dark Moon. Turn it off if graphics look wrong.</string>
     <string name="prepare_before_start">Prepare graphics before starting</string>
     <string name="prepare_before_start_description">At the loading screen, build the graphics recorded in earlier sessions that the GPU driver has not built yet, as after a driver change or an update, so play starts at full speed. Otherwise they build in the background while you play. Applies at the next start.</string>
     <!-- Claudhar: the Phase 0 device probe on the home settings screen. -->

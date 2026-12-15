@@ -42,6 +42,8 @@ foreach(KEY IN ITEMS
     "use_disk_shader_cache"
     # Claudhar: Prepare graphics before starting (see vk_pipeline_cache.cpp).
     "claudhar_prepare_before_start"
+    # Claudhar: one render pass across draws that add or drop depth or colour (0.1.8).
+    "claudhar_merge_passes"
     "shaders_accurate_mul"
     "use_vsync"
     "use_skip_duplicate_frames"

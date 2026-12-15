@@ -547,6 +547,10 @@ struct Values {
     // ubershader while they build in the background.
     SwitchableSetting<bool> claudhar_prepare_before_start{false,
                                                           Keys::claudhar_prepare_before_start};
+    // Claudhar (0.1.8): a draw that leaves out the depth buffer (or the colour buffer) keeps
+    // it attached when draws just before used it with the same framebuffer registers, so the
+    // render pass goes on instead of ending. For testing; see vk_rasterizer.cpp.
+    SwitchableSetting<bool> claudhar_merge_passes{false, Keys::claudhar_merge_passes};
     // Claudhar: on by default. Presenting the image of the VBlank before again cost a compose
     // and a present for nothing and made the display's queue uneven (60 images a second for
     // a game that draws 30). The renderer presents again after a few VBlanks without a new

@@ -41,6 +41,9 @@ object SettingKeys {
 
     // Claudhar: Prepare graphics before starting.
     external fun claudhar_prepare_before_start(): String
+
+    // Claudhar: Settings::values.claudhar_merge_passes.
+    external fun claudhar_merge_passes(): String
     external fun shaders_accurate_mul(): String
     external fun use_vsync(): String
     external fun use_skip_duplicate_frames(): String

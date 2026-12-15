@@ -998,6 +998,17 @@ class SettingsFragmentPresenter(
                     BooleanSetting.PREPARE_BEFORE_START.defaultValue
                 )
             )
+            // Claudhar (0.1.8): Settings::values.claudhar_merge_passes.
+            add(
+                SwitchSetting(
+                    editingSettings,
+                    BooleanSetting.MERGE_PASSES,
+                    R.string.merge_passes,
+                    R.string.merge_passes_description,
+                    BooleanSetting.MERGE_PASSES.key,
+                    BooleanSetting.MERGE_PASSES.defaultValue
+                )
+            )
             // Claudhar (0.0.6): two Azahar settings that change the size of the shaders the
             // GPU driver compiles, for games whose vertex shaders compile slowly (Dark Moon on
             // Qualcomm's driver). They replace Quick shader builds, removed after testing.

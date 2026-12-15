@@ -156,6 +156,25 @@ private:
     /// The current draw is the CPU-vertex retry of a GPU-vertex draw whose pipeline was not
     /// built; set by Draw, cleared when that retry is drawn.
     bool cpu_vertex_retry{};
+    /// Claudhar (0.1.8): the framebuffer registers of the last draw and how many draws ago
+    /// one with them needed the colour and the depth buffer, for merging passes; see Draw.
+    struct LastTarget {
+        PAddr color_addr{};
+        PAddr depth_addr{};
+        u32 color_format{};
+        u32 depth_format{};
+        u32 width{};
+        u32 height{};
+        u32 since_color{};
+        u32 since_depth{};
+
+        [[nodiscard]] bool SameRegisters(const LastTarget& o) const noexcept {
+            return color_addr == o.color_addr && depth_addr == o.depth_addr &&
+                   color_format == o.color_format && depth_format == o.depth_format &&
+                   width == o.width && height == o.height;
+        }
+    };
+    LastTarget last_target{};
     /// When that retry's vertex shading on the CPU began.
     Claudhar::Shading::DrawLedger::Clock::time_point cpu_vertex_start{};
 };

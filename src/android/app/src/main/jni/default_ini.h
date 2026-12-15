@@ -146,6 +146,12 @@ static const char* android_config_default_file_content = (BOOST_HANA_STRING(R"(
 # 0 (default): Off, 1: On
 )") DECLARE_KEY(claudhar_prepare_before_start) BOOST_HANA_STRING(R"(
 
+# Claudhar: a draw that leaves out the depth buffer (or the colour buffer) keeps it attached
+# when the draws just before used it, so that the render pass goes on instead of ending.
+# For games that end dozens of passes a frame this way; for testing
+# 0 (default): Off, 1: On
+)") DECLARE_KEY(claudhar_merge_passes) BOOST_HANA_STRING(R"(
+
 # Resolution scale factor
 # 0: Auto (scales resolution to window size), 1: Native 3DS screen resolution, Otherwise a scale
 # factor for the 3DS resolution, in steps of 0.25 (4.5 for 1800x1080)

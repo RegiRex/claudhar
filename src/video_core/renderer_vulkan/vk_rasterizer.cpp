@@ -603,12 +603,61 @@ bool RasterizerVulkan::Draw(bool accelerate, bool is_indexed) {
 
     const bool write_color_fb = shadow_rendering || pipeline_info.GetFinalColorWriteMask(instance);
     const bool write_depth_fb = pipeline_info.IsDepthWriteEnabled();
-    const bool using_color_fb =
+    bool using_color_fb =
         regs.framebuffer.framebuffer.GetColorBufferPhysicalAddress() != 0 && write_color_fb;
-    const bool using_depth_fb =
+    bool using_depth_fb =
         !shadow_rendering && regs.framebuffer.framebuffer.GetDepthBufferPhysicalAddress() != 0 &&
         (write_depth_fb || regs.framebuffer.output_merger.depth_test_enable != 0 ||
          (has_stencil && pipeline_info.state.depth_stencil.stencil_test_enable));
+
+    // Claudhar (0.1.8, a test setting): a framebuffer is made of the buffers a draw uses, so a
+    // game that turns its depth test off and on between draws to one colour buffer goes from
+    // a framebuffer with depth to one without and back, and each change ends the render pass
+    // and begins another: 40-68 passes a frame of about five draws each in Luigi's Mansion:
+    // Dark Moon's cutscenes, where the Thor's GPU was the limit at 3x. On a tiled GPU a pass
+    // loads and stores its targets. With the setting on, a draw that leaves a buffer out
+    // keeps it attached when a draw with the same framebuffer registers used it within the
+    // last MERGE_DRAWS draws: such a draw has the depth and stencil tests off (or its colour
+    // mask empty), which is why it left the buffer out, so it does not touch it. The buffer's
+    // surface is validated and marked as written like any target's, which can cost an upload
+    // or a download the draw would not have needed; the look-back keeps a buffer the game
+    // has stopped using from staying attached. Never for shadow maps, which draw with image
+    // stores. Read per draw, so the setting can be changed while a game runs.
+    static constexpr u32 MERGE_DRAWS = 256;
+    {
+        const auto& fb_regs = regs.framebuffer.framebuffer;
+        LastTarget target{
+            .color_addr = fb_regs.GetColorBufferPhysicalAddress(),
+            .depth_addr = fb_regs.GetDepthBufferPhysicalAddress(),
+            .color_format = static_cast<u32>(fb_regs.color_format.Value()),
+            .depth_format = static_cast<u32>(fb_regs.depth_format.Value()),
+            .width = fb_regs.GetWidth(),
+            .height = fb_regs.GetHeight(),
+            .since_color = MERGE_DRAWS,
+            .since_depth = MERGE_DRAWS,
+        };
+        if (!shadow_rendering && target.SameRegisters(last_target)) {
+            target.since_color = std::min(last_target.since_color + 1, MERGE_DRAWS);
+            target.since_depth = std::min(last_target.since_depth + 1, MERGE_DRAWS);
+        }
+        if (using_color_fb) {
+            target.since_color = 0;
+        }
+        if (using_depth_fb) {
+            target.since_depth = 0;
+        }
+        if (!shadow_rendering && Settings::values.claudhar_merge_passes.GetValue()) {
+            // Only next to the other buffer: a draw that uses neither has no target.
+            if (using_color_fb && !using_depth_fb && target.depth_addr != 0 &&
+                target.since_depth < MERGE_DRAWS) {
+                using_depth_fb = true;
+            } else if (using_depth_fb && !using_color_fb && target.color_addr != 0 &&
+                       target.since_color < MERGE_DRAWS) {
+                using_color_fb = true;
+            }
+        }
+        last_target = target;
+    }
 
     const auto fb_helper = res_cache.GetFramebufferSurfaces(using_color_fb, using_depth_fb);
     const Framebuffer* framebuffer = fb_helper.Framebuffer();
