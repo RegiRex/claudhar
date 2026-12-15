@@ -44,6 +44,10 @@ object SettingKeys {
 
     // Claudhar: Settings::values.claudhar_merge_passes.
     external fun claudhar_merge_passes(): String
+
+    // Claudhar: Settings::values.claudhar_present_queue and claudhar_display_pace.
+    external fun claudhar_present_queue(): String
+    external fun claudhar_display_pace(): String
     external fun shaders_accurate_mul(): String
     external fun use_vsync(): String
     external fun use_skip_duplicate_frames(): String

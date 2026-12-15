@@ -28,7 +28,21 @@ public:
     bool AcquireNextImage();
 
     /// Presents the current image and move to the next one
-    void Present();
+    /// Claudhar (0.1.9): on `queue`, which the caller holds the lock of, and with
+    /// `desired_time` not 0 as the time the display should show the image at, in nanoseconds
+    /// on the monotonic clock (VK_GOOGLE_display_timing; the caller checks it is enabled).
+    void Present(vk::Queue queue, s64 desired_time = 0);
+
+    /// Claudhar (0.1.9): the present mode waits for the display (V-Sync at 100% or less).
+    bool IsFifo() const {
+        return present_mode == vk::PresentModeKHR::eFifo;
+    }
+
+    /// Claudhar (0.1.9): the display's time from one refresh to the next in nanoseconds, read
+    /// when the swapchain was made; 0 without display timing or when the driver gave none.
+    s64 RefreshDuration() const {
+        return refresh_duration;
+    }
 
     vk::SurfaceKHR GetSurface() const {
         return surface;
@@ -120,6 +134,8 @@ private:
     bool needs_recreation = true;
     bool low_refresh_rate;
     bool chosen_for_fast_limit = false; ///< Claudhar: see ChosenForFastLimit
+    s64 refresh_duration = 0;           ///< Claudhar: see RefreshDuration
+    u32 present_id = 0;                 ///< Claudhar: numbers the timed presents
 };
 
 } // namespace Vulkan

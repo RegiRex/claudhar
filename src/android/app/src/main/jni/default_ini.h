@@ -152,6 +152,18 @@ static const char* android_config_default_file_content = (BOOST_HANA_STRING(R"(
 # 0 (default): Off, 1: On
 )") DECLARE_KEY(claudhar_merge_passes) BOOST_HANA_STRING(R"(
 
+# Claudhar: each screen hands its images to the display on a Vulkan queue of its own, where
+# the device has more than one, so that the renderer does not wait behind the display call.
+# Takes effect when a game starts; for testing
+# 0 (default): Off, 1: On
+)") DECLARE_KEY(claudhar_present_queue) BOOST_HANA_STRING(R"(
+
+# Claudhar: at a speed limit of 100% or less with V-Sync on, each image is given the time
+# the display should show it at, a whole number of refreshes after the one before, where the
+# device supports display timing. Takes effect when a game starts; for testing
+# 0 (default): Off, 1: On
+)") DECLARE_KEY(claudhar_display_pace) BOOST_HANA_STRING(R"(
+
 # Resolution scale factor
 # 0: Auto (scales resolution to window size), 1: Native 3DS screen resolution, Otherwise a scale
 # factor for the 3DS resolution, in steps of 0.25 (4.5 for 1800x1080)

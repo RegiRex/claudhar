@@ -551,6 +551,15 @@ struct Values {
     // it attached when draws just before used it with the same framebuffer registers, so the
     // render pass goes on instead of ending. For testing; see vk_rasterizer.cpp.
     SwitchableSetting<bool> claudhar_merge_passes{false, Keys::claudhar_merge_passes};
+    // Claudhar (0.1.9): each window presents on a Vulkan queue of its own where the device
+    // has more than one, so that vkQueuePresentKHR no longer holds the lock the Vulkan worker
+    // needs for its submits. Read when the device is made, at a game's start. For testing;
+    // see vk_instance.cpp and vk_present_window.cpp.
+    SwitchableSetting<bool> claudhar_present_queue{false, Keys::claudhar_present_queue};
+    // Claudhar (0.1.9): at a speed limit of 100% or less with V-Sync on, each image is given
+    // the display time it should appear at (VK_GOOGLE_display_timing), a whole number of
+    // refreshes after the one before. For testing; see claudhar/pacing/display_pace.h.
+    SwitchableSetting<bool> claudhar_display_pace{false, Keys::claudhar_display_pace};
     // Claudhar: on by default. Presenting the image of the VBlank before again cost a compose
     // and a present for nothing and made the display's queue uneven (60 images a second for
     // a game that draws 30). The renderer presents again after a few VBlanks without a new

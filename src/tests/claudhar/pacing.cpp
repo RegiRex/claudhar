@@ -8,16 +8,23 @@
 // after two stretches without waiting and held again once the host's work, scaled to the
 // frame rate the game would have, leaves room; a return that fails soon makes the next one
 // wait longer; and the screen line counts the game's frames in VBlanks and each window's
-// presents in time, each in exactly one interval.
+// presents in time, each in exactly one interval. The display pace (0.1.9) gives a 60 fps
+// game two refreshes a frame on a 120 Hz display whatever the arrivals' jitter, a 30 fps
+// game four, puts the remainder of 59.83 against 60 into single longer frames, follows a
+// stall without leaving every later image late, and starts again after a pause.
 
+#include <algorithm>
 #include <chrono>
 #include <string>
+#include <vector>
 #include <catch2/catch_test_macros.hpp>
 #include "claudhar/pacing/completion_pace.h"
+#include "claudhar/pacing/display_pace.h"
 #include "claudhar/pacing/screen_record.h"
 
 using namespace std::chrono_literals;
 using Claudhar::Pacing::CompletionPace;
+using Claudhar::Pacing::DisplayPace;
 using Claudhar::Pacing::ScreenRecord;
 
 namespace {
@@ -342,9 +349,9 @@ TEST_CASE("Claudhar screen record times each window's presents", "[claudhar][pac
 
     std::string text = record.TakeSummary();
     CHECK(text.find("main screen 5 (gaps over 20 ms 4, over 40 ms 2, over 60 ms 1, longest 70 "
-                    "ms)") != std::string::npos);
+                    "ms;") != std::string::npos);
     CHECK(text.find("second screen 2 (gaps over 20 ms 0, over 40 ms 0, over 60 ms 0, longest 16 "
-                    "ms)") != std::string::npos);
+                    "ms;") != std::string::npos);
 
     // After a pause the next present is not timed from the one before it.
     record.SkipGap();
@@ -352,5 +359,133 @@ TEST_CASE("Claudhar screen record times each window's presents", "[claudhar][pac
     record.NotePresent(0, start + 10s + 16ms);
     text = record.TakeSummary();
     CHECK(text.find("main screen 2 (gaps over 20 ms 0, over 40 ms 0, over 60 ms 0, longest 16 "
-                    "ms)") != std::string::npos);
+                    "ms;") != std::string::npos);
+}
+
+TEST_CASE("Claudhar screen record sums each window's display calls", "[claudhar][pacing]") {
+    ScreenRecord record;
+    // Three presents of the main screen: vkQueuePresentKHR took 1, 3 and 9 ms, the wait for
+    // an image 0, 0 and 6 ms.
+    record.NotePresent(0, ScreenRecord::Clock::time_point{} + 1h);
+    record.NoteCalls(0, 0ms, 1ms);
+    record.NoteCalls(0, 0ms, 3ms);
+    record.NoteCalls(0, 6ms, 9ms);
+    record.NotePaced(0, {.paced = 5, .late = 2, .restarts = 1});
+    std::string text = record.TakeSummary();
+    CHECK(text.find("vkQueuePresentKHR 4.33 ms each, over 2 ms 2, over 4 ms 1, over 8 ms 1; the "
+                    "wait for an image 2.00 ms each, over 4 ms 1; given a display time 5, late "
+                    "for it 2, pacing restarted 1)") != std::string::npos);
+    // Counted once.
+    text = record.TakeSummary();
+    CHECK(text.find("vkQueuePresentKHR 0.00 ms each, over 2 ms 0") != std::string::npos);
+}
+
+namespace {
+
+constexpr s64 REFRESH_120 = 8'333'333;
+constexpr s64 VBLANK = 16'715'112; // 1 s / 59.8261
+
+/// The refreshes from each image's display time to the next, for `images` images that arrive
+/// every `interval` nanoseconds of the game's time, each off by the next entry of `jitter`.
+std::vector<s64> Steps(DisplayPace& pace, s64 refresh, s64 interval, int images,
+                       const std::vector<s64>& jitter, s64 start = 1'000'000'000) {
+    std::vector<s64> steps;
+    s64 before = 0;
+    for (int i = 0; i < images; ++i) {
+        const s64 now = start + i * interval + jitter[i % jitter.size()];
+        const s64 at = pace.Next(now, refresh, i == 0 ? 0 : interval);
+        if (before != 0 && at != 0) {
+            // A display time is a whole number of refreshes after the one before.
+            CHECK((at - before) % refresh == 0);
+            steps.push_back((at - before) / refresh);
+        }
+        // The first image goes out as it is, without a time to count from.
+        before = at;
+    }
+    return steps;
+}
+
+} // namespace
+
+TEST_CASE("Claudhar display pace gives each frame the same refreshes", "[claudhar][pacing]") {
+    // A 60 fps game on a 120 Hz display, arrivals up to 3 ms early or late: two refreshes
+    // a frame, and three where the 0.28% between 59.83 and 60 comes due (once in about 175).
+    DisplayPace pace;
+    const std::vector<s64> jitter = {0, 2'500'000, -3'000'000, 1'000'000, -1'500'000, 3'000'000};
+    const std::vector<s64> steps = Steps(pace, REFRESH_120, VBLANK, 600, jitter);
+    REQUIRE(steps.size() == 598);
+    const auto twos = std::count(steps.begin(), steps.end(), 2);
+    const auto threes = std::count(steps.begin(), steps.end(), 3);
+    CHECK(twos + threes == 598);
+    CHECK(threes >= 2);
+    CHECK(threes <= 5);
+    const DisplayPace::Counts counts = pace.TakeCounts();
+    CHECK(counts.restarts == 1);
+    CHECK(counts.late == 0);
+    CHECK(counts.paced == 599);
+}
+
+TEST_CASE("Claudhar display pace follows the game's frame rate", "[claudhar][pacing]") {
+    // A 30 fps game, an image every two VBlanks: four refreshes at 120 Hz, two at 60 Hz.
+    DisplayPace at_120;
+    for (const s64 step : Steps(at_120, REFRESH_120, 2 * VBLANK, 100, {0, 2'000'000})) {
+        CHECK((step == 4 || step == 5));
+    }
+    DisplayPace at_60;
+    const std::vector<s64> steps = Steps(at_60, 2 * REFRESH_120, 2 * VBLANK, 100, {0});
+    CHECK(std::count(steps.begin(), steps.end(), 2) >= 97);
+    // On a 90 Hz display a 60 fps game alternates between one and two refreshes.
+    DisplayPace at_90;
+    const std::vector<s64> uneven = Steps(at_90, 11'111'111, VBLANK, 100, {0});
+    CHECK(std::count(uneven.begin(), uneven.end(), 1) >= 45);
+    CHECK(std::count(uneven.begin(), uneven.end(), 2) >= 45);
+    // At a speed limit of 50% the caller passes twice the game's time: four refreshes.
+    DisplayPace half;
+    for (const s64 step : Steps(half, REFRESH_120, 2 * VBLANK, 50, {0})) {
+        CHECK((step == 4 || step == 5));
+    }
+}
+
+TEST_CASE("Claudhar display pace recovers from stalls and pauses", "[claudhar][pacing]") {
+    DisplayPace pace;
+    s64 now = 1'000'000'000;
+    CHECK(pace.Next(now, REFRESH_120, 0) == 0);
+    for (int i = 0; i < 50; ++i) {
+        now += VBLANK;
+        CHECK(pace.Next(now, REFRESH_120, VBLANK) > now);
+    }
+    static_cast<void>(pace.TakeCounts());
+
+    // A 12 ms stall the limiter does not make up for: every later arrival is 12 ms late.
+    // The images right after it miss their times; within a second they are ahead again.
+    now += 12'000'000;
+    int late = 0;
+    for (int i = 0; i < 120; ++i) {
+        now += VBLANK;
+        const s64 at = pace.Next(now, REFRESH_120, VBLANK);
+        late += at <= now;
+        if (i >= 60) {
+            CHECK(at > now);
+        }
+    }
+    CHECK(late > 0);
+    CHECK(pace.TakeCounts().restarts == 0);
+
+    // A stall of several refreshes starts the pacing again from the image at hand.
+    now += 60'000'000 + VBLANK;
+    CHECK(pace.Next(now, REFRESH_120, VBLANK) == 0);
+    CHECK(pace.TakeCounts().restarts == 1);
+
+    // So does a pause (a long time between two images), and Reset.
+    now += 2'000'000'000;
+    CHECK(pace.Next(now, REFRESH_120, 2'000'000'000) == 0);
+    now += VBLANK;
+    CHECK(pace.Next(now, REFRESH_120, VBLANK) > now);
+    pace.Reset();
+    now += VBLANK;
+    CHECK(pace.Next(now, REFRESH_120, VBLANK) == 0);
+
+    // Without a refresh time there is nothing to count in.
+    DisplayPace unknown;
+    CHECK(unknown.Next(now, 0, VBLANK) == 0);
 }

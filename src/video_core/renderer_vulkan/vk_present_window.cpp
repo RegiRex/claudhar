@@ -3,6 +3,7 @@
 // Refer to the license.txt file included.
 // Modified by the Claudhar Project in 2026; changes are marked "Claudhar:".
 
+#include <chrono>
 #include "claudhar/diagnostics/frame_profile.h"
 #include "claudhar/pacing/screen_record.h"
 #include "common/microprofile.h"
@@ -112,7 +113,14 @@ PresentWindow::PresentWindow(Frontend::EmuWindow& emu_window_, const Instance& i
       blit_supported{
           CanBlitToSwapchain(instance.GetPhysicalDevice(), swapchain.GetSurfaceFormat().format)},
       use_present_thread{Settings::values.async_presentation.GetValue()},
-      last_render_surface{emu_window.GetWindowInfo().render_surface} {
+      last_render_surface{emu_window.GetWindowInfo().render_surface},
+      // Claudhar (0.1.9): see the members.
+      window_queue{instance.HasWindowQueues() ? instance.GetWindowQueue(emu_window.isSecondary())
+                                              : graphics_queue},
+      window_queue_lock{instance.HasWindowQueues()
+                            ? &instance.WindowQueueLock(emu_window.isSecondary())
+                            : &scheduler.submit_mutex},
+      own_queue{instance.HasWindowQueues()} {
 
     const u32 num_images = swapchain.GetImageCount();
     const vk::Device device = instance.GetDevice();
@@ -157,6 +165,12 @@ PresentWindow::PresentWindow(Frontend::EmuWindow& emu_window_, const Instance& i
 
 PresentWindow::~PresentWindow() {
     scheduler.Finish();
+    // Claudhar (0.1.9): the frames' fences and command buffers are also in use on the
+    // window's own queue, which the scheduler knows nothing of.
+    if (own_queue) {
+        std::scoped_lock lock{*window_queue_lock};
+        window_queue.waitIdle();
+    }
     const vk::Device device = instance.GetDevice();
     // If the window is destroyed before the next_surface is
     // consumed, make sure to destroy it here to prevent a
@@ -295,6 +309,9 @@ void PresentWindow::Present(Frame* frame) {
         return;
     }
 
+    // Claudhar (0.1.9): the game's clock at this image, for the display pace.
+    frame->vblank = Claudhar::Pacing::Screen().TotalVBlanks();
+
     scheduler.Record([this, frame](vk::CommandBuffer) {
         std::unique_lock lock{queue_mutex};
         present_queue.push(frame);
@@ -386,6 +403,21 @@ void PresentWindow::CopyToSwapchain(Frame* frame) {
             surface = next_surface;
         }
 #endif
+        // Claudhar (0.1.9): with a queue of the window's own, both queues have to be idle
+        // before the old swapchain goes: the graphics queue under the scheduler's lock, then
+        // this window's under its own, one after the other so that no thread holds both.
+        // The times of the display pace belong to the old swapchain's display.
+        display_pace.Reset();
+        if (own_queue) {
+            {
+                std::scoped_lock submit_lock{scheduler.submit_mutex};
+                graphics_queue.waitIdle();
+            }
+            std::scoped_lock queue_lock{*window_queue_lock};
+            window_queue.waitIdle();
+            swapchain.Create(frame->width, frame->height, surface, low_refresh_rate);
+            return;
+        }
         std::scoped_lock submit_lock{scheduler.submit_mutex};
         graphics_queue.waitIdle();
         swapchain.Create(frame->width, frame->height, surface, low_refresh_rate);
@@ -411,9 +443,13 @@ void PresentWindow::CopyToSwapchain(Frame* frame) {
         recreate_swapchain(false);
     }
 
+    // Claudhar (0.1.9): the wait for a swapchain image is timed per window, with the present
+    // below; two clock reads more per present.
+    const auto acquiring = std::chrono::steady_clock::now();
     while (!swapchain.AcquireNextImage()) {
         recreate_swapchain();
     }
+    const auto acquired = std::chrono::steady_clock::now();
 
     const vk::Image swapchain_image = swapchain.Image();
 
@@ -516,16 +552,40 @@ void PresentWindow::CopyToSwapchain(Frame* frame) {
         .pSignalSemaphores = &present_ready,
     };
 
-    std::scoped_lock submit_lock{scheduler.submit_mutex, recreate_surface_mutex};
-    // Claudhar: how long the submit lock is held here is timed, two clock reads per present,
-    // and the longest per log interval is kept. The Vulkan worker needs this lock for every
-    // queue submit of its own and the emulation thread waits for the worker once per frame,
-    // so a slow submit or vkQueuePresentKHR here can hold a frame up, and no figure showed
-    // it. This runs on the window's present thread; the locks are released right after.
+    // Claudhar (0.1.9): the lock of the queue this window presents on. Without a queue of its
+    // own that is the scheduler's submit lock, which the Vulkan worker needs for every queue
+    // submit; with one, the worker no longer waits for what happens below.
+    std::scoped_lock submit_lock{*window_queue_lock, recreate_surface_mutex};
+    // Claudhar: how long the lock is held here is timed, two clock reads per present, and
+    // the longest per log interval is kept. On the graphics queue a slow submit or
+    // vkQueuePresentKHR here holds the Vulkan worker, and through it the emulation thread,
+    // up. This runs on the window's present thread; the locks are released right after.
     const auto locked = std::chrono::steady_clock::now();
 
+    // Claudhar (0.1.9): "Pace Frames to the Display". Only where the present waits for the
+    // display anyway (V-Sync at a speed limit of 100% or less) and the device has display
+    // timing; the setting is read per present so that it can be compared within one run.
+    // The game's time between this image and the one before is the VBlanks between them at
+    // the speed limit.
+    s64 desired_time = 0;
+    const double frame_limit = Settings::GetFrameLimit();
+    if (swapchain.RefreshDuration() != 0 && swapchain.IsFifo() && frame_limit > 0 &&
+        Settings::values.claudhar_display_pace.GetValue()) {
+        static constexpr double VBLANK_NS = 1e9 / 59.8261;
+        const double interval =
+            static_cast<double>(frame->vblank - last_vblank) * VBLANK_NS * 100.0 / frame_limit;
+        // The display's times are nanoseconds on the monotonic clock, which is this clock.
+        const s64 now =
+            std::chrono::duration_cast<std::chrono::nanoseconds>(locked.time_since_epoch()).count();
+        desired_time =
+            display_pace.Next(now, swapchain.RefreshDuration(), static_cast<s64>(interval));
+    } else {
+        display_pace.Reset();
+    }
+    last_vblank = frame->vblank;
+
     try {
-        graphics_queue.submit(submit_info, frame->present_done);
+        window_queue.submit(submit_info, frame->present_done);
     } catch (vk::DeviceLostError& err) {
         LOG_CRITICAL(Render_Vulkan, "Device lost during present submit: {}", err.what());
         UNREACHABLE();
@@ -534,13 +594,16 @@ void PresentWindow::CopyToSwapchain(Frame* frame) {
     // Claudhar (0.1.8): one clock read more per present splits the hold into the submit and
     // vkQueuePresentKHR.
     const auto submitted = std::chrono::steady_clock::now();
-    swapchain.Present();
+    swapchain.Present(window_queue, desired_time);
     // Claudhar: one more use of the clock read: the screen record times the images handed
     // to this window's display from one to the next.
     const auto presented = std::chrono::steady_clock::now();
     Claudhar::Diagnostics::Presents().NoteLockHeld(presented - locked);
     Claudhar::Diagnostics::Longest().NotePresent(submitted - locked, presented - submitted);
-    Claudhar::Pacing::Screen().NotePresent(emu_window.isSecondary() ? 1 : 0, presented);
+    const std::size_t window = emu_window.isSecondary() ? 1 : 0;
+    Claudhar::Pacing::Screen().NotePresent(window, presented);
+    Claudhar::Pacing::Screen().NoteCalls(window, acquired - acquiring, presented - submitted);
+    Claudhar::Pacing::Screen().NotePaced(window, display_pace.TakeCounts());
 }
 
 vk::RenderPass PresentWindow::CreateRenderpass() {

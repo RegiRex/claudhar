@@ -92,6 +92,17 @@ void Swapchain::Create(u32 width_, u32 height_, vk::SurfaceKHR surface_, bool lo
     SetupImages();
     RefreshSemaphores();
 
+    // Claudhar (0.1.9): the display pace counts in refreshes of the display this swapchain
+    // shows on. One call per swapchain made; any failure leaves the pacing off.
+    refresh_duration = 0;
+    if (instance.HasDisplayTiming()) {
+        vk::RefreshCycleDurationGOOGLE cycle{};
+        if (instance.GetDevice().getRefreshCycleDurationGOOGLE(swapchain, &cycle) ==
+            vk::Result::eSuccess) {
+            refresh_duration = static_cast<s64>(cycle.refreshDuration);
+        }
+    }
+
     // Claudhar log line: one per swapchain created (at start, and when the surface or its
     // size changes), not per frame. The present mode decides whether presenting or acquiring
     // an image can wait for a display refresh, and the image count how many frames may be
@@ -100,9 +111,10 @@ void Swapchain::Create(u32 width_, u32 height_, vk::SurfaceKHR surface_, bool lo
     // changes the speed limit afterwards, until 0.1.7: crossing 100% now makes a new one.
     LOG_INFO(Render_Vulkan,
              "Claudhar swapchain: {}x{}, {} images, present mode {} (VSync setting {}, frame "
-             "limit {:.0f}%)",
+             "limit {:.0f}%), display refresh every {:.3f} ms",
              extent.width, extent.height, image_count, vk::to_string(present_mode),
-             Settings::values.use_vsync.GetValue() ? "on" : "off", Settings::GetFrameLimit());
+             Settings::values.use_vsync.GetValue() ? "on" : "off", Settings::GetFrameLimit(),
+             refresh_duration / 1e6);
 }
 
 bool Swapchain::AcquireNextImage() {
@@ -138,8 +150,19 @@ bool Swapchain::AcquireNextImage() {
     return !needs_recreation;
 }
 
-void Swapchain::Present() {
+void Swapchain::Present(vk::Queue queue, s64 desired_time) {
+    // Claudhar (0.1.9): the time the display should show this image at, when the caller has
+    // one; see claudhar/pacing/display_pace.h.
+    const vk::PresentTimeGOOGLE present_time = {
+        .presentID = present_id++,
+        .desiredPresentTime = static_cast<u64>(desired_time),
+    };
+    const vk::PresentTimesInfoGOOGLE times_info = {
+        .swapchainCount = 1,
+        .pTimes = &present_time,
+    };
     const vk::PresentInfoKHR present_info = {
+        .pNext = desired_time != 0 ? &times_info : nullptr,
         .waitSemaphoreCount = 1,
         .pWaitSemaphores = &present_ready[image_index],
         .swapchainCount = 1,
@@ -149,7 +172,7 @@ void Swapchain::Present() {
 
     MICROPROFILE_SCOPE(Vulkan_Present);
     try {
-        [[maybe_unused]] vk::Result result = instance.GetPresentQueue().presentKHR(present_info);
+        [[maybe_unused]] vk::Result result = queue.presentKHR(present_info);
     } catch (vk::OutOfDateKHRError&) {
         needs_recreation = true;
         return;

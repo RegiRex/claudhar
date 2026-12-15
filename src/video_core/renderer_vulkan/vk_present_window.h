@@ -1,11 +1,13 @@
 // Copyright 2023-2026 Citra Emulator Project / Azahar Emulator Project
 // Licensed under GPLv2 or any later version
 // Refer to the license.txt file included.
+// Modified by the Claudhar Project in 2026; changes are marked "Claudhar:".
 
 #include <atomic>
 #include <condition_variable>
 #include <mutex>
 #include <queue>
+#include "claudhar/pacing/display_pace.h"
 #include "common/polyfill_thread.h"
 #include "video_core/renderer_vulkan/vk_swapchain.h"
 
@@ -32,6 +34,9 @@ struct Frame {
     vk::Semaphore render_ready;
     vk::Fence present_done;
     vk::CommandBuffer cmdbuf;
+    /// Claudhar (0.1.9): the count of emulated VBlanks when the frame was queued, for the
+    /// display pace. Written by the emulation thread in Present, read by the present thread.
+    u64 vblank{};
 };
 
 class PresentWindow final {
@@ -100,6 +105,15 @@ private:
     bool blit_supported;
     bool use_present_thread{true};
     void* last_render_surface{};
+    // Claudhar (0.1.9): the queue this window submits its copy to and presents on, and the
+    // lock for it: a queue of the windows' own with "Present on a Separate Queue", else the
+    // graphics queue and the scheduler's submit lock, as before.
+    vk::Queue window_queue;
+    std::mutex* window_queue_lock{};
+    bool own_queue{};
+    // Claudhar (0.1.9): "Pace Frames to the Display"; present thread only.
+    Claudhar::Pacing::DisplayPace display_pace;
+    u64 last_vblank{};
 };
 
 } // namespace Vulkan

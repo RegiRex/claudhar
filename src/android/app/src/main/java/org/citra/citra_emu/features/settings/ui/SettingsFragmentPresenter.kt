@@ -1009,6 +1009,28 @@ class SettingsFragmentPresenter(
                     BooleanSetting.MERGE_PASSES.defaultValue
                 )
             )
+            // Claudhar (0.1.9): Settings::values.claudhar_present_queue.
+            add(
+                SwitchSetting(
+                    editingSettings,
+                    BooleanSetting.PRESENT_QUEUE,
+                    R.string.present_queue,
+                    R.string.present_queue_description,
+                    BooleanSetting.PRESENT_QUEUE.key,
+                    BooleanSetting.PRESENT_QUEUE.defaultValue
+                )
+            )
+            // Claudhar (0.1.9): Settings::values.claudhar_display_pace.
+            add(
+                SwitchSetting(
+                    editingSettings,
+                    BooleanSetting.DISPLAY_PACE,
+                    R.string.display_pace,
+                    R.string.display_pace_description,
+                    BooleanSetting.DISPLAY_PACE.key,
+                    BooleanSetting.DISPLAY_PACE.defaultValue
+                )
+            )
             // Claudhar (0.0.6): two Azahar settings that change the size of the shaders the
             // GPU driver compiles, for games whose vertex shaders compile slowly (Dark Moon on
             // Qualcomm's driver). They replace Quick shader builds, removed after testing.

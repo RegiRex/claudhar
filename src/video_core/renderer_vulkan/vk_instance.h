@@ -5,7 +5,9 @@
 
 #pragma once
 
+#include <array>
 #include <memory>
+#include <mutex>
 #include <span>
 #include <string>
 
@@ -102,6 +104,30 @@ public:
 
     vk::Queue GetPresentQueue() const {
         return present_queue;
+    }
+
+    /// Claudhar (0.1.9): whether the windows present on queues other than the graphics
+    /// queue ("Present on a Separate Queue", on a device with more than one queue).
+    bool HasWindowQueues() const {
+        return window_queue_count != 0;
+    }
+
+    /// Claudhar: the queue a window submits its copy to the swapchain to and presents on,
+    /// with HasWindowQueues: one each where the device has three queues, one for both where
+    /// it has two.
+    vk::Queue GetWindowQueue(bool secondary) const {
+        return window_queues[secondary && window_queue_count > 1 ? 1 : 0];
+    }
+
+    /// Claudhar: the lock for every use of GetWindowQueue's queue, which Vulkan wants one
+    /// thread at a time on. The same lock for both windows where they share a queue.
+    std::mutex& WindowQueueLock(bool secondary) const {
+        return window_queue_locks[secondary && window_queue_count > 1 ? 1 : 0];
+    }
+
+    /// Claudhar: VK_GOOGLE_display_timing is enabled ("Pace Frames to the Display").
+    bool HasDisplayTiming() const {
+        return display_timing;
     }
 
     /// Returns true when a known debugging tool is attached.
@@ -355,6 +381,11 @@ protected:
     bool image_format_list{};
     bool pipeline_creation_cache_control{};
     bool memory_budget{}; ///< Claudhar: VK_EXT_memory_budget, for GpuMemoryReport.
+    // Claudhar (0.1.9): see HasWindowQueues and HasDisplayTiming.
+    std::array<vk::Queue, 2> window_queues;
+    mutable std::array<std::mutex, 2> window_queue_locks;
+    u32 window_queue_count{0};
+    bool display_timing{};
     /// Claudhar: VK_EXT_device_memory_report's totals, for GpuMemoryReport; null without it.
     /// Its address is given to the driver, so it does not move with the Instance; shared_ptr
     /// because the inline constructors could not destroy a unique_ptr of an incomplete type.

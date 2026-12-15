@@ -102,6 +102,10 @@ enum class BooleanSetting(
 
     // Claudhar (0.1.8): Merge render passes, shown in the Testing section.
     MERGE_PASSES(SettingKeys.claudhar_merge_passes(), CitraSettings.SECTION_RENDERER, false),
+
+    // Claudhar (0.1.9): both shown in the Testing section.
+    PRESENT_QUEUE(SettingKeys.claudhar_present_queue(), CitraSettings.SECTION_RENDERER, false),
+    DISPLAY_PACE(SettingKeys.claudhar_display_pace(), CitraSettings.SECTION_RENDERER, false),
     DUMP_TEXTURES(SettingKeys.dump_textures(), CitraSettings.SECTION_UTILITY, false),
     CUSTOM_TEXTURES(SettingKeys.custom_textures(), CitraSettings.SECTION_UTILITY, false),
     ASYNC_CUSTOM_LOADING(SettingKeys.async_custom_loading(), CitraSettings.SECTION_UTILITY, true),

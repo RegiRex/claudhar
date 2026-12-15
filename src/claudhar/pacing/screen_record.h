@@ -25,6 +25,7 @@
 #include <chrono>
 #include <string>
 #include "claudhar/pacing/completion_pace.h"
+#include "claudhar/pacing/display_pace.h"
 #include "common/common_types.h"
 
 namespace Claudhar::Pacing {
@@ -40,11 +41,26 @@ public:
     /// not, and with these completions told early since the VBlank before. Emulation thread.
     void NoteVBlank(bool model_sets_pace, CompletionPace::Shortened shortened);
 
+    /// The VBlanks since the process started, for the display pace to tell how much of the
+    /// game's time lies between two images. Emulation thread.
+    [[nodiscard]] u64 TotalVBlanks() const {
+        return total_vblanks;
+    }
+
     /// The game swapped the top screen's buffers: a frame of its own. Emulation thread.
     void NoteGameFrame();
 
     /// An image was handed to the display of `window` at `now`. That window's present thread.
     void NotePresent(std::size_t window, Clock::time_point now);
+
+    /// How long two calls of one present of `window` took: the wait for a swapchain image
+    /// and vkQueuePresentKHR. 0.1.8's longest-call figure could not say whether a long
+    /// present was one in a thousand or every one. That window's present thread.
+    void NoteCalls(std::size_t window, Clock::duration acquire, Clock::duration present);
+
+    /// What the display pace did with the images of `window` since its last call here; all
+    /// zero with "Pace Frames to the Display" off. That window's present thread.
+    void NotePaced(std::size_t window, DisplayPace::Counts counts);
 
     /// The next present of each window is not timed from the one before: after a pause.
     /// Emulation thread.
@@ -62,10 +78,23 @@ private:
         std::atomic<u32> over_40{0};
         std::atomic<u32> over_60{0};
         std::atomic<Clock::rep> longest{0};
+        // Since 0.1.9, the calls themselves (NoteCalls): sums, and counts by length.
+        std::atomic<Clock::rep> acquire_sum{0};
+        std::atomic<Clock::rep> present_sum{0};
+        std::atomic<u32> calls{0};
+        std::atomic<u32> acquire_over_4{0};
+        std::atomic<u32> present_over_2{0};
+        std::atomic<u32> present_over_4{0};
+        std::atomic<u32> present_over_8{0};
+        // The display pace's counts (NotePaced).
+        std::atomic<u32> paced{0};
+        std::atomic<u32> late{0};
+        std::atomic<u32> restarts{0};
     };
 
     std::array<Presents, WINDOWS> presents;
 
+    u64 total_vblanks = 0; ///< Never reset; see TotalVBlanks
     u32 vblanks = 0;
     u32 model_vblanks = 0; ///< Of them, with the model setting the pace
     u32 game_frames = 0;

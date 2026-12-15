@@ -489,7 +489,7 @@ bool Instance::CreateDevice() {
 
     // Claudhar: room for VK_EXT_memory_budget, VK_EXT_device_memory_report and
     // VK_KHR_pipeline_executable_properties too.
-    boost::container::static_vector<const char*, 16> enabled_extensions;
+    boost::container::static_vector<const char*, 20> enabled_extensions;
     const auto add_extension = [&](std::string_view extension, bool blacklist = false,
                                    std::string_view reason = "") -> bool {
         const auto result =
@@ -552,6 +552,11 @@ bool Instance::CreateDevice() {
     const bool has_pipeline_executable_properties =
         add_extension(VK_KHR_PIPELINE_EXECUTABLE_PROPERTIES_EXTENSION_NAME);
 
+    // Claudhar (0.1.9): asked for only with "Pace Frames to the Display" on, so that a
+    // device made with it off is the device 0.1.8 made.
+    display_timing = Settings::values.claudhar_display_pace.GetValue() &&
+                     add_extension(VK_GOOGLE_DISPLAY_TIMING_EXTENSION_NAME);
+
     const auto family_properties = physical_device.getQueueFamilyProperties();
     if (family_properties.empty()) {
         LOG_CRITICAL(Render_Vulkan, "Physical device reported no queues.");
@@ -576,11 +581,25 @@ bool Instance::CreateDevice() {
     }
 #endif
 
-    static constexpr std::array<f32, 1> queue_priorities = {1.0f};
+    // Claudhar (0.1.9): with "Present on a Separate Queue" on, up to two more queues of the
+    // same family, one per window. vkQueuePresentKHR and vkQueueSubmit want one thread at a
+    // time on a queue, so on the one queue a window's present held the lock the Vulkan worker
+    // needs for every submit: 0.1.8's log showed the worker waiting 51-124 ms for it at
+    // worst and about 2 ms of every frame in Xenoblade. With the setting off, or on a device
+    // with one queue, one queue is asked for as before. LibRetro has no windows of ours.
+    static constexpr std::array<f32, 3> queue_priorities = {1.0f, 1.0f, 1.0f};
+    u32 queue_count = 1;
+#ifndef HAVE_LIBRETRO
+    if (Settings::values.claudhar_present_queue.GetValue()) {
+        queue_count = std::min(family_properties[queue_family_index].queueCount,
+                               static_cast<u32>(queue_priorities.size()));
+    }
+#endif
+    window_queue_count = queue_count - 1;
 
     const vk::DeviceQueueCreateInfo queue_info = {
         .queueFamilyIndex = queue_family_index,
-        .queueCount = static_cast<u32>(queue_priorities.size()),
+        .queueCount = queue_count,
         .pQueuePriorities = queue_priorities.data(),
     };
 
@@ -749,6 +768,18 @@ bool Instance::CreateDevice() {
 
     graphics_queue = device->getQueue(queue_family_index, 0);
     present_queue = device->getQueue(queue_family_index, 0);
+    // Claudhar (0.1.9): see HasWindowQueues. One line per device made.
+    for (u32 i = 0; i < window_queue_count; ++i) {
+        window_queues[i] = device->getQueue(queue_family_index, 1 + i);
+    }
+    LOG_INFO(Render_Vulkan,
+             "Claudhar queues: the device has {} in the graphics family; the windows present on "
+             "{}; display timing {}",
+             family_properties[queue_family_index].queueCount,
+             window_queue_count == 0   ? "the graphics queue"
+             : window_queue_count == 1 ? "one queue of their own, shared"
+                                       : "a queue each",
+             display_timing ? "enabled" : "not enabled");
 
     CreateAllocator();
     return true;

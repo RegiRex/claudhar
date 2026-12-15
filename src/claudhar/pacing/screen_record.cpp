@@ -24,6 +24,7 @@ double Ms(ScreenRecord::Clock::duration time) {
 
 void ScreenRecord::NoteVBlank(bool model_sets_pace, CompletionPace::Shortened shortened_) {
     ++vblanks;
+    ++total_vblanks;
     model_vblanks += model_sets_pace;
     ++since_frame;
     shortened.count += shortened_.count;
@@ -60,6 +61,25 @@ void ScreenRecord::NotePresent(std::size_t window, Clock::time_point now) {
     }
 }
 
+void ScreenRecord::NoteCalls(std::size_t window, Clock::duration acquire, Clock::duration present) {
+    using std::chrono::milliseconds;
+    Presents& p = presents[std::min(window, WINDOWS - 1)];
+    p.calls.fetch_add(1, std::memory_order_relaxed);
+    p.acquire_sum.fetch_add(acquire.count(), std::memory_order_relaxed);
+    p.present_sum.fetch_add(present.count(), std::memory_order_relaxed);
+    p.acquire_over_4.fetch_add(acquire > milliseconds{4}, std::memory_order_relaxed);
+    p.present_over_2.fetch_add(present > milliseconds{2}, std::memory_order_relaxed);
+    p.present_over_4.fetch_add(present > milliseconds{4}, std::memory_order_relaxed);
+    p.present_over_8.fetch_add(present > milliseconds{8}, std::memory_order_relaxed);
+}
+
+void ScreenRecord::NotePaced(std::size_t window, DisplayPace::Counts counts) {
+    Presents& p = presents[std::min(window, WINDOWS - 1)];
+    p.paced.fetch_add(counts.paced, std::memory_order_relaxed);
+    p.late.fetch_add(counts.late, std::memory_order_relaxed);
+    p.restarts.fetch_add(counts.restarts, std::memory_order_relaxed);
+}
+
 void ScreenRecord::SkipGap() {
     for (Presents& p : presents) {
         p.last.store(0, std::memory_order_relaxed);
@@ -82,13 +102,28 @@ std::string ScreenRecord::TakeSummary() {
         const u32 over_40 = p.over_40.exchange(0, std::memory_order_relaxed);
         const u32 over_60 = p.over_60.exchange(0, std::memory_order_relaxed);
         const Clock::duration longest{p.longest.exchange(0, std::memory_order_relaxed)};
+        const u32 calls = p.calls.exchange(0, std::memory_order_relaxed);
+        const Clock::duration acquire{p.acquire_sum.exchange(0, std::memory_order_relaxed)};
+        const Clock::duration present{p.present_sum.exchange(0, std::memory_order_relaxed)};
+        const u32 acquire_over_4 = p.acquire_over_4.exchange(0, std::memory_order_relaxed);
+        const u32 present_over_2 = p.present_over_2.exchange(0, std::memory_order_relaxed);
+        const u32 present_over_4 = p.present_over_4.exchange(0, std::memory_order_relaxed);
+        const u32 present_over_8 = p.present_over_8.exchange(0, std::memory_order_relaxed);
+        const u32 paced = p.paced.exchange(0, std::memory_order_relaxed);
+        const u32 late = p.late.exchange(0, std::memory_order_relaxed);
+        const u32 restarts = p.restarts.exchange(0, std::memory_order_relaxed);
         if (i != 0 && count == 0) {
             continue; // No second screen in use.
         }
-        text +=
-            fmt::format("{} {} {} (gaps over 20 ms {}, over 40 ms {}, over 60 ms {}, "
-                        "longest {:.0f} ms)",
-                        i == 0 ? "" : ",", names[i], count, over_20, over_40, over_60, Ms(longest));
+        text += fmt::format("{} {} {} (gaps over 20 ms {}, over 40 ms {}, over 60 ms {}, "
+                            "longest {:.0f} ms; vkQueuePresentKHR {:.2f} ms each, over 2 ms {}, "
+                            "over 4 ms {}, over 8 ms {}; the wait for an image {:.2f} ms each, "
+                            "over 4 ms {}; given a display time {}, late for it {}, pacing "
+                            "restarted {})",
+                            i == 0 ? "" : ",", names[i], count, over_20, over_40, over_60,
+                            Ms(longest), calls ? Ms(present) / calls : 0.0, present_over_2,
+                            present_over_4, present_over_8, calls ? Ms(acquire) / calls : 0.0,
+                            acquire_over_4, paced, late, restarts);
     }
     text += fmt::format("; the model of the console's GPU time set the pace for {} VBlanks; "
                         "{} completions told early, by {:.1f} ms in all",

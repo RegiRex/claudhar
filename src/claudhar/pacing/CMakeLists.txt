@@ -9,6 +9,8 @@
 target_sources(video_core PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/completion_pace.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/completion_pace.h
+    ${CMAKE_CURRENT_SOURCE_DIR}/display_pace.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/display_pace.h
     ${CMAKE_CURRENT_SOURCE_DIR}/screen_record.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/screen_record.h
 )

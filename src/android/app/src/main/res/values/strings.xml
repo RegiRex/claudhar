@@ -41,6 +41,13 @@
     <!-- Claudhar: Settings::values.claudhar_merge_passes -->
     <string name="merge_passes">Merge Render Passes (experimental)</string>
     <string name="merge_passes_description">Keeps one render pass going when a game switches between drawing with and without its depth buffer on the same image, instead of ending the pass at each switch. May speed up scenes that are limited by the GPU, such as parts of Luigi\'s Mansion: Dark Moon. Turn it off if graphics look wrong.</string>
+
+    <!-- Claudhar: Settings::values.claudhar_present_queue -->
+    <string name="present_queue">Present on a Separate Queue (experimental)</string>
+    <string name="present_queue_description">Each screen hands its images to the display on a graphics queue of its own, so the renderer does not wait behind the display. May raise speed in turbo and smooth frame pacing. Takes effect when a game starts. Turn it off if a game crashes or shows a black screen.</string>
+    <!-- Claudhar: Settings::values.claudhar_display_pace -->
+    <string name="display_pace">Pace Frames to the Display (experimental)</string>
+    <string name="display_pace_description">At 100% speed or less with V-Sync on, tells the display when to show each image, so every frame stays on screen for the same number of refreshes. Has no effect in turbo. Takes effect when a game starts. Turn it off if the picture stutters or freezes.</string>
     <string name="prepare_before_start">Prepare graphics before starting</string>
     <string name="prepare_before_start_description">At the loading screen, build the graphics recorded in earlier sessions that the GPU driver has not built yet, as after a driver change or an update, so play starts at full speed. Otherwise they build in the background while you play. Applies at the next start.</string>
     <!-- Claudhar: the Phase 0 device probe on the home settings screen. -->
