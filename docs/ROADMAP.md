@@ -30,6 +30,15 @@ call even in Mailbox mode: the display skips images instead, guest rendering doe
 second screen's surface is not there yet; (4) why the display pace restarts and comes late
 as often as it does; (5) the model of the console's GPU time against Dark Moon's lab scene.
 
+0.1.10 (2026-12-15, not yet run on a device) carries (1) as the test setting "Skip Images
+the Display Cannot Show" and adds "Shader Build Threads". Found while building it: Dark
+Moon in turbo at 3x is GPU-bound (99% busy), so (1) is for Xenoblade's 199% plateau, and
+Dark Moon's floor needs less GPU work per frame: the long frames of a cold cache are heavy
+in ubershader draws (18% against 0.4% overall), which makes a leaner fragment fallback the
+next candidate. GPU-vertex ubershader pipelines cannot be made before play on a cold cache
+without `VK_EXT_graphics_pipeline_library`, which the Thor's system driver lacks. See
+[releases/0.1.10.md](releases/0.1.10.md).
+
 1. **Per-screen timing of the display call in the log.** `Claudhar longest:` in 0.1.8
    showed the Vulkan worker's longest chunks (51-124 ms) to be waits for the submit lock
    while a present thread sat in `vkQueuePresentKHR`. The log needs the count, the mean
