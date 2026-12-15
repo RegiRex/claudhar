@@ -248,6 +248,10 @@ private:
     std::atomic<s64> worker_busy_ns{0};
     std::atomic<s64> worker_submit_ns{0};
     std::atomic<s64> worker_lock_ns{0};
+    // Claudhar: the lock wait and submit time of the chunk being executed; only the thread
+    // that executes chunks touches them.
+    s64 chunk_lock_ns = 0;
+    s64 chunk_submit_ns = 0;
     std::jthread worker_thread;
     bool use_worker_thread;
 };

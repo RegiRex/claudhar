@@ -531,11 +531,15 @@ void PresentWindow::CopyToSwapchain(Frame* frame) {
         UNREACHABLE();
     }
 
+    // Claudhar (0.1.8): one clock read more per present splits the hold into the submit and
+    // vkQueuePresentKHR.
+    const auto submitted = std::chrono::steady_clock::now();
     swapchain.Present();
     // Claudhar: one more use of the clock read: the screen record times the images handed
     // to this window's display from one to the next.
     const auto presented = std::chrono::steady_clock::now();
     Claudhar::Diagnostics::Presents().NoteLockHeld(presented - locked);
+    Claudhar::Diagnostics::Longest().NotePresent(submitted - locked, presented - submitted);
     Claudhar::Pacing::Screen().NotePresent(emu_window.isSecondary() ? 1 : 0, presented);
 }
 

@@ -172,14 +172,20 @@ void Scheduler::WorkerThread(std::stop_token stop_token) {
             // (a chunk holds about a hundred draws), none for a command. Added while the
             // execution lock is held, so WaitWorker returns after it.
             const auto start = std::chrono::steady_clock::now();
+            chunk_lock_ns = chunk_submit_ns = 0;
             work->ExecuteAll(current_cmdbuf);
 
             // If the chunk was a submission, reallocate the command buffer.
             if (has_submit) {
                 AllocateWorkerCommandBuffers();
             }
-            worker_busy_ns.fetch_add(Nanoseconds(start, std::chrono::steady_clock::now()),
-                                     std::memory_order_relaxed);
+            const s64 busy = Nanoseconds(start, std::chrono::steady_clock::now());
+            worker_busy_ns.fetch_add(busy, std::memory_order_relaxed);
+            // Claudhar (0.1.8): the longest chunk of an interval with its own split, for the
+            // pauses the sums per frame do not explain. One uncontended lock per chunk.
+            Claudhar::Diagnostics::Longest().NoteChunk(std::chrono::nanoseconds{busy},
+                                                       std::chrono::nanoseconds{chunk_lock_ns},
+                                                       std::chrono::nanoseconds{chunk_submit_ns});
         }
 
         {
@@ -220,6 +226,8 @@ void Scheduler::SubmitExecution(vk::Semaphore signal_semaphore, vk::Semaphore wa
         const auto done = std::chrono::steady_clock::now();
         worker_lock_ns.fetch_add(Nanoseconds(start, locked), std::memory_order_relaxed);
         worker_submit_ns.fetch_add(Nanoseconds(locked, done), std::memory_order_relaxed);
+        chunk_lock_ns += Nanoseconds(start, locked);
+        chunk_submit_ns += Nanoseconds(locked, done);
     });
 
     master_semaphore->Refresh();

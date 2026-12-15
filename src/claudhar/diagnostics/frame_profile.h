@@ -48,6 +48,7 @@
 #include <atomic>
 #include <chrono>
 #include <cstddef>
+#include <mutex>
 #include <string>
 
 #include "common/common_types.h"
@@ -410,6 +411,54 @@ private:
 
 /// The present threads' longest times; see PresentTimes for who may call what.
 PresentTimes& Presents();
+
+/// The longest single pieces of work on the renderer's other threads, for the pauses whose
+/// cause the sums per frame do not show: on Turnip on the Thor the emulation thread waited
+/// 270-550 ms for the Vulkan worker a few times a minute (0.1.6) and no figure said whether
+/// the worker was then recording commands, waiting for the submit lock or inside
+/// vkQueueSubmit, nor whether the present thread that held the lock was in its own submit
+/// or in vkQueuePresentKHR.
+///
+/// The worker notes each chunk of commands it executed (a few per frame), a present thread
+/// each present; the emulation thread takes the summary once per log interval. One mutex,
+/// held for a few assignments: the chunk's three times have to come from the same chunk.
+class LongestWork {
+public:
+    using Clock = FrameProfile::Clock;
+
+    /// The Vulkan worker executed a chunk of commands in `time`, of which it waited `lock`
+    /// for the submit lock and spent `submit` ending its command buffer and in vkQueueSubmit.
+    void NoteChunk(Clock::duration time, Clock::duration lock, Clock::duration submit) {
+        std::scoped_lock guard{mutex};
+        if (time > chunk) {
+            chunk = time;
+            chunk_lock = lock;
+            chunk_submit = submit;
+        }
+    }
+
+    /// A present thread spent `submit` in its queue submit and `present` in
+    /// vkQueuePresentKHR, both under the submit lock.
+    void NotePresent(Clock::duration submit, Clock::duration present) {
+        std::scoped_lock guard{mutex};
+        present_submit = std::max(present_submit, submit);
+        present_call = std::max(present_call, present);
+    }
+
+    /// One line's text of the longest times since the last call, which starts them over.
+    [[nodiscard]] std::string TakeSummary();
+
+private:
+    std::mutex mutex;
+    Clock::duration chunk{};
+    Clock::duration chunk_lock{};
+    Clock::duration chunk_submit{};
+    Clock::duration present_submit{};
+    Clock::duration present_call{};
+};
+
+/// The process's longest work; see LongestWork for who may call what.
+LongestWork& Longest();
 
 /// Adds the time from its construction to its destruction to a phase. Emulation thread.
 class ScopedPhase {

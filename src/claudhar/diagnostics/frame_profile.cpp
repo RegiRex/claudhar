@@ -6,6 +6,7 @@
 // thread, once per log interval.
 
 #include <algorithm>
+#include <utility>
 #include <fmt/format.h>
 
 #include "claudhar/diagnostics/frame_profile.h"
@@ -27,6 +28,11 @@ FrameProfile& Profile() {
 PresentTimes& Presents() {
     static PresentTimes times;
     return times;
+}
+
+LongestWork& Longest() {
+    static LongestWork longest;
+    return longest;
 }
 
 FrameProfile::Clock::duration FrameProfile::GpuCommands(const Counters& counters) {
@@ -153,6 +159,23 @@ std::string FrameProfile::TakeThreadsSummary(u32 frames) const {
         Ms(now.worker_busy) / n, Ms(now.worker_submits) / n, Ms(now.worker_lock) / n,
         now.unfinished_submissions / n, longest(WaitFor::Gpu), longest(WaitFor::VulkanWorker),
         longest(WaitFor::PresentFrame), lock_held, acquire);
+}
+
+std::string LongestWork::TakeSummary() {
+    Clock::duration c, cl, cs, ps, pc;
+    {
+        std::scoped_lock guard{mutex};
+        c = std::exchange(chunk, {});
+        cl = std::exchange(chunk_lock, {});
+        cs = std::exchange(chunk_submit, {});
+        ps = std::exchange(present_submit, {});
+        pc = std::exchange(present_call, {});
+    }
+    return fmt::format(
+        "the Vulkan worker's longest chunk of commands {:.1f} ms, of that {:.1f} waiting for "
+        "the submit lock and {:.1f} in its queue submit; present threads under the submit "
+        "lock: longest queue submit {:.1f} ms, longest vkQueuePresentKHR {:.1f}",
+        Ms(c), Ms(cl), Ms(cs), Ms(ps), Ms(pc));
 }
 
 std::string FrameProfile::StallsSummary() const {

@@ -110,6 +110,20 @@ TEST_CASE("The frame line keeps its text and the commands line splits it", "[cla
     CHECK(profile.TakeThreadsSummary(897).ends_with(
         "longest hold of the submit lock 0.0 ms, longest image acquire 0.0"));
 
+    // The longest work is taken once, and a chunk's split stays with its chunk.
+    auto& longest = Claudhar::Diagnostics::Longest();
+    (void)longest.TakeSummary();
+    longest.NoteChunk(40ms, 30ms, 5ms);
+    longest.NoteChunk(300ms, 10ms, 280ms);
+    longest.NoteChunk(50ms, 45ms, 1ms);
+    longest.NotePresent(2ms, 60ms);
+    longest.NotePresent(7ms, 3ms);
+    CHECK(longest.TakeSummary() ==
+          "the Vulkan worker's longest chunk of commands 300.0 ms, of that 10.0 waiting for "
+          "the submit lock and 280.0 in its queue submit; present threads under the submit "
+          "lock: longest queue submit 7.0 ms, longest vkQueuePresentKHR 60.0");
+    CHECK(longest.TakeSummary().ends_with("longest vkQueuePresentKHR 0.0"));
+
     // The text the log scripts match, as 0.0.9-alpha with the split of "another target"
     // printed it for the same figures.
     CHECK(profile.TakeSummary(897, 10017ms) ==

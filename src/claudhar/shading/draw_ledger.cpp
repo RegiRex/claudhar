@@ -122,6 +122,7 @@ void DrawLedger::CountFrame(Clock::time_point now) {
             // that the first threads line reports this game's presents only.
             static_cast<void>(Diagnostics::Presents().TakeLongestLockHeld());
             static_cast<void>(Diagnostics::Presents().TakeLongestAcquire());
+            static_cast<void>(Diagnostics::Longest().TakeSummary());
             // The same for the screen record: its first line is of this game's frames.
             static_cast<void>(Pacing::Screen().TakeSummary());
             // A mark asked for before this renderer's first frame belongs to the loading
@@ -234,6 +235,8 @@ bool DrawLedger::LogPeriodically(std::chrono::seconds interval, Clock::time_poin
     LOG_INFO(Render_Vulkan, "Claudhar seconds: {}", seconds);
     LOG_INFO(Render_Vulkan, "Claudhar commands: {}", commands);
     LOG_INFO(Render_Vulkan, "Claudhar threads: {}", threads);
+    // Claudhar log line (0.1.8): the longest single pieces of work on those threads.
+    LOG_INFO(Render_Vulkan, "Claudhar longest: {}", Diagnostics::Longest().TakeSummary());
     // Claudhar log line, one per interval: the background builds that finished in it and the
     // ubershader's share of the draws in its long frames.
     LOG_INFO(Render_Vulkan, "Claudhar builds: {}", TakeBuildsSummary());
