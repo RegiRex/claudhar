@@ -25,6 +25,13 @@
 // Thor the waiting can move into presentation for a second at a time, and a stall followed
 // by the limiter's catch-up also leaves it little to wait, neither of which is a lack of room.
 //
+// Holding completions can cost more than the scaled work foretells: in Luigi's Mansion: Dark
+// Moon under turbo on the Thor, held completions filled the GPU from 61-85% of work, the
+// model was given the pace back within two seconds, and the two states took turns about
+// eight times a minute. So a return that fails also lowers the work it may be tried from,
+// to a share of the work the failed one was tried at; the bar climbs back a little with
+// every stretch, since the scene that failed does not last.
+//
 // All of it is called by the emulation thread only. Nothing here allocates or logs.
 
 #pragma once
@@ -91,6 +98,12 @@ private:
     /// next one needs twice as many stretches with room, up to MAX_STRETCHES.
     static constexpr u32 SETTLED = 8;
     static constexpr u32 MAX_STRETCHES = 128;
+    /// After a return that failed, the next is tried only from this share of the scaled work
+    /// the failed one was tried at.
+    static constexpr float AFTER_FAILED = 0.8f;
+    /// What the bar for a return climbs back towards ROOM in every stretch the model sets
+    /// the pace: from the lowest bar that is about a minute at full speed.
+    static constexpr float RECOVERY = 0.005f;
 
     /// What the game's frame rate would be with completions held: the rate it last had in
     /// that state, or else the next of the rates games aim for above the one it has now.
@@ -110,6 +123,8 @@ private:
     /// a return that could fail, so it counts as settled from the start.
     u32 held_stretches = SETTLED;
     float held_rate = 0.f; ///< Frames per VBlank in the last stretch held with room
+    float room = ROOM;     ///< The scaled work a return to holding completions is tried below
+    float tried_at = ROOM; ///< The scaled work the last return was tried at
     Shortened shortened{};
 };
 

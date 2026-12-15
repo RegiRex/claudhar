@@ -229,13 +229,55 @@ TEST_CASE("Claudhar completion pace waits longer after a return that failed",
     static_cast<void>(game.Stretch(0us, 15));
     REQUIRE(game.Stretch(0us, 15));
     CHECK(game.pace.ModelSetsPace());
-    // The same room as before now takes four stretches in a row. The rate with completions
-    // held is still unknown (they were never held with room), so it is guessed again.
+    // A return now takes four stretches in a row, and more room than the one that failed
+    // was tried from (see the next test). The rate with completions held is still unknown
+    // (they were never held with room), so it is guessed again.
     for (int i = 0; i < 3; ++i) {
-        CHECK_FALSE(game.Stretch(8000us, 10));
+        CHECK_FALSE(game.Stretch(10000us, 10));
     }
-    REQUIRE(game.Stretch(8000us, 10));
+    REQUIRE(game.Stretch(10000us, 10));
     CHECK_FALSE(game.pace.ModelSetsPace());
+}
+
+TEST_CASE("Claudhar completion pace asks for more room after a return that failed",
+          "[claudhar][pacing]") {
+    // 16 ms VBlanks: waiting 4 ms is 75% of work, 6 ms is 62.5%, 8 ms is 50%.
+    Game game;
+    static_cast<void>(game.pace.NoteVBlank(16ms, 0us, 0));
+    static_cast<void>(game.Stretch(0us, 30));
+    REQUIRE(game.Stretch(0us, 30)); // No room: the model sets the pace.
+    static_cast<void>(game.Stretch(4000us, 30));
+    REQUIRE(game.Stretch(4000us, 30)); // Tried from 75% of work...
+    static_cast<void>(game.Stretch(0us, 30));
+    REQUIRE(game.Stretch(0us, 30)); // ...and it failed at once.
+    REQUIRE(game.pace.ModelSetsPace());
+    // The same 75% is not tried again, however long it lasts here (the bar is at 60% and
+    // climbs half a point a stretch).
+    for (int i = 0; i < 16; ++i) {
+        CHECK_FALSE(game.Stretch(4000us, 30));
+    }
+    // Clearly more room is: 50% of work, after the four stretches the failure asks for.
+    std::optional<CompletionPace::Change> back;
+    for (int i = 0; i < 4 && !back; ++i) {
+        back = game.Stretch(8000us, 30);
+    }
+    REQUIRE(back);
+    CHECK_FALSE(back->model_sets_pace);
+
+    // The bar climbs back: after a failure from 75%, the same work is tried again in time.
+    Game later;
+    static_cast<void>(later.pace.NoteVBlank(16ms, 0us, 0));
+    static_cast<void>(later.Stretch(0us, 30));
+    REQUIRE(later.Stretch(0us, 30));
+    static_cast<void>(later.Stretch(4000us, 30));
+    REQUIRE(later.Stretch(4000us, 30));
+    static_cast<void>(later.Stretch(0us, 30));
+    REQUIRE(later.Stretch(0us, 30));
+    bool again = false;
+    for (int i = 0; i < 60 && !again; ++i) {
+        again = later.Stretch(4000us, 30).has_value();
+    }
+    CHECK(again);
 }
 
 TEST_CASE("Claudhar completion pace starts a stretch over after a pause", "[claudhar][pacing]") {

@@ -79,15 +79,19 @@ std::optional<CompletionPace::Change> CompletionPace::NoteVBlank(std::chrono::na
         change = for_change >= STRETCHES;
         if (change && held_stretches < SETTLED) {
             needed = std::min(needed * 2, MAX_STRETCHES);
+            // Holding cost more than the work foretold: try again only with more room.
+            room = std::min(room, tried_at * AFTER_FAILED);
         }
     } else {
         // The host's work grows with the frames the game makes; a game with no frames in the
         // stretch (a loading screen) tells nothing about that, and is scaled as a slow one.
         const float at_full_rate = work * std::max(1.f, FullRate(rate) / std::max(rate, 0.125f));
-        for_change = keeping_up && at_full_rate < ROOM ? for_change + 1 : 0;
+        room = std::min(ROOM, room + RECOVERY);
+        for_change = keeping_up && at_full_rate < room ? for_change + 1 : 0;
         change = for_change >= needed;
         if (change) {
             held_stretches = 0;
+            tried_at = at_full_rate;
         }
     }
     if (!change) {
