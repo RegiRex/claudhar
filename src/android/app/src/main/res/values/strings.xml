@@ -53,7 +53,7 @@
     <string name="skip_display_description">In turbo, when more images are finished than the display takes, only the newest is handed to it, so the game does not wait for the display. Every frame is still drawn. Has no effect at 100% speed or less.</string>
     <!-- Claudhar: Settings::values.claudhar_build_threads -->
     <string name="build_threads">Shader Build Threads (experimental)</string>
-    <string name="build_threads_description">How many threads build the game\'s own shaders in the background while the fallback shader draws. 0 lets the app choose (all cores but two). Takes effect when a game starts.</string>
+    <string name="build_threads_description">How many threads build the game\'s own shaders in the background while the fallback shader draws. Default lets the app choose (all cores but two). Takes effect when a game starts.</string>
     <string name="prepare_before_start">Prepare graphics before starting</string>
     <string name="prepare_before_start_description">At the loading screen, build the graphics recorded in earlier sessions that the GPU driver has not built yet, as after a driver change or an update, so play starts at full speed. Otherwise they build in the background while you play. Applies at the next start.</string>
     <!-- Claudhar: the Phase 0 device probe on the home settings screen. -->

@@ -1042,18 +1042,18 @@ class SettingsFragmentPresenter(
                     BooleanSetting.SKIP_DISPLAY.defaultValue
                 )
             )
-            // Claudhar (0.1.10): Settings::values.claudhar_build_threads; 0 is automatic.
+            // Claudhar (0.1.10): Settings::values.claudhar_build_threads. A list since 0.1.11,
+            // where the value 0 (the app chooses) reads "Default"; a slider showed it as "0".
             add(
-                SliderSetting(
+                SingleChoiceSetting(
                     editingSettings,
                     IntSetting.BUILD_THREADS,
                     R.string.build_threads,
                     R.string.build_threads_description,
-                    0,
-                    8,
-                    "",
+                    R.array.buildThreadsNames,
+                    R.array.buildThreadsValues,
                     IntSetting.BUILD_THREADS.key,
-                    IntSetting.BUILD_THREADS.defaultValue.toFloat()
+                    IntSetting.BUILD_THREADS.defaultValue
                 )
             )
             // Claudhar (0.0.6): two Azahar settings that change the size of the shaders the

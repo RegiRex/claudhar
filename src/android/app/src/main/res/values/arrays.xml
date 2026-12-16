@@ -719,4 +719,29 @@
         <item>1</item>
     </integer-array>
 
+    <!-- Claudhar: Settings::values.claudhar_build_threads; 0 lets the app choose -->
+    <string-array name="buildThreadsNames">
+        <item>@string/slider_default</item>
+        <item>1</item>
+        <item>2</item>
+        <item>3</item>
+        <item>4</item>
+        <item>5</item>
+        <item>6</item>
+        <item>7</item>
+        <item>8</item>
+    </string-array>
+
+    <integer-array name="buildThreadsValues">
+        <item>0</item>
+        <item>1</item>
+        <item>2</item>
+        <item>3</item>
+        <item>4</item>
+        <item>5</item>
+        <item>6</item>
+        <item>7</item>
+        <item>8</item>
+    </integer-array>
+
 </resources>

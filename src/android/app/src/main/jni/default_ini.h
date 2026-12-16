@@ -172,7 +172,7 @@ static const char* android_config_default_file_content = (BOOST_HANA_STRING(R"(
 
 # Claudhar: the number of threads that build specialized pipelines in the background.
 # Takes effect when a game starts; for testing
-# 0 (default): all hardware threads but two, 1-8: that many
+# 0 (default): the app chooses (all hardware threads but two), 1-8: that many
 )") DECLARE_KEY(claudhar_build_threads) BOOST_HANA_STRING(R"(
 
 # Resolution scale factor
