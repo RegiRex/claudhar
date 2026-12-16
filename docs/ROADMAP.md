@@ -81,8 +81,9 @@ we keep off in our tests. The owner also saw small picture errors in RF.
 
 The owner's decision: Claudhar goes on, never skipping a draw by default, and takes the RF
 features below. The head-to-head with RF comes with 0.1.11: the same scene and
-resolution, both caches cold, RF with async shaders on so its stand-in runs, timed by
-Android itself (SurfaceFlinger's per-app frame statistics), then a round with Claudhar
+resolution, both caches cold, RF with async shaders on so its stand-in runs and realtime
+audio off, and RF's settings opened once in the game before each run (its turbo only takes
+hold after that), timed by Android itself (SurfaceFlinger's per-app frame statistics), then a round with Claudhar
 on RF's Turnip.
 
 ## Next builds, in order (set by the owner on 2026-12-16)
