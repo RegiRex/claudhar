@@ -2,7 +2,8 @@
 
 The working plan from one build to the next. [PLAN.md](PLAN.md) is the original design;
 this file is what is queued now and why. Results of each build's device test are in its
-notes under [releases/](releases/). Last updated 2026-12-15, after the Thor test of 0.1.8.
+notes under [releases/](releases/). Last updated 2026-12-16, after going through Azahar RF
+with the owner.
 
 ## Goals set by the owner
 
@@ -13,6 +14,9 @@ notes under [releases/](releases/). Last updated 2026-12-15, after the Thor test
 - Xenoblade in turbo at 4x: a floor of 150%. Met in combat (162%), the open world (165%)
   and Colony 9 (167%); missed in seven seconds of the intro cutscene (lowest 123%).
 - Sound follows the picture: "Enable Realtime Audio" stays off on the test device.
+- Every draw is drawn, exactly, by default. Anything that trades that for speed (Coarse
+  Fallback Shading, Leave Out Unseen Work) is a setting, so stronger devices keep the
+  exact path.
 - Every tested build is published, and its device results go into its release notes and
   onto its GitHub release page.
 
@@ -57,21 +61,85 @@ once per game frame with each `vkQueuePresentKHR` taking up to 8.6-8.9 ms. Untes
 reading: the two presents each wait for a refresh. Item 1 is there to confirm or refute
 it; Colony 9 would be near 265% without that wait.
 
-## After 0.1.9, in order
+## What Azahar RF's run on the Thor showed (2026-12-16)
 
-1. **Fallback vertex shading off the emulation thread.** While a specialized pipeline is
-   built, the fallback's vertices are shaded on the CPU on the thread that runs the game.
-   Test: the first fight of Fire Emblem on a cold cache in turbo, which falls from 500%
-   to 99% for three seconds (577 ms of fallback shading in ten seconds). Options: spread
-   the shading across cores, or have the GPU-vertex fallback ready sooner.
-2. **Sonic's GPU command time.** 4.6 ms of each 12.3 ms frame on the emulation thread
-   (Xenoblade: 1.6 ms), with about 2 texture copies and 5 blits a frame. Profile first.
-3. **Xenoblade's draw area changes inside a pass**, 40-450 a frame. Cost not known;
-   measure before changing anything.
-4. **GPU-bound scenes**: Dark Moon's Ghost-Moon stretch and five seconds of Xenoblade's
-   intro at 4x. Merge Render Passes removed the passes (24-59 a frame to 4-8) for 5-9%.
-   What is left needs a look at what those frames draw.
-5. **A leaner fragment fallback shader.** Needs measuring; not a requirement.
+Azahar RF (rfandango/azahar-rf, 333d9c782) has the same kind of fallback as ours, a
+"stand-in" ubershader. It makes one only with `VK_EXT_graphics_pipeline_library` and
+asynchronous shader building, so on RF's built-in Turnip and not on the Thor's system
+driver. It shades the stand-in once per console pixel, still leaves out draws it cannot
+stand in for and GPU work it judges unseen, and makes some full-screen draws wait for
+their pipeline.
+
+The owner tried it on the Thor. RF's own log (`Roms/n3ds/log/azahar_log.txt` there) shows
+that run was not yet a like-for-like test: "Async shader compilation" was off in RF's
+settings, so the stand-in never ran ("asked for, not possible here") and RF stopped the
+game to build every new shader; Dark Moon ran at 2x (ours at 3x) with RF's 120 FPS mod;
+every session used RF's Turnip v53. Dark Moon hitched at the same moments in both apps,
+most likely the moments new shaders appear: RF waited there, we drew with the ubershader.
+Xenoblade at 4x would not turbo in RF, whose log has the GPU 93% busy there (ours held
+floors of 162-167% at 4x in 0.1.8). The owner also saw small picture errors in RF.
+
+The owner's decision: Claudhar goes on, never skipping a draw by default, and takes the RF
+features below. The head-to-head with RF comes with 0.1.11: the same scene and
+resolution, both caches cold, RF with async shaders on so its stand-in runs, timed by
+Android itself (SurfaceFlinger's per-app frame statistics), then a round with Claudhar
+on RF's Turnip.
+
+## Next builds, in order (set by the owner on 2026-12-16)
+
+First the 0.1.10 test, in turbo on a cold cache: Xenoblade's Colony 9 with "Skip Images
+the Display Cannot Show", and Dark Moon's cutscene with "Shader Build Threads" at 2 and 8.
+
+**0.1.11**
+
+1. **Coarse Fallback Shading**, a setting (the owner: "a must have"). Draws on the
+   ubershader are shaded once per console pixel (2x2 at 2x and 3x, 4x4 at 4x) through
+   `VK_KHR_fragment_shading_rate`, which the Thor's system driver has. Only fallback draws,
+   only while their own pipeline builds; every draw is still drawn. Test: Dark Moon's
+   cold-cache floor at 3x. If that is not enough, RF's cheaper stand-in lighting is next.
+2. **Bottom Screen Resolution** from RF (1cef3c186, 50077da16, c85ba08a4, d0dea6feb): the
+   bottom screen at its own, lower scale. Dark Moon at 3x is GPU-bound.
+3. **RF's crash fix for compressed games** (dc8b0fdfe) and **its save state fixes**
+   (2e065be85, ab3dfda8e, 6541eb5d2, 5d11ef229, c3f4f51c1).
+4. The crash at start when the second screen's surface is not there yet (0.1.9, log kept),
+   if it can be made safe without a way to cause it on purpose.
+5. The head-to-head with RF, set up as above.
+
+**0.1.12**
+
+6. **Frame-rate and 16:9 mods** from RF (890abd2c4 and its follow-ups, and the 16:9 top
+   screen layout): the per-game code patches RF ships (Dark Moon 120, Fire Emblem 60, 120
+   and 16:9, about 40 games), matched to a game by its code hash and turned on by
+   themselves when a setting allows. A mod makes a game draw two to four times the frames,
+   so each test run records whether one was on. Check where each mod comes from before
+   shipping it.
+7. **GPU driver downloads** on the GPU driver settings page: the releases of known driver
+   repositories (RF's "Turnip for Azahar" and others the owner picks), installed in one
+   tap. RF has no such feature; its Turnip is built into its app.
+
+**0.1.13**
+
+8. **Pipeline libraries where the driver has them**, a setting (Turnip has them, the
+   Thor's system driver does not): the ubershader's half built before play and linked to
+   each game vertex shader in about a millisecond, so no ubershader pipeline is built
+   during play even on a cold cache, and game pipelines linked from parts.
+9. **Dynamic resolution** from RF (off by default there). The owner will not use it, but
+   Claudhar has none.
+
+**Later, each measured first**
+
+10. RF's cheaper emulation thread (it claims 15-21% less work in Xenoblade and Dark Moon
+    on a Snapdragon 865) and its shader build changes (SPIR-V vertex shaders written
+    directly, shorter vertex shaders, no repeated builds).
+11. Fallback vertex shading off the emulation thread: Fire Emblem's first fight on a cold
+    cache falls from 500% to 99% for three seconds (577 ms of fallback shading in ten).
+12. Sonic's GPU command time (4.6 ms of a 12.3 ms frame), Xenoblade's 40-450 draw-area
+    changes a frame inside a pass, the GPU-bound scenes, the display pace's restarts and
+    late frames, and the model of the console's GPU time.
+13. **Leave Out Unseen Work**, only ever opt-in and off by default: RF's rules that drop
+    GPU work they judge unseen. The owner does not trust it by default. It needs the
+    premier rule in AGENTS.md amended for opt-in settings first, and its own counters,
+    apart from `skipped`.
 
 ## Settings to decide
 
@@ -79,6 +147,7 @@ it; Colony 9 would be near 265% without that wait.
   picture (Dark Moon, Fire Emblem, Xenoblade, Sonic); only Dark Moon gains. Keep it off
   by default until more games have run with it.
 
-## Not run yet on 0.1.8
+## Not run yet
 
+- 0.1.10, all of it.
 - Dark Moon at 4x, and the games at normal speed with turbo off.
