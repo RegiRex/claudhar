@@ -76,8 +76,8 @@ settings, so the stand-in never ran ("asked for, not possible here") and RF stop
 game to build every new shader; Dark Moon ran at 2x (ours at 3x) with RF's 120 FPS mod;
 every session used RF's Turnip v53. Dark Moon hitched at the same moments in both apps,
 most likely the moments new shaders appear: RF waited there, we drew with the ubershader.
-Xenoblade at 4x would not turbo in RF, whose log has the GPU 93% busy there (ours held
-floors of 162-167% at 4x in 0.1.8). The owner also saw small picture errors in RF.
+Xenoblade would not turbo in RF until the owner turned off its realtime audio, the setting
+we keep off in our tests. The owner also saw small picture errors in RF.
 
 The owner's decision: Claudhar goes on, never skipping a draw by default, and takes the RF
 features below. The head-to-head with RF comes with 0.1.11: the same scene and
