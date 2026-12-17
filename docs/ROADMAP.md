@@ -112,12 +112,17 @@ owner's points of 2026-12-16:
   since a lower base frame rate leaves more room for turbo in some games.
 - **Turbo up to 1000%**: our slider (202a19883) where RF's stops at 400%, and turbo's speed
   saved under `[Renderer]`, where the native code reads it (fc82ff515); RF still saves it
-  under `[Core]`.
+  under `[Core]`. Ported after 0.1.12, for the next build.
 - **Turbo that works from the first press.** In RF it only takes hold once the in-game
   menu has been opened. Its log of 2026-12-16 shows the swapchain made in Fifo mode at
-  60 Hz and changed to Mailbox only with a later surface change; that is the first lead.
+  60 Hz and changed to Mailbox only with a later surface change. The RF build run that
+  night (333d9c782) lacks RF's own "Fix turbo speed" (7485073bc), which makes the
+  swapchain anew in Mailbox mode as soon as the speed limit crosses 100%; Claudhar's base
+  (b4888ba34) has it. To be checked on the Thor with 0.1.12.
 - **Realtime audio only when slow** (94a8900e9, 7f31de483): realtime audio applies only
-  below full speed, so it does not hold turbo back as it did in RF's Xenoblade run.
+  below full speed, so it does not hold turbo back as it did in RF's Xenoblade run. Ported
+  after 0.1.12 for the next build, on by default since RF turns realtime audio on by
+  default; the desktop check box is left out.
 
 Each other 0.1.x setting comes over
 only if it beats RF's own way on the Thor: Shader Build Threads, Skip Images the Display
