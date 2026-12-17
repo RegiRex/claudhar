@@ -891,7 +891,17 @@ double System::GetStableFrameTimeScale() {
         std::chrono::duration<double>(now - audio_time_scale_updated).count(), LONGEST_STEP);
     audio_time_scale_updated = now;
 
-    const double wanted = std::clamp(1.0 / frame_limiter.GetEmulationSpeed(), 0.1, HIGHEST);
+    double wanted = std::clamp(1.0 / frame_limiter.GetEmulationSpeed(), 0.1, HIGHEST);
+    // Claudhar: Realtime Audio Only When Slow. A scale under 1 means the game runs faster than a
+    // real 3DS, and realtime audio would hold its sound, and a cutscene waiting on it, to 1x.
+    // Above a 100% limit (turbo, or 0 for none) sound follows the game instead. At a 100% limit
+    // the scale keeps its small swings both ways, as in RF.
+    if (wanted < 1.0 && Settings::values.realtime_audio_slow_only.GetValue()) {
+        const double limit = Settings::GetFrameLimit();
+        if (limit == 0 || limit > 100) {
+            wanted = 1.0;
+        }
+    }
     double scale = audio_time_scale.load(std::memory_order_relaxed);
     scale = wanted > scale ? std::min(wanted, scale + RISE_PER_SECOND * elapsed) : wanted;
     audio_time_scale.store(scale, std::memory_order_relaxed);

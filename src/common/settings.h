@@ -738,6 +738,12 @@ struct Values {
     SwitchableSetting<AudioEmulation> audio_emulation{AudioEmulation::HLE, Keys::audio_emulation};
     SwitchableSetting<bool> enable_audio_stretching{false, Keys::enable_audio_stretching};
     SwitchableSetting<bool> enable_realtime_audio{true, Keys::enable_realtime_audio};
+    /// Claudhar: Realtime Audio Only When Slow. With realtime audio on, it keeps sound at full
+    /// speed only while the game runs slower than a real 3DS; above full speed (turbo, or no
+    /// limit) sound follows the game, so a cutscene that waits for its voice track is not held to
+    /// 1x. On by default: RF has realtime audio on by default, and it held Xenoblade's turbo
+    /// back on the Thor (2026-12-16). Ported from Claudhar 0.1.x (94a8900e9), where it was off.
+    SwitchableSetting<bool> realtime_audio_slow_only{true, Keys::realtime_audio_slow_only};
     SwitchableSetting<float, true> volume{1.f, 0.f, 1.f, Keys::volume};
     Setting<AudioCore::SinkType> output_type{AudioCore::SinkType::Auto, Keys::output_type};
     Setting<std::string> output_device{"Auto", Keys::output_device};

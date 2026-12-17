@@ -126,6 +126,7 @@ foreach(KEY IN ITEMS
     "audio_emulation"
     "enable_audio_stretching"
     "enable_realtime_audio"
+    "realtime_audio_slow_only" # Claudhar: Realtime Audio Only When Slow
     "volume"
     "output_type"
     "output_device"

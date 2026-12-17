@@ -118,6 +118,13 @@ enum class BooleanSetting(
         false
     ),
     ENABLE_REALTIME_AUDIO(SettingKeys.enable_realtime_audio(), CitraSettings.SECTION_AUDIO, true),
+
+    // Claudhar: realtime audio only below full speed, under Enable Realtime Audio
+    REALTIME_AUDIO_SLOW_ONLY(
+        SettingKeys.realtime_audio_slow_only(),
+        CitraSettings.SECTION_AUDIO,
+        true
+    ),
     SIMULATE_HEADPHONES_PLUGGED(
         SettingKeys.simulate_headphones_plugged(),
         CitraSettings.SECTION_AUDIO,
