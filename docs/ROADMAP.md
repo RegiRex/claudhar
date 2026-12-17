@@ -105,9 +105,9 @@ on the Adreno 610) are checked against the exactness rule, and the stand-in's co
 shading, one fragment for a square of pixels, becomes the "Coarse Fallback Shading" setting
 where the GPU can shade coarsely. Speedups that draw the same picture stay on.
 
-**R3. What Claudhar has and RF lacks.** Per-game GPU drivers (`config/drivers.ini`), GPU
-driver downloads (item 7 below), and our log lines and test tools fitted to RF's. The
-owner's points of 2026-12-16:
+**R3. What Claudhar has and RF lacks.** Per-game GPU drivers (`config/drivers.ini`; in
+0.2.2, with the owner's Quick Settings page), GPU driver downloads (item 7 below), and our
+log lines and test tools fitted to RF's. The owner's points of 2026-12-16:
 
 - **Frame-rate mods on by themselves**, on by default: a game gets its mod when it starts.
   A setting turns that off, and each game's own choice stays, including no mod at all,
