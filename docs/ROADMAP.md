@@ -2,8 +2,74 @@
 
 The working plan from one build to the next. [PLAN.md](PLAN.md) is the original design;
 this file is what is queued now and why. Results of each build's device test are in its
-notes under [releases/](releases/). Last updated 2026-12-16, after going through Azahar RF
-with the owner.
+notes under [releases/](releases/). Last updated 2026-12-16 (evening), when the owner and
+Claude decided to rebuild Claudhar on Azahar RF's code.
+
+## Rebuilding on Azahar RF (decided 2026-12-16)
+
+**What the night's runs showed.** On the Thor's system driver at 4x, Dark Moon's opening
+ran at 104% on average in Claudhar 0.1.10 (cold cache, GPU 99% busy, about 16 ms of GPU
+work a game frame, 25 ms in the slowest stretch). Azahar RF (rfandango/azahar-rf,
+333d9c782) ran the same scene on the same driver at 264-418%, its own log giving 2.3-6.2
+ms of GPU work a game frame: a third to a quarter of ours, with the same layout and
+filters (and right-eye rendering left on, where ours is off). The gap is in the renderer both took from
+Azahar, which RF has reworked (compressed images, depth not stored when nothing reads it,
+passes that do not load what a clear covers), not in shader building. RF's picture matched
+ours; the owner had misremembered an error in its moon. Claudhar's picture matched a real
+3DS run beside it. With RF's cache cold, though, its stand-in cannot run on the system driver (no
+`VK_EXT_graphics_pipeline_library`), so RF leaves out every draw whose pipeline is not
+built (`PipelineCache::BindPipeline` fails and the draw is dropped; the owner saw many go
+missing) and makes small full-screen draws wait (51 waits, up to 36 ms, while it built
+1,796 pipelines in 75 seconds). Claudhar dropped no draw and waited for no build in either
+of its runs. RF also froze when the game was closed after that cold run (Android's "not
+responding", the app at 355% CPU); logs are with the test logs of 2026-12-16.
+
+**The decision.** Claudhar is rebuilt on RF's code: RF's renderer and features, with
+Claudhar's rule on top: every draw is drawn, on every driver, and none waits for a build.
+Claudhar's own history (the 0.1.x line, on Azahar 2126.2) stays on `main`.
+
+**R0. RF as the base, changed only in name.** A branch from RF's `experimental` at a
+pinned commit, with Claudhar's identity: application ID `io.github.regirex.claudhar.app`,
+the owner's signing key and pinned certificate (so it installs over 0.1.x), the Claudhar
+name, our CI workflow (APK and C++ tests), RF's update check pointed at our releases, and
+AGENTS.md and the docs. Our history shares no commits with RF's (it began as a snapshot),
+so the branch starts from RF's history. Measured against RF itself on the Thor, Dark Moon
+cold and warm, system driver and Turnip v53: the same speed and the same dropped draws.
+
+**R1. No draw left out, none waited for.** The fragment ubershader is brought up to RF's
+fragment shader generator, which RF has changed (ETC1 textures decoded in the shader, a
+draw's own pixels read through input attachments, W-buffer depth from the vertex stage,
+lighting), and proved with claudhar-ubershader-check on the Thor. Then it draws at each
+place RF leaves a draw out or makes it wait: no pipeline and no stand-in (vertices shaded
+on the CPU, through the pass-through vertex shader), a vertex shader still being written,
+draws RF's stand-in does not know, and the small full-screen draws RF waits for. Every log
+shows RF's left-out and waited-for counts and our `compile_waits` and `skipped` at 0. Then
+the head-to-head on a cold cache: speed, frames over 50 ms, and draws dropped.
+
+**R2. RF's shortcuts become settings.** Whatever changes what is drawn is off by default:
+replaying unchanged command lists in place of drawing them (a9c956ba9) becomes "Leave Out
+Repeated Work", RF's own reduced modes for weak GPUs (half-scale targets and skipped lights
+on the Adreno 610) are checked against the exactness rule, and RF's stand-in, shaded once
+per console pixel, becomes the "Coarse Fallback Shading" setting where the driver can run
+it. Speedups that draw the same picture stay on.
+
+**R3. What Claudhar has and RF lacks.** Per-game GPU drivers (`config/drivers.ini`), GPU
+driver downloads (item 7 below), frame-rate mods turned on by themselves per game (item
+6), and our log lines and test tools fitted to RF's. Each other 0.1.x setting comes over
+only if it beats RF's own way on the Thor: Shader Build Threads, Skip Images the Display
+Cannot Show (RF already paces images to the VBlank), Pace Frames, Present on a Separate
+Queue, Merge Render Passes, Reuse Surface Images, Prepare Before Start.
+
+**R4. Keeping up with RF.** RF made 189 commits in its first month apart from Azahar, 22,000
+lines of them in the Vulkan renderer. Its `experimental` branch is merged into ours on a
+schedule; our code stays in `src/claudhar/`, with `Claudhar:` marks in RF's files, so each
+merge stays small. Nothing is ever pushed to rfandango/azahar-rf.
+
+Of the queue below, RF's code already brings Bottom Screen Resolution (2), the crash and
+save state fixes (3), the frame-rate and 16:9 mods without the per-game automation (6),
+pipeline libraries on Turnip as its stand-in (8), dynamic resolution (9), and the cheaper
+emulation thread and shader building (10). The first build of the new line is the next
+alpha.
 
 ## Goals set by the owner
 
@@ -77,10 +143,11 @@ game to build every new shader; Dark Moon ran at 2x (ours at 3x) with RF's 120 F
 every session used RF's Turnip v53. Dark Moon hitched at the same moments in both apps,
 most likely the moments new shaders appear: RF waited there, we drew with the ubershader.
 Xenoblade would not turbo in RF until the owner turned off its realtime audio, the setting
-we keep off in our tests. The owner also saw small picture errors in RF.
+we keep off in our tests. The owner also saw small picture errors in RF (withdrawn the
+same evening: he had misremembered).
 
-The owner's decision: Claudhar goes on, never skipping a draw by default, and takes the RF
-features below. The head-to-head with RF comes with 0.1.11: the same scene and
+The owner's decision then: Claudhar goes on, never skipping a draw by default, and takes the
+RF features below. Later that evening it became the rebuild on RF's code described above. The head-to-head with RF comes with 0.1.11: the same scene and
 resolution, both caches cold, RF with async shaders on so its stand-in runs and realtime
 audio off, and RF's settings opened once in the game before each run (its turbo only takes
 hold after that), timed by Android itself (SurfaceFlinger's per-app frame statistics), then a round with Claudhar
@@ -88,8 +155,12 @@ on RF's Turnip.
 
 ## Next builds, in order (set by the owner on 2026-12-16)
 
-First the 0.1.10 test, in turbo on a cold cache: Xenoblade's Colony 9 with "Skip Images
-the Display Cannot Show", and Dark Moon's cutscene with "Shader Build Threads" at 2 and 8.
+This queue was for Claudhar on Azahar 2126.2. The rebuild on RF replaces it; its items stay
+here for what RF does not bring, as listed at the end of that section.
+
+The 0.1.10 test ran on the system driver only (Dark Moon at 4x with Shader Build Threads at
+Default and 2; see [releases/0.1.10.md](releases/0.1.10.md)) and stopped there for the
+rebuild.
 
 **0.1.11**
 
@@ -150,5 +221,6 @@ the Display Cannot Show", and Dark Moon's cutscene with "Shader Build Threads" a
 
 ## Not run yet
 
-- 0.1.10, all of it.
-- Dark Moon at 4x, and the games at normal speed with turbo off.
+- 0.1.10's Shader Build Threads at 8, Skip Images the Display Cannot Show, and the Turnip
+  v27 and v53 rounds, dropped for the rebuild.
+- The games at normal speed with turbo off.
