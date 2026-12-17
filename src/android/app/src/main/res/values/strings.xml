@@ -383,6 +383,11 @@
     <string name="mods_for_version">For %1$s.</string>
     <string name="mods_needs_120hz">Needs a screen that refreshes at 120 Hz.</string>
     <string name="mods_credit">Credit: %1$s</string>
+    <!-- Claudhar: Automatic Frame-Rate Mods (BooleanSetting.AUTO_FPS_MODS) -->
+    <string name="claudhar_auto_fps_mods">Automatic Frame-Rate Mods</string>
+    <string name="claudhar_auto_fps_mods_description">A game with built-in frame-rate mods uses the fastest one the screen can show, unless one, or none, is chosen on that game\'s Mods screen. Off, games use only the mods ticked there. Takes effect when a game starts.</string>
+    <string name="claudhar_mods_automatic">Automatic</string>
+    <string name="claudhar_mods_automatic_description">The fastest frame-rate mod this screen can show: %1$s, if it was made for this version of the game. Tick one below to use it instead, or untick this for none.</string>
     <string name="texture_sampling_name">Texture Sampling</string>
     <string name="texture_sampling_description">Overrides the sampling filter used by games. This can be useful in certain cases with poorly behaved games when upscaling. If unsure, set this to Game Controlled.</string>
     <string name="use_skip_duplicate_frames">Skip Presenting Duplicate Frames</string>

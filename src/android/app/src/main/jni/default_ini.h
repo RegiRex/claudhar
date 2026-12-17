@@ -15,6 +15,8 @@ namespace DefaultINI {
 constexpr std::array android_config_omitted_keys = {
     Settings::Keys::fps_mod,       // Per game only, written by the Mods screen
     Settings::Keys::external_mods, // Per game only, written by the Mods screen
+    // Claudhar: Automatic Frame-Rate Mods, read by the app, which tells the core its pick
+    Settings::Keys::claudhar_auto_fps_mods,
     Settings::Keys::enable_gamemode,
     Settings::Keys::use_custom_storage,
     Settings::Keys::init_time_offset,

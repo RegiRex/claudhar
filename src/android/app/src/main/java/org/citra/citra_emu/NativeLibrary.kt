@@ -1,6 +1,7 @@
 // Copyright 2023-2026 Citra Emulator Project / Azahar Emulator Project
 // Licensed under GPLv3 or any later version
 // Refer to the LICENSE.txt file included.
+// Modified by the Claudhar Project in 2026; changes are marked "Claudhar:".
 
 package org.citra.citra_emu
 
@@ -318,6 +319,12 @@ object NativeLibrary {
 
     /** Where the app's built-in mods are unpacked (BundledMods), for the core */
     external fun setBundledModsRoot(root: String)
+
+    /**
+     * Claudhar: the frame-rate mod Automatic Frame-Rate Mods picked for the game about to start
+     * (its title, and the mod's folder; "": none), for the core
+     */
+    external fun setAutomaticFpsMod(titleId: Long, modId: String)
 
     /**
      * A notice from the last boot for the user (a chosen built-in mod left out, and why), once;

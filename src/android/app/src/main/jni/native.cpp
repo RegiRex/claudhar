@@ -1,6 +1,7 @@
 // Copyright 2019-2026 Citra Emulator Project / Azahar Emulator Project
 // Licensed under GPLv3 or any later version
 // Refer to the LICENSE.txt file included.
+// Modified by the Claudhar Project in 2026; changes are marked "Claudhar:".
 
 #include <algorithm>
 #include <chrono>
@@ -1493,6 +1494,13 @@ void JNICALL Java_org_citra_citra_1emu_NativeLibrary_setBundledModsRoot(JNIEnv* 
                                                                         [[maybe_unused]] jobject obj,
                                                                         jstring root) {
     FileSys::BundledMods::SetRoot(GetJString(env, root));
+}
+
+// Claudhar: Automatic Frame-Rate Mods' pick for the game about to start, on the UI thread
+// (FileSys::BundledMods::SetAutomatic)
+void JNICALL Java_org_citra_citra_1emu_NativeLibrary_setAutomaticFpsMod(
+    JNIEnv* env, [[maybe_unused]] jobject obj, jlong title_id, jstring mod_id) {
+    FileSys::BundledMods::SetAutomatic(static_cast<u64>(title_id), GetJString(env, mod_id));
 }
 
 jstring JNICALL Java_org_citra_citra_1emu_NativeLibrary_takeBundledModNotice(

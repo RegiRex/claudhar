@@ -1,6 +1,7 @@
 // Copyright Azahar Emulator Project
 // Licensed under GPLv2 or any later version
 // Refer to the license.txt file included.
+// Modified by the Claudhar Project in 2026; changes are marked "Claudhar:".
 
 #include <algorithm>
 #include <array>
@@ -28,6 +29,9 @@ std::mutex mutex;
 std::string root;
 std::string notice;
 std::atomic<u32> refresh_multiplier{1};
+/// Claudhar: the game and frame-rate mod that Automatic Frame-Rate Mods picked (see SetAutomatic)
+u64 automatic_title = 0;
+std::string automatic_id;
 
 /// Where in the extended header the .bss size is (left out of the header's check: the mod
 /// raises it itself)
@@ -372,6 +376,12 @@ void SetRoot(std::string new_root) {
     }
 }
 
+void SetAutomatic(u64 title_id, std::string id) {
+    std::scoped_lock lock{mutex};
+    automatic_title = title_id;
+    automatic_id = std::move(id);
+}
+
 Use Begin(u64 program_id, const ExHeader_Header& exheader, std::span<const u8> code) {
     std::scoped_lock lock{mutex};
     refresh_multiplier = 1;
@@ -396,6 +406,15 @@ Use Begin(u64 program_id, const ExHeader_Header& exheader, std::span<const u8> c
         if (!id.empty() && std::ranges::find(requested, id) == requested.end()) {
             requested.push_back(std::move(id));
         }
+    }
+    // Claudhar: Automatic Frame-Rate Mods' pick goes first, where a frame-rate mod named in the
+    // setting would be; the frontend picks one only when the setting names none
+    const std::string automatic = automatic_title == title_id ? automatic_id : std::string{};
+    if (!automatic.empty() && std::ranges::find(requested, automatic) == requested.end()) {
+        LOG_INFO(Loader,
+                 "Claudhar: built-in mod {} for {:016X} picked by Automatic Frame-Rate Mods",
+                 automatic, title_id);
+        requested.insert(requested.begin(), automatic);
     }
     if (wide_active) {
         // When 16:9 top screen is active (global or per-game), always include any matching 16:9
@@ -450,9 +469,12 @@ Use Begin(u64 program_id, const ExHeader_Header& exheader, std::span<const u8> c
                         "Built-in mod {} ({}) left out: made for another version of {:016X} "
                         "(header {}, code {}, the mod's {})",
                         id, name, title_id, actual, actual_code, match.primary_expected);
-            left_out.push_back(fmt::format("{} was not used: it is for another version of this "
-                                           "game (region, revision or update data).",
-                                           name));
+            // Claudhar: none for the automatic pick, which the user did not choose
+            if (id != automatic) {
+                left_out.push_back(fmt::format("{} was not used: it is for another version of "
+                                               "this game (region, revision or update data).",
+                                               name));
+            }
             continue;
         }
         const u32 bss = match.bss;

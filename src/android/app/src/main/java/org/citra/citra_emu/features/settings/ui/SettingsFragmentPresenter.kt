@@ -306,6 +306,17 @@ class SettingsFragmentPresenter(
                     IntSetting.TURBO_LIMIT.defaultValue.toFloat()
                 )
             )
+            // Claudhar: Automatic Frame-Rate Mods, which a game's Mods screen can override
+            add(
+                SwitchSetting(
+                    editingSettings,
+                    BooleanSetting.AUTO_FPS_MODS,
+                    R.string.claudhar_auto_fps_mods,
+                    R.string.claudhar_auto_fps_mods_description,
+                    BooleanSetting.AUTO_FPS_MODS.key,
+                    BooleanSetting.AUTO_FPS_MODS.defaultValue
+                )
+            )
             add(
                 SwitchSetting(
                     editingSettings,

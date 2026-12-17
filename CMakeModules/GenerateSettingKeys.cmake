@@ -62,6 +62,7 @@ foreach(KEY IN ITEMS
     "texture_filter"
     "texture_sampling"
     "fps_mod"
+    "claudhar_auto_fps_mods" # Claudhar: Automatic Frame-Rate Mods, read by the Android app
     "external_mods"
     "delay_game_render_thread_us"
     "simulate_3ds_gpu_timings"

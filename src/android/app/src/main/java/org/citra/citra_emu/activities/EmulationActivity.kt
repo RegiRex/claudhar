@@ -1,6 +1,7 @@
 // Copyright 2023-2026 Citra Emulator Project / Azahar Emulator Project
 // Licensed under GPLv3 or any later version
 // Refer to the LICENSE.txt file included.
+// Modified by the Claudhar Project in 2026; changes are marked "Claudhar:".
 
 package org.citra.citra_emu.activities
 
@@ -272,11 +273,23 @@ class EmulationActivity : AppCompatActivity() {
         // The display at the emulated one's rate: 60 Hz as set in onCreate, 120 Hz where the
         // game's built-in frame-rate mod has the emulated display refresh twice as often: left
         // at 60 Hz, a 120 Hz screen showed only every other image
-        val mods = BundledMods.chosen(
+        val chosen = BundledMods.chosen(
             this,
             gameId,
             CitraSettings.activeSettings.get(StringSetting.FPS_MOD)
         )
+        // Claudhar: Automatic Frame-Rate Mods. With none of the game's frame-rate mods chosen for
+        // it, the fastest the screen can show, which the core uses if it fits the game's version.
+        // Told to the core for every game started, so no pick outlives its game.
+        val automatic = if (CitraSettings.activeSettings.get(BooleanSetting.AUTO_FPS_MODS) &&
+            chosen.none { !it.addon && !it.wide }
+        ) {
+            BundledMods.automatic(this, gameId, BundledMods.screenDoes120Hz(this))
+        } else {
+            null
+        }
+        NativeLibrary.setAutomaticFpsMod(game?.titleId ?: 0L, automatic?.id ?: "")
+        val mods = chosen + listOfNotNull(automatic)
         RefreshRateUtil.enforceRefreshRate(this, hz = 60f * (mods.maxOfOrNull { it.refresh } ?: 1))
     }
 

@@ -1,6 +1,7 @@
 // Copyright Azahar Emulator Project
 // Licensed under GPLv2 or any later version
 // Refer to the misc/licenses/gplv2.txt file included.
+// Modified by the Claudhar Project in 2026; changes are marked "Claudhar:".
 
 package org.citra.citra_emu.utils
 
@@ -114,6 +115,16 @@ object BundledMods {
             ids.mapNotNull { id -> read(context, "$dir/$id/mod.ini", id) }.sortedBy { it.fps }
         }
     }
+
+    /**
+     * Claudhar: what Automatic Frame-Rate Mods picks for a game (gameId: 16 hex digits): the
+     * fastest of its frame-rate mods that the screen can show (does120: whether it refreshes at
+     * 120 Hz), or null if it has none. Called on the UI thread; reads the unpacked assets' list.
+     */
+    fun automatic(context: Context, gameId: String?, does120: Boolean): Mod? =
+        modsFor(context, gameId)
+            .filter { !it.addon && !it.wide && (it.refresh == 1 || does120) }
+            .maxByOrNull { it.fps }
 
     /**
      * Keeps a game's 16:9 companion add-on(s) in FPS_MOD in sync with its per-game WIDE_TOP_SCREEN

@@ -1,6 +1,7 @@
 // Copyright Azahar Emulator Project
 // Licensed under GPLv2 or any later version
 // Refer to the license.txt file included.
+// Modified by the Claudhar Project in 2026; changes are marked "Claudhar:".
 
 #pragma once
 
@@ -38,6 +39,15 @@ namespace FileSys::BundledMods {
 
 /// Where the frontend has the mods. Empty: none.
 void SetRoot(std::string root);
+
+/**
+ * Claudhar: Automatic Frame-Rate Mods. The frontend names the frame-rate mod it picked for the game
+ * it is about to start (its title, and the mod's folder; empty: none), which it does only when
+ * that game's own setting names no frame-rate mod. Begin puts it first among the game's mods, for
+ * that title only, and leaves it out without a notice to the user when it was made for another
+ * version of the game. Called on the frontend's thread before the game boots.
+ */
+void SetAutomatic(u64 title_id, std::string id);
 
 /// What LoadExec of a game does with the chosen mods.
 struct Use {

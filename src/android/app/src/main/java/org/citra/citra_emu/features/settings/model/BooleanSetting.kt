@@ -160,6 +160,9 @@ enum class BooleanSetting(
         false
     ),
     WIDE_TOP_SCREEN(SettingKeys.wide_top_screen(), CitraSettings.SECTION_LAYOUT, false),
+
+    // Claudhar: Automatic Frame-Rate Mods, globally or for a game; read when a game starts
+    AUTO_FPS_MODS(SettingKeys.claudhar_auto_fps_mods(), CitraSettings.SECTION_MODS, true),
     SCREEN_UPSCALING_BOTTOM(
         SettingKeys.screen_upscaling_bottom(),
         CitraSettings.SECTION_RENDERER,
@@ -225,6 +228,7 @@ enum class BooleanSetting(
             ALLOW_PLUGIN_LOADER,
             ASYNC_SHADERS,
             COARSE_FALLBACK, // Claudhar: the renderer reads it when a game starts
+            AUTO_FPS_MODS, // Claudhar: the app picks a game's mod when it starts
             DELAY_START_LLE_MODULES,
             DETERMINISTIC_ASYNC_OPERATIONS,
             REQUIRED_ONLINE_LLE_MODULES,

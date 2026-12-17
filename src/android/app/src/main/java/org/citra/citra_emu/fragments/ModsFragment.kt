@@ -1,6 +1,7 @@
 // Copyright Azahar Emulator Project
 // Licensed under GPLv2 or any later version
 // Refer to the misc/licenses/gplv2.txt file included.
+// Modified by the Claudhar Project in 2026; changes are marked "Claudhar:".
 
 package org.citra.citra_emu.fragments
 
@@ -160,6 +161,38 @@ class ModsFragment : Fragment() {
         val group = binding.groupMods
         group.removeAllViews()
 
+        // Claudhar: Automatic Frame-Rate Mods, as the first frame-rate choice. Ticked (on in
+        // General settings, or for this game), with no frame-rate mod ticked below, the game uses
+        // the fastest this screen can show. Ticking one below, or unticking this for none, keeps
+        // this game's own choice and turns it off for this game.
+        val automatic = BundledMods.automatic(requireContext(), gameId, does120)
+        if (automatic != null) {
+            val autoOn = settings.get(BooleanSetting.AUTO_FPS_MODS) && fps.isEmpty()
+            group.addView(
+                MaterialCheckBox(requireContext()).apply {
+                    text = getString(R.string.claudhar_mods_automatic)
+                    isChecked = autoOn
+                    setOnCheckedChangeListener { _, checked ->
+                        if (checked == autoOn) return@setOnCheckedChangeListener
+                        saveBuiltIn(join("", addons), auto = checked)
+                        binding.root.post { if (_binding != null) showMods() }
+                    }
+                }
+            )
+            group.addView(
+                MaterialTextView(requireContext()).apply {
+                    text = getString(R.string.claudhar_mods_automatic_description, automatic.name)
+                    setTextAppearance(
+                        com.google.android.material.R.style.TextAppearance_Material3_BodySmall
+                    )
+                    alpha = 0.8f
+                    val indent = (32 * resources.displayMetrics.density).toInt()
+                    val gap = (8 * resources.displayMetrics.density).toInt()
+                    updatePadding(left = indent, bottom = gap)
+                }
+            )
+        }
+
         for (mod in mods.sortedBy { it.addon }) {
             val on = when {
                 mod.wide -> wideOn
@@ -176,6 +209,9 @@ class ModsFragment : Fragment() {
             }
             val needs120 = mod.refresh > 1
             val possible = on || !needs120 || does120
+            // Claudhar: a frame-rate mod ticked or unticked here is this game's own choice, so
+            // Automatic Frame-Rate Mods goes off for the game (see above); add-ons leave it be
+            val autoAfter = if (mod.addon || mod.wide) null else false
 
             group.addView(
                 MaterialCheckBox(requireContext()).apply {
@@ -185,10 +221,15 @@ class ModsFragment : Fragment() {
                     setOnCheckedChangeListener { _, checked ->
                         if (checked == on) return@setOnCheckedChangeListener
                         if (!checked) {
-                            saveBuiltIn(after, if (mod.wide) false else null)
+                            saveBuiltIn(after, if (mod.wide) false else null, autoAfter)
                             binding.root.post { if (_binding != null) showMods() }
                         } else {
-                            onEnableBuiltInRequested(mod, after, if (mod.wide) true else null)
+                            onEnableBuiltInRequested(
+                                mod,
+                                after,
+                                if (mod.wide) true else null,
+                                autoAfter
+                            )
                         }
                     }
                 }
@@ -406,7 +447,9 @@ class ModsFragment : Fragment() {
     private fun onEnableBuiltInRequested(
         candidate: BundledMods.Mod,
         afterValue: String,
-        wideToggle: Boolean?
+        wideToggle: Boolean?,
+        // Claudhar: Automatic Frame-Rate Mods' new value for this game, when it changes
+        auto: Boolean? = null
     ) {
         val ctx = context?.applicationContext ?: return
         val tid = gameId
@@ -429,7 +472,7 @@ class ModsFragment : Fragment() {
             }
             if (_binding == null) return@launch
             if (conflicts.isEmpty()) {
-                saveBuiltIn(afterValue, wideToggle)
+                saveBuiltIn(afterValue, wideToggle, auto)
                 showMods()
             } else {
                 showConflictDialog(
@@ -437,7 +480,7 @@ class ModsFragment : Fragment() {
                     conflicts = conflicts,
                     negativeText = getString(android.R.string.cancel),
                     onConfirm = {
-                        saveBuiltIn(afterValue, wideToggle)
+                        saveBuiltIn(afterValue, wideToggle, auto)
                         if (_binding != null) showMods()
                     },
                     onCancel = {
@@ -537,7 +580,8 @@ class ModsFragment : Fragment() {
         return settings
     }
 
-    private fun saveBuiltIn(modId: String, wideToggle: Boolean? = null) {
+    // Claudhar: auto, when not null, is Automatic Frame-Rate Mods' new value for this game
+    private fun saveBuiltIn(modId: String, wideToggle: Boolean? = null, auto: Boolean? = null) {
         val settings = loadGameSettings()
         if (modId.isEmpty()) {
             settings.clearOverride(StringSetting.FPS_MOD)
@@ -546,6 +590,9 @@ class ModsFragment : Fragment() {
         }
         if (wideToggle != null) {
             settings.setOverride(BooleanSetting.WIDE_TOP_SCREEN, wideToggle)
+        }
+        if (auto != null) {
+            settings.setOverride(BooleanSetting.AUTO_FPS_MODS, auto)
         }
         SettingsFile.saveCustomFile(settings)
         if (CitraSettings.activeSettings.gameId == gameId) {
@@ -557,6 +604,9 @@ class ModsFragment : Fragment() {
             if (wideToggle != null) {
                 CitraSettings.activeSettings.setOverride(BooleanSetting.WIDE_TOP_SCREEN, wideToggle)
                 NativeLibrary.reloadSettings()
+            }
+            if (auto != null) {
+                CitraSettings.activeSettings.setOverride(BooleanSetting.AUTO_FPS_MODS, auto)
             }
         }
     }
