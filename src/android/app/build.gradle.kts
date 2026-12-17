@@ -1,6 +1,7 @@
 // Copyright 2023-2026 Citra Emulator Project / Azahar Emulator Project
 // Licensed under GPLv3 or any later version
 // Refer to the LICENSE.txt file included.
+// Modified by the Claudhar Project in 2026; changes are marked "Claudhar:".
 
 import android.databinding.tool.ext.capitalizeUS
 import de.undercouch.gradle.tasks.download.Download
@@ -21,7 +22,9 @@ plugins {
  * next 680 years.
  */
 val autoVersion = (((System.currentTimeMillis() / 1000) - 1451606400) / 10).toInt()
-val abiFilter = listOf("arm64-v8a", "x86_64")
+// Claudhar: ARM64 Android devices only. x86_64 doubled the native build time for devices
+// Claudhar does not target.
+val abiFilter = listOf("arm64-v8a")
 
 val downloadedJniLibsPath = "${layout.buildDirectory.get().asFile.path}/downloadedJniLibs"
 
@@ -230,14 +233,17 @@ android {
             isDefault = true
             dimension = "version"
             versionNameSuffix = "-vanilla"
-            // This is a personal fork: a package name of its own, so that it installs alongside
-            // Azahar (org.azahar_emu.azahar). Its name is in src/vanilla/res.
-            applicationId = "io.github.rfandango.azahar"
+            // Claudhar: Claudhar's own package name, the one every build signed with Claudhar's
+            // key has had, so this build installs over them and next to Azahar and Azahar RF.
+            // Its name is in src/vanilla/res.
+            applicationId = "io.github.regirex.claudhar.app"
         }
         register("googlePlay") {
             dimension = "version"
             versionNameSuffix = "-googleplay"
-            applicationId = "io.github.lime3ds.android"
+            // Claudhar: Claudhar's package name here too. Lime3DS's Play Store ID would install
+            // over Lime3DS.
+            applicationId = "io.github.regirex.claudhar.app"
         }
     }
 

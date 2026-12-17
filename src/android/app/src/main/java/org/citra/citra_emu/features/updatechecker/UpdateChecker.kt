@@ -1,6 +1,7 @@
 // Copyright 2026 Citra Emulator Project / Azahar Emulator Project
 // Licensed under GPLv2 or any later version
 // Refer to the misc/licenses/gplv2.txt file included.
+// Modified by the Claudhar Project in 2026; changes are marked "Claudhar:".
 
 package org.citra.citra_emu.features.updatechecker
 
@@ -51,7 +52,8 @@ import org.json.JSONObject
  */
 object UpdateChecker {
     private const val TAG = "[UpdateChecker]"
-    private const val REPOSITORY = "rfandango/azahar-rf"
+    // Claudhar: Claudhar's releases, where its signed APKs are published.
+    private const val REPOSITORY = "RegiRex/claudhar"
     private const val TIMEOUT_MS = 15_000
     private const val OWN_FILE_KEY = "update_checker_own_file"
 
