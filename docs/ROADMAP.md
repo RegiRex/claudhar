@@ -3,9 +3,10 @@
 The working plan from one build to the next. [PLAN.md](https://github.com/RegiRex/claudhar/blob/f12cbc971/docs/PLAN.md) is the
 original design, from the earlier line; this file is what is queued now and why. Results of
 each build's device test are in its notes under [releases/](releases/). Last updated
-2026-12-16 (night), when the rebuild on Azahar RF's code started on the branch
-`claude/rf-rebuild`, from RF's `experimental` at b4888ba34, and 0.1.12 brought the first
-of R1.
+2026-12-16 (night). The rebuild on Azahar RF's code runs on the branch `claude/rf-rebuild`,
+from RF's `experimental` at b4888ba34. By the owner's numbering, 0.2.0 is RF's code as
+Claudhar (R0) and 0.2.1 Claudhar's fixes on it: the first of R1, R2 and R3. Both were
+published first as the test builds 0.1.11 and 0.1.12, the second without R2 and R3.
 
 ## Rebuilding on Azahar RF (decided 2026-12-16)
 
@@ -80,7 +81,7 @@ every merge, Claudhar takes RF's stand-in as its ubershader and makes it draw ev
 Then the head-to-head on a cold cache against RF: speed, frames over 50 ms, and draws
 dropped.
 
-**Where R1 stands (0.1.12).** In: the stand-in on every driver; background building always
+**Where R1 stands (0.2.1).** In: the stand-in on every driver; background building always
 on; RF's CPU budget lifted, so a draw RF dropped over it is shaded on the CPU instead; a
 draw whose vertices were shaded on the CPU waits for the stand-in's pipeline if that is
 still being made, where RF left it out; every variant compiled while a game loads on
@@ -98,7 +99,7 @@ claudhar-ubershader-check is not ported yet.
 
 **R2. RF's shortcuts become settings.** Whatever changes what is drawn is off by default:
 replaying unchanged command lists in place of drawing them (a9c956ba9) becomes "Leave Out
-Repeated Work" (written after 0.1.12 for the next build), RF's own reduced modes for weak GPUs (half-scale targets and skipped lights
+Repeated Work" (in 0.2.1), RF's own reduced modes for weak GPUs (half-scale targets and skipped lights
 on the Adreno 610) are checked against the exactness rule, and the stand-in's coarse
 shading, one fragment for a square of pixels, becomes the "Coarse Fallback Shading" setting
 where the GPU can shade coarsely. Speedups that draw the same picture stay on.
@@ -109,24 +110,24 @@ owner's points of 2026-12-16:
 
 - **Frame-rate mods on by themselves**, on by default: a game gets its mod when it starts.
   A setting turns that off, and each game's own choice stays, including no mod at all,
-  since a lower base frame rate leaves more room for turbo in some games. Written after
-  0.1.12 for the next build as Automatic Frame-Rate Mods (General settings, and per game):
+  since a lower base frame rate leaves more room for turbo in some games. In 0.2.1 as
+  Automatic Frame-Rate Mods (General settings, and per game):
   the fastest of a game's mods that the screen can show, for a game whose own setting names
   none; on its Mods screen it is the first choice, and ticking a mod or unticking it keeps
   that game's own choice.
 - **Turbo up to 1000%**: our slider (202a19883) where RF's stops at 400%, and turbo's speed
   saved under `[Renderer]`, where the native code reads it (fc82ff515); RF still saves it
-  under `[Core]`. Ported after 0.1.12, for the next build.
+  under `[Core]`. In 0.2.1.
 - **Turbo that works from the first press.** In RF it only takes hold once the in-game
   menu has been opened. Its log of 2026-12-16 shows the swapchain made in Fifo mode at
   60 Hz and changed to Mailbox only with a later surface change. The RF build run that
   night (333d9c782) lacks RF's own "Fix turbo speed" (7485073bc), which makes the
   swapchain anew in Mailbox mode as soon as the speed limit crosses 100%; Claudhar's base
-  (b4888ba34) has it. To be checked on the Thor with 0.1.12.
+  (b4888ba34) has it. To be checked on the Thor with 0.2.1.
 - **Realtime audio only when slow** (94a8900e9, 7f31de483): realtime audio applies only
-  below full speed, so it does not hold turbo back as it did in RF's Xenoblade run. Ported
-  after 0.1.12 for the next build, on by default since RF turns realtime audio on by
-  default; the desktop check box is left out.
+  below full speed, so it does not hold turbo back as it did in RF's Xenoblade run. In
+  0.2.1, on by default since RF turns realtime audio on by default; the desktop check box
+  is left out.
 
 Each other 0.1.x setting comes over
 only if it beats RF's own way on the Thor: Shader Build Threads, Skip Images the Display
@@ -142,8 +143,7 @@ in RF's files, so each merge stays small. Nothing is ever pushed to rfandango/az
 Of the queue below, RF's code already brings Bottom Screen Resolution (2), the crash and
 save state fixes (3), the frame-rate and 16:9 mods without the per-game automation (6),
 pipeline libraries on Turnip as its stand-in (8), dynamic resolution (9), and the cheaper
-emulation thread and shader building (10). The first build of the new line is the next
-alpha.
+emulation thread and shader building (10). The first build of the new line is 0.2.0.
 
 ## Goals set by the owner
 
@@ -221,7 +221,7 @@ we keep off in our tests. The owner also saw small picture errors in RF (withdra
 same evening: he had misremembered).
 
 The owner's decision then: Claudhar goes on, never skipping a draw by default, and takes the
-RF features below. Later that evening it became the rebuild on RF's code described above. The head-to-head with RF comes with 0.1.11: the same scene and
+RF features below. Later that evening it became the rebuild on RF's code described above. The head-to-head with RF was planned then as: the same scene and
 resolution, both caches cold, RF with async shaders on so its stand-in runs and realtime
 audio off, and RF's settings opened once in the game before each run (its turbo only takes
 hold after that), timed by Android itself (SurfaceFlinger's per-app frame statistics), then a round with Claudhar
@@ -230,7 +230,8 @@ on RF's Turnip.
 ## Next builds, in order (set by the owner on 2026-12-16)
 
 This queue was for Claudhar on Azahar 2126.2. The rebuild on RF replaces it; its items stay
-here for what RF does not bring, as listed at the end of that section.
+here for what RF does not bring, as listed at the end of that section. Its build numbers are
+those of that plan: the rebuild's own builds are 0.2.0 on.
 
 The 0.1.10 test ran on the system driver only (Dark Moon at 4x with Shader Build Threads at
 Default and 2; see [releases/0.1.10.md](releases/0.1.10.md)) and stopped there for the
