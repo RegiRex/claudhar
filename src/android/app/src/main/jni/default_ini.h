@@ -1,6 +1,7 @@
 // Copyright 2014-2026 Citra Emulator Project / Azahar Emulator Project
 // Licensed under GPLv3 or any later version
 // Refer to the LICENSE.txt file included.
+// Modified by the Claudhar Project in 2026; changes are marked "Claudhar:".
 
 #pragma once
 
@@ -160,6 +161,13 @@ static const char* android_config_default_file_content = (BOOST_HANA_STRING(R"(
 # 0: Off, 1 (default): where the GPU can shade the stand-in coarsely for the frames it is
 # used, which then take no longer, 2: on any GPU, where those frames can take several times as long
 )") DECLARE_KEY(stand_in_shaders) BOOST_HANA_STRING(R"(
+
+# Claudhar: Coarse Fallback Shading. Claudhar draws every draw whose shaders are still being
+# compiled with the stand-in, on every GPU, whatever stand_in_shaders says. Off, the stand-in
+# shades every pixel exactly; on, it shades coarsely where the GPU can, and with cheaper lighting
+# where it cannot, which takes less GPU time for those frames.
+# 0 (default): Off, 1: On
+)") DECLARE_KEY(claudhar_coarse_fallback) BOOST_HANA_STRING(R"(
 
 # Whether to emit PICA fragment shader using SPIRV or GLSL (Vulkan only)
 # 0: GLSL, 1: SPIR-V (default)

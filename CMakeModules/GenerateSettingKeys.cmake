@@ -43,6 +43,7 @@ foreach(KEY IN ITEMS
     "disable_spirv_optimizer"
     "async_shader_compilation"
     "stand_in_shaders"
+    "claudhar_coarse_fallback" # Claudhar: Coarse Fallback Shading
     "async_presentation"
     "use_hw_shader"
     "use_disk_shader_cache"

@@ -1,6 +1,7 @@
 // Copyright 2023-2026 Citra Emulator Project / Azahar Emulator Project
 // Licensed under GPLv3 or any later version
 // Refer to the LICENSE.txt file included.
+// Modified by the Claudhar Project in 2026; changes are marked "Claudhar:".
 
 package org.citra.citra_emu.features.settings.ui
 
@@ -1147,26 +1148,18 @@ class SettingsFragmentPresenter(
                     BooleanSetting.DISABLE_SPIRV_OPTIMIZER.defaultValue
                 )
             )
+            // Claudhar: in place of Asynchronous Shaders and Stand-in Shaders, which Claudhar
+            // does not read: shaders are always built in the background, and the stand-in draws
+            // in their place on every GPU rather than draws being left out. How it shades is the
+            // choice left.
             add(
                 SwitchSetting(
                     editingSettings,
-                    BooleanSetting.ASYNC_SHADERS,
-                    R.string.async_shaders,
-                    R.string.async_shaders_description,
-                    BooleanSetting.ASYNC_SHADERS.key,
-                    BooleanSetting.ASYNC_SHADERS.defaultValue
-                )
-            )
-            add(
-                SingleChoiceSetting(
-                    editingSettings,
-                    IntSetting.STAND_IN_SHADERS,
-                    R.string.stand_in_shaders,
-                    R.string.stand_in_shaders_description,
-                    R.array.standInShadersNames,
-                    R.array.standInShadersValues,
-                    IntSetting.STAND_IN_SHADERS.key,
-                    IntSetting.STAND_IN_SHADERS.defaultValue
+                    BooleanSetting.COARSE_FALLBACK,
+                    R.string.claudhar_coarse_fallback,
+                    R.string.claudhar_coarse_fallback_description,
+                    BooleanSetting.COARSE_FALLBACK.key,
+                    BooleanSetting.COARSE_FALLBACK.defaultValue
                 )
             )
             add(

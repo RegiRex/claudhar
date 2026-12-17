@@ -1,6 +1,7 @@
 // Copyright 2014-2026 Citra Emulator Project / Azahar Emulator Project
 // Licensed under GPLv3 or any later version
 // Refer to the LICENSE.txt file included.
+// Modified by the Claudhar Project in 2026; changes are marked "Claudhar:".
 
 #pragma once
 
@@ -597,6 +598,11 @@ struct Values {
     /// with a stand-in for them, not left out until they are there (Vulkan::StandIn)
     SwitchableSetting<StandInShaders> stand_in_shaders{StandInShaders::Auto,
                                                        Keys::stand_in_shaders};
+    /// Claudhar: Coarse Fallback Shading. The stand-in draws every draw whose own pipeline is not
+    /// built, on every driver, whatever stand_in_shaders says. Off (the default) it shades every
+    /// pixel with exact lighting; on, one fragment for a square of pixels where the GPU can, and
+    /// with RF's cheaper lighting where it cannot, which takes less GPU time.
+    SwitchableSetting<bool> claudhar_coarse_fallback{false, Keys::claudhar_coarse_fallback};
     SwitchableSetting<bool> async_presentation{true, Keys::async_presentation};
     SwitchableSetting<bool> use_hw_shader{true, Keys::use_hw_shader};
     SwitchableSetting<bool> use_disk_shader_cache{true, Keys::use_disk_shader_cache};

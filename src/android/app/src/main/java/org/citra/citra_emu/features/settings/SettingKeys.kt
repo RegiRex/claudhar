@@ -1,6 +1,7 @@
 // Copyright 2026 Citra Emulator Project / Azahar Emulator Project
 // Licensed under GPLv3 or any later version
 // Refer to the LICENSE.txt file included.
+// Modified by the Claudhar Project in 2026; changes are marked "Claudhar:".
 
 package org.citra.citra_emu.features.settings
 
@@ -40,6 +41,9 @@ object SettingKeys {
     external fun disable_spirv_optimizer(): String
     external fun async_shader_compilation(): String
     external fun stand_in_shaders(): String
+
+    // Claudhar: Settings::values.claudhar_coarse_fallback
+    external fun claudhar_coarse_fallback(): String
     external fun async_presentation(): String
     external fun use_hw_shader(): String
     external fun use_disk_shader_cache(): String
