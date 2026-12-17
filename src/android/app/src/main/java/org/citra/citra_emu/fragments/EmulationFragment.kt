@@ -1,6 +1,7 @@
 // Copyright 2023-2026 Citra Emulator Project / Azahar Emulator Project
 // Licensed under GPLv3 or any later version
 // Refer to the LICENSE.txt file included.
+// Modified by the Claudhar Project in 2026; changes are marked "Claudhar:".
 
 package org.citra.citra_emu.fragments
 
@@ -81,6 +82,7 @@ import org.citra.citra_emu.utils.DirectoryInitialization
 import org.citra.citra_emu.utils.DirectoryInitialization.DirectoryInitializationState
 import org.citra.citra_emu.utils.EmulationLifecycleUtil
 import org.citra.citra_emu.utils.EmulationMenuSettings
+import org.citra.citra_emu.utils.GameDrivers
 import org.citra.citra_emu.utils.GameHelper
 import org.citra.citra_emu.utils.GameIconUtils
 import org.citra.citra_emu.utils.Log
@@ -173,7 +175,12 @@ class EmulationFragment :
             requireActivity().intent.getIntExtra("loadStateSlot", -1)
         }
         pendingStartupLoadNotice = initialLoadStateSlot >= 0
-        emulationState = EmulationState(launchPath, initialLoadStateSlot)
+        // Claudhar: with the title ID, for the GPU driver chosen for this game.
+        emulationState = EmulationState(
+            launchPath,
+            if (game.titleId != 0L) String.format("%016X", game.titleId) else null,
+            initialLoadStateSlot
+        )
         screenAdjustmentUtil =
             ScreenAdjustmentUtil(
                 requireContext(),
@@ -1856,6 +1863,7 @@ class EmulationFragment :
 
     private class EmulationState(
         private val gamePath: String,
+        private val gameId: String?, // Claudhar: the title ID, for GameDrivers.prepare
         private var startupLoadStateSlot: Int = -1
     ) {
         private var state: State
@@ -1978,6 +1986,8 @@ class EmulationFragment :
                     Thread({
                         Log.debug("[EmulationFragment] Starting emulation thread.")
                         NativeLibrary.setStartupLoadStateSlot(slotToLoad)
+                        // Claudhar: load the GPU driver this game uses before it boots.
+                        GameDrivers.prepare(gameId)
                         NativeLibrary.run(gamePath)
                     }, "NativeEmulation").start()
                 }

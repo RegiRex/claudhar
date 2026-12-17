@@ -1,6 +1,7 @@
 // Copyright 2023-2026 Citra Emulator Project / Azahar Emulator Project
 // Licensed under GPLv3 or any later version
 // Refer to the LICENSE.txt file included.
+// Modified by the Claudhar Project in 2026; changes are marked "Claudhar:".
 
 package org.citra.citra_emu.features.settings.ui
 
@@ -28,6 +29,7 @@ import org.citra.citra_emu.features.settings.model.SettingsViewModel
 import org.citra.citra_emu.features.settings.model.StringSetting
 import org.citra.citra_emu.features.settings.utils.SettingsFile
 import org.citra.citra_emu.utils.BundledMods
+import org.citra.citra_emu.utils.GameDrivers
 import org.citra.citra_emu.utils.InsetsHelper
 import org.citra.citra_emu.utils.RefreshRateUtil
 import org.citra.citra_emu.utils.SystemSaveGame
@@ -231,6 +233,8 @@ class SettingsActivity :
                 ""
             }
             editingSettings.clearAllOverrides()
+            // Claudhar: the game's GPU driver choice is one of its settings too.
+            editingSettings.gameId?.let { GameDrivers.save(it, null) }
             if (mod.isNotEmpty()) {
                 editingSettings.setOverride(StringSetting.FPS_MOD, mod)
                 BundledMods.syncWideMod(this, editingSettings)
@@ -249,6 +253,7 @@ class SettingsActivity :
 
             SettingsFile.deleteAndResetSettingsFile()
             SettingsFile.deletePerAppSettingsDirectory()
+            GameDrivers.clear() // Claudhar: every game's GPU driver choice.
 
             // Set default values for system config file
             SystemSaveGame.apply {

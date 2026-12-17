@@ -472,10 +472,22 @@ static Core::System::ResultStatus RunCitra(const std::string& filepath) {
 
 /// Opens the Vulkan library, with the given driver in place of the system's if there is one.
 /// With probe_custom_driver that driver is made to prove that it works before it is taken.
-/// Returns whether the given driver was taken.
-bool InitializeGpuDriver(const std::string& hook_lib_dir, const std::string& custom_driver_dir,
-                         const std::string& custom_driver_name,
-                         const std::string& file_redirect_dir, bool probe_custom_driver) {
+/// Claudhar: returns 2 when the given driver was taken, 1 for the system driver and 0 when
+/// nothing changed (RF returned whether the given driver was taken). A game can have its own
+/// driver, loaded just before it boots (GameDrivers.kt), so the library never changes while a
+/// game runs: its renderer uses it until RunCitra, which holds running_mutex, has torn down.
+/// With wait_for_game, as for the next game's driver, the change waits for that; without it
+/// the change is refused. Called on the app's threads, never on the emulation thread mid-game.
+int InitializeGpuDriver(const std::string& hook_lib_dir, const std::string& custom_driver_dir,
+                        const std::string& custom_driver_name, const std::string& file_redirect_dir,
+                        bool probe_custom_driver, bool wait_for_game) {
+    std::unique_lock running{running_mutex, std::defer_lock};
+    if (wait_for_game) {
+        running.lock();
+    } else if (!running.try_lock()) {
+        LOG_WARNING(Frontend, "Claudhar: GPU driver left as it is while a game is running");
+        return 0;
+    }
     bool custom_driver_taken{};
 #if defined(ENABLE_VULKAN) && CITRA_ARCH(arm64)
     void* handle{};
@@ -527,9 +539,18 @@ bool InitializeGpuDriver(const std::string& hook_lib_dir, const std::string& cus
                                             nullptr, nullptr, file_redirect_dir_, nullptr);
     }
 
+    // Claudhar: keep the loaded library when nothing could replace it.
+    if (!handle) {
+        LOG_ERROR(Frontend, "Claudhar: no GPU driver could be loaded");
+        return 0;
+    }
     vulkan_library = std::make_shared<Common::DynamicLibrary>(handle);
+    LOG_INFO(Frontend, "Claudhar: GPU driver loaded: {}",
+             custom_driver_taken ? custom_driver_dir + custom_driver_name : "system");
+    return custom_driver_taken ? 2 : 1;
+#else
+    return 1;
 #endif
-    return custom_driver_taken;
 }
 
 extern "C" {
@@ -639,12 +660,15 @@ void Java_org_citra_citra_1emu_NativeLibrary_surfaceDestroyed([[maybe_unused]] J
     }
 }
 
-jboolean JNICALL Java_org_citra_citra_1emu_NativeLibrary_initializeGpuDriver(
+// Claudhar: returns InitializeGpuDriver's 0, 1 or 2; wait_for_game is passed on.
+jint JNICALL Java_org_citra_citra_1emu_NativeLibrary_initializeGpuDriver(
     JNIEnv* env, jobject obj, jstring hook_lib_dir, jstring custom_driver_dir,
-    jstring custom_driver_name, jstring file_redirect_dir, jboolean probe_custom_driver) {
+    jstring custom_driver_name, jstring file_redirect_dir, jboolean probe_custom_driver,
+    jboolean wait_for_game) {
     return InitializeGpuDriver(GetJString(env, hook_lib_dir), GetJString(env, custom_driver_dir),
                                GetJString(env, custom_driver_name),
-                               GetJString(env, file_redirect_dir), probe_custom_driver);
+                               GetJString(env, file_redirect_dir), probe_custom_driver,
+                               wait_for_game == JNI_TRUE);
 }
 
 void Java_org_citra_citra_1emu_NativeLibrary_notifyOrientationChange([[maybe_unused]] JNIEnv* env,

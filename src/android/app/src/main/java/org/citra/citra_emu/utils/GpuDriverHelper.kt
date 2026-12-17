@@ -1,6 +1,7 @@
 // Copyright 2023-2026 Citra Emulator Project / Azahar Emulator Project
 // Licensed under GPLv3 or any later version
 // Refer to the LICENSE.txt file included.
+// Modified by the Claudhar Project in 2026; changes are marked "Claudhar:".
 
 package org.citra.citra_emu.utils
 
@@ -44,6 +45,12 @@ object GpuDriverHelper {
     private var fileRedirectionPath: String? = null
     var driverInstallationPath: String? = null
     private var hookLibPath: String? = null
+
+    /**
+     * Claudhar: the driver library loaded now, as folder and library name; a null name is the
+     * system driver. Null before the first load, and after a load that was refused.
+     */
+    private var loadedDriver: Pair<String?, String?>? = null
 
     val driverStoragePath: DocumentFile
         get() {
@@ -103,15 +110,60 @@ object GpuDriverHelper {
         // system's.
         isBuiltInDriverUsed = initializeBuiltInDriver()
         if (!isBuiltInDriverUsed) {
-            NativeLibrary.initializeGpuDriver(
-                hookLibPath,
-                driverInstallationPath,
-                customDriverData.libraryName,
-                fileRedirectionPath,
-                false
-            )
+            // Claudhar: through loadDriver, which records what is loaded for GameDrivers.
+            // Forced, since an install puts a new driver into the same folder.
+            loadDriver(driverInstallationPath, customDriverData.libraryName, force = true)
         }
     }
+
+    /**
+     * Claudhar: loads the driver library [libraryName] from [directory], or the system driver
+     * when [libraryName] is null, unless it is loaded already and [force] is false. Returns 2
+     * when that driver loaded, 1 for the system driver (also when the given one failed) and 0
+     * when nothing changed. While a game is running, waits for it to end when [waitForGame] is
+     * set, as for the next game's driver, and otherwise changes nothing. With [probe] the
+     * driver must first show that it works (RF's trial of the driver the app comes with).
+     * Any thread, but only one that may wait should set [waitForGame].
+     */
+    @Synchronized
+    fun loadDriver(
+        directory: String?,
+        libraryName: String?,
+        force: Boolean = false,
+        waitForGame: Boolean = false,
+        probe: Boolean = false
+    ): Int {
+        val wanted = Pair(if (libraryName == null) null else directory, libraryName)
+        if (!force && wanted == loadedDriver) {
+            return if (libraryName == null) 1 else 2
+        }
+        val outcome = NativeLibrary.initializeGpuDriver(
+            hookLibPath,
+            directory ?: driverInstallationPath,
+            libraryName,
+            fileRedirectionPath,
+            probe,
+            waitForGame
+        )
+        loadedDriver = when (outcome) {
+            2 -> wanted
+            1 -> Pair(null, null)
+            // Refused while a game runs: a forced load follows an install into the same folder,
+            // so what is loaded may no longer match its files. The next load must not trust it.
+            else -> if (force) null else loadedDriver
+        }
+        return outcome
+    }
+
+    /** Claudhar: loads the driver used for every game without its own; see [loadDriver]. */
+    fun loadGlobalDriver(waitForGame: Boolean = false): Int = if (isBuiltInDriverUsed) {
+        loadDriver(hookLibPath, builtInDriverData!!.libraryName, waitForGame = waitForGame)
+    } else {
+        loadDriver(driverInstallationPath, customDriverData.libraryName, waitForGame = waitForGame)
+    }
+
+    /** Claudhar: the folder of the app's native libraries, where the app's own driver is. */
+    val nativeLibraryPath: String? get() = hookLibPath
 
     /**
      * Uses the driver the app comes with, unless another was chosen or it does not work here. It
@@ -147,13 +199,10 @@ object GpuDriverHelper {
                 it.fd.sync()
             }
         }
-        val works = NativeLibrary.initializeGpuDriver(
-            hookLibPath,
-            hookLibPath,
-            driver.libraryName,
-            fileRedirectionPath,
-            !isProven
-        )
+        // Claudhar: through loadDriver, which records what is loaded.
+        val outcome =
+            loadDriver(hookLibPath, driver.libraryName, force = true, probe = !isProven)
+        val works = outcome == 2
         if (!isProven) {
             trial.writeText((if (works) "works " else "fails ") + build)
         }

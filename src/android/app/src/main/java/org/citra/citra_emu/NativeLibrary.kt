@@ -273,15 +273,19 @@ object NativeLibrary {
     /**
      * Opens Vulkan with the given driver in place of the system's, if there is one. With
      * [probeCustomDriver] that driver has to show that it works on this device first.
-     * @return Whether the given driver was taken; the system's is used otherwise.
+     * Claudhar: returns 2 when the given driver was taken, 1 for the system's and 0 when nothing
+     * changed (it returned whether the given driver was taken). The driver never changes while a
+     * game runs: with [waitForGame] the call waits for the game to end, otherwise it gives 0.
+     * Call it through GpuDriverHelper.loadDriver, which keeps track of what is loaded.
      */
     external fun initializeGpuDriver(
         hookLibDir: String?,
         customDriverDir: String?,
         customDriverName: String?,
         fileRedirectDir: String?,
-        probeCustomDriver: Boolean
-    ): Boolean
+        probeCustomDriver: Boolean,
+        waitForGame: Boolean
+    ): Int
 
     external fun areKeysAvailable(): Boolean
 

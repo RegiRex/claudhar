@@ -57,6 +57,7 @@ import org.citra.citra_emu.features.settings.utils.SettingsFile
 import org.citra.citra_emu.fragments.ResetSettingsDialogFragment
 import org.citra.citra_emu.utils.BirthdayMonth
 import org.citra.citra_emu.utils.BuildUtil
+import org.citra.citra_emu.utils.GameDrivers
 import org.citra.citra_emu.utils.Log
 import org.citra.citra_emu.utils.ShaderPack
 import org.citra.citra_emu.utils.SystemSaveGame
@@ -113,6 +114,8 @@ class SettingsFragmentPresenter(
         }
         when (menuTag) {
             SettingsFile.FILE_NAME_CONFIG -> addConfigSettings(sl)
+
+            MENU_QUICK -> addQuickSettings(sl) // Claudhar
 
             CitraSettings.SECTION_CORE -> addGeneralSettings(sl)
 
@@ -171,6 +174,15 @@ class SettingsFragmentPresenter(
             if (isPerApp) R.string.application_settings else R.string.preferences_settings
         )
         sl.apply {
+            // Claudhar: first, so the settings changed most often are one tap away.
+            add(
+                SubmenuSetting(
+                    R.string.claudhar_quick_settings,
+                    R.string.claudhar_quick_settings_description,
+                    R.drawable.ic_stats,
+                    MENU_QUICK
+                )
+            )
             add(
                 SubmenuSetting(
                     R.string.preferences_general,
@@ -262,6 +274,71 @@ class SettingsFragmentPresenter(
                     }
                 )
             )
+        }
+    }
+
+    /**
+     * Claudhar: the Quick Settings page, the settings changed most often, gathered from the
+     * other pages in the order the owner set (2026-12-17). Each entry is the very item its own
+     * page builds, so it reads and writes the same setting: a game's choice here overrides the
+     * global one as anywhere else, is marked as customized, and long-press returns it to the
+     * global value. The GPU driver comes first: a game's own (GameDrivers) in its settings, the
+     * global one otherwise. Main thread.
+     */
+    private fun addQuickSettings(sl: ArrayList<SettingsItem>) {
+        // Every page that holds one of the entries; their titles are set over below.
+        val pages = ArrayList<SettingsItem>()
+        addGeneralSettings(pages)
+        addSystemSettings(pages)
+        addGraphicsSettings(pages)
+        addLayoutSettings(pages)
+        addAudioSettings(pages)
+        addPerformanceOverlaySettings(pages)
+        addDebugSettings(pages)
+        setSectionTitle(R.string.claudhar_quick_settings)
+
+        sl.add(
+            RunnableSetting(
+                R.string.game_gpu_driver,
+                if (isPerApp) R.string.game_gpu_driver_description else 0,
+                false,
+                0,
+                {
+                    if (isPerApp) {
+                        GameDrivers.showPicker(settingsActivity, gameId) { loadSettingsList() }
+                    } else {
+                        GameDrivers.showGlobalPicker(settingsActivity) { loadSettingsList() }
+                    }
+                },
+                { GameDrivers.label(settingsActivity, if (isPerApp) gameId else null) }
+            )
+        )
+        val keys = listOf(
+            IntSetting.RESOLUTION_FACTOR,
+            IntSetting.BOTTOM_RESOLUTION_FACTOR,
+            BooleanSetting.USE_INTEGER_SCALING,
+            BooleanSetting.DYNAMIC_RESOLUTION,
+            BooleanSetting.USE_FRAME_LIMIT,
+            IntSetting.FRAME_LIMIT,
+            IntSetting.TURBO_LIMIT,
+            BooleanSetting.ENABLE_REALTIME_AUDIO,
+            BooleanSetting.REALTIME_AUDIO_SLOW_ONLY,
+            BooleanSetting.AUTO_FPS_MODS,
+            BooleanSetting.COARSE_FALLBACK,
+            BooleanSetting.REPEATED_WORK,
+            BooleanSetting.PERF_OVERLAY_ENABLE,
+            BooleanSetting.SIMULATE_3DS_GPU_TIMINGS,
+            IntSetting.DELAY_RENDER_THREAD_US,
+            IntSetting.CPU_CLOCK_SPEED
+        ).map { it.key }
+        for (key in keys) {
+            val item = pages.firstOrNull { it.setting?.key == key }
+            if (item == null) {
+                // A page leaves an entry out where it does not apply, as some do per game.
+                Log.info("[SettingsFragmentPresenter] Quick Settings: no $key here")
+                continue
+            }
+            sl.add(item)
         }
     }
 
@@ -2488,6 +2565,9 @@ class SettingsFragmentPresenter(
     }
 
     companion object {
+        // Claudhar: the menu tag of the Quick Settings page.
+        private const val MENU_QUICK = "Claudhar Quick Settings"
+
         // In quarters, as IntSetting.RESOLUTION_FACTOR: by the screen, and from the console's
         // own resolution up to 18 times that
         private val RESOLUTION_FACTORS = intArrayOf(0) + (4..72).toList()
