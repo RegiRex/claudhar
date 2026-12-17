@@ -43,8 +43,12 @@ lighting), and proved with claudhar-ubershader-check on the Thor. Then it draws 
 place RF leaves a draw out or makes it wait: no pipeline and no stand-in (vertices shaded
 on the CPU, through the pass-through vertex shader), a vertex shader still being written,
 draws RF's stand-in does not know, and the small full-screen draws RF waits for. Every log
-shows RF's left-out and waited-for counts and our `compile_waits` and `skipped` at 0. Then
-the head-to-head on a cold cache: speed, frames over 50 ms, and draws dropped.
+shows RF's left-out and waited-for counts and our `compile_waits` and `skipped` at 0. The
+ubershader comes in two forms, as in 0.1.x: complete pipelines, which need nothing from
+the driver and are what the Thor's system driver gets, and, where the driver has pipeline
+libraries (Turnip), its fragment half built before play and linked to each game vertex
+shader (item 8 below), so no ubershader pipeline is built during play even on a cold
+cache. Then the head-to-head on a cold cache: speed, frames over 50 ms, and draws dropped.
 
 **R2. RF's shortcuts become settings.** Whatever changes what is drawn is off by default:
 replaying unchanged command lists in place of drawing them (a9c956ba9) becomes "Leave Out
@@ -54,16 +58,31 @@ per console pixel, becomes the "Coarse Fallback Shading" setting where the drive
 it. Speedups that draw the same picture stay on.
 
 **R3. What Claudhar has and RF lacks.** Per-game GPU drivers (`config/drivers.ini`), GPU
-driver downloads (item 7 below), frame-rate mods turned on by themselves per game (item
-6), and our log lines and test tools fitted to RF's. Each other 0.1.x setting comes over
+driver downloads (item 7 below), and our log lines and test tools fitted to RF's. The
+owner's points of 2026-12-16:
+
+- **Frame-rate mods on by themselves**, on by default: a game gets its mod when it starts.
+  A setting turns that off, and each game's own choice stays, including no mod at all,
+  since a lower base frame rate leaves more room for turbo in some games.
+- **Turbo up to 1000%**: our slider (202a19883) where RF's stops at 400%, and turbo's speed
+  saved under `[Renderer]`, where the native code reads it (fc82ff515); RF still saves it
+  under `[Core]`.
+- **Turbo that works from the first press.** In RF it only takes hold once the in-game
+  menu has been opened. Its log of 2026-12-16 shows the swapchain made in Fifo mode at
+  60 Hz and changed to Mailbox only with a later surface change; that is the first lead.
+- **Realtime audio only when slow** (94a8900e9, 7f31de483): realtime audio applies only
+  below full speed, so it does not hold turbo back as it did in RF's Xenoblade run.
+
+Each other 0.1.x setting comes over
 only if it beats RF's own way on the Thor: Shader Build Threads, Skip Images the Display
 Cannot Show (RF already paces images to the VBlank), Pace Frames, Present on a Separate
 Queue, Merge Render Passes, Reuse Surface Images, Prepare Before Start.
 
-**R4. Keeping up with RF.** RF made 189 commits in its first month apart from Azahar, 22,000
-lines of them in the Vulkan renderer. Its `experimental` branch is merged into ours on a
-schedule; our code stays in `src/claudhar/`, with `Claudhar:` marks in RF's files, so each
-merge stays small. Nothing is ever pushed to rfandango/azahar-rf.
+**R4. Keeping up with RF.** RF made 189 commits in its first month apart from Azahar, about
+six a day, 22,000 lines of them in the Vulkan renderer. Its `experimental` branch is merged
+into ours at least once a week and before every alpha, each merge built and its host tests
+run before anything else lands; our code stays in `src/claudhar/`, with `Claudhar:` marks
+in RF's files, so each merge stays small. Nothing is ever pushed to rfandango/azahar-rf.
 
 Of the queue below, RF's code already brings Bottom Screen Resolution (2), the crash and
 save state fixes (3), the frame-rate and 16:9 mods without the per-game automation (6),
