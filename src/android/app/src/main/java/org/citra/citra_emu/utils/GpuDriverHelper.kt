@@ -200,9 +200,9 @@ object GpuDriverHelper {
             }
         }
         // Claudhar: through loadDriver, which records what is loaded.
-        val outcome =
+        val loaded =
             loadDriver(hookLibPath, driver.libraryName, force = true, probe = !isProven)
-        val works = outcome == 2
+        val works = loaded == 2
         if (!isProven) {
             trial.writeText((if (works) "works " else "fails ") + build)
         }
