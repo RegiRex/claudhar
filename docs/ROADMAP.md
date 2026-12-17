@@ -98,7 +98,7 @@ claudhar-ubershader-check is not ported yet.
 
 **R2. RF's shortcuts become settings.** Whatever changes what is drawn is off by default:
 replaying unchanged command lists in place of drawing them (a9c956ba9) becomes "Leave Out
-Repeated Work", RF's own reduced modes for weak GPUs (half-scale targets and skipped lights
+Repeated Work" (written after 0.1.12 for the next build), RF's own reduced modes for weak GPUs (half-scale targets and skipped lights
 on the Adreno 610) are checked against the exactness rule, and the stand-in's coarse
 shading, one fragment for a square of pixels, becomes the "Coarse Fallback Shading" setting
 where the GPU can shade coarsely. Speedups that draw the same picture stay on.
