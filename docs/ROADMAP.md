@@ -44,26 +44,42 @@ and Turnip v53: the same speed and the same dropped draws. Started 2026-12-16 on
 `claude/rf-rebuild`; RF's Linux build needed one fix to compile (a header in
 `core.cpp`), and RF's 129 C++ tests then passed on the PC.
 
-**R1. No draw left out, none waited for.** The fragment ubershader is brought up to RF's
-fragment shader generator, which RF has changed (ETC1 textures decoded in the shader, a
-draw's own pixels read through input attachments, W-buffer depth from the vertex stage,
-lighting), and proved with claudhar-ubershader-check on the Thor. Then it draws at each
-place RF leaves a draw out or makes it wait: no pipeline and no stand-in (vertices shaded
-on the CPU, through the pass-through vertex shader), a vertex shader still being written,
-draws RF's stand-in does not know, and the small full-screen draws RF waits for. Every log
-shows RF's left-out and waited-for counts and our `compile_waits` and `skipped` at 0. The
-ubershader comes in two forms, as in 0.1.x: complete pipelines, which need nothing from
-the driver and are what the Thor's system driver gets, and, where the driver has pipeline
-libraries (Turnip), its fragment half built before play and linked to each game vertex
-shader (item 8 below), so no ubershader pipeline is built during play even on a cold
-cache. Then the head-to-head on a cold cache: speed, frames over 50 ms, and draws dropped.
+**R1. No draw left out, none waited for.** RF already has an ubershader: its stand-in
+fragment shader (`vk_stand_in.*`), 26 variants that read from uniforms what a draw's own
+shader has built in, with full six-stage TEV, compiled once when a game starts. It is used
+only where the driver has pipeline libraries and shaders are built in the background, and
+shaded coarsely where the GPU can (one fragment for 4x4 pixels on Turnip); a draw it does
+not know (a few rare combinations, such as a cube of shadow maps) is left out. Reading it on
+2026-12-16 changed this step: rather than bring Claudhar's own ubershader (fs_ubershader,
+written for Azahar 2126.2) up to RF's fragment shader generator and keep the two in step at
+every merge, Claudhar takes RF's stand-in as its ubershader and makes it draw everywhere:
+
+- **Every driver.** Without pipeline libraries (the Thor's system driver), the draw's
+  vertices are shaded on the CPU, as RF already does for some draws, and drawn through the
+  pass-through vertex shader with complete pipelines of the stand-in, made while the game
+  loads for every render-target format pair, as 0.1.x made its own; other fixed state comes
+  from the driver's cache without compiling. With pipeline libraries, RF's own way stays.
+- **Every place RF leaves a draw out or makes it wait:** no pipeline yet, a vertex shader
+  still being written, RF's per-frame budget for shading vertices on the CPU (8 ms and
+  32,000 vertices, after which RF drops the draw), the small full-screen draws RF waits
+  for, and the stand-in's unknown combinations, which it learns or which get a draw path
+  of their own. Building in the background is then always on.
+- **Full rate by default.** The stand-in shades every pixel unless Coarse Fallback Shading
+  (R2) is on; RF's cheaper lighting for GPUs that cannot shade coarsely is kept only if
+  claudhar-ubershader-check, ported to compare the stand-in with RF's own shaders on the
+  Thor, finds it exact.
+- **Counted.** Every log shows `compile_waits` and `skipped` at 0, with RF's own counts of
+  draws left out and waited for beside them.
+
+Then the head-to-head on a cold cache against RF: speed, frames over 50 ms, and draws
+dropped.
 
 **R2. RF's shortcuts become settings.** Whatever changes what is drawn is off by default:
 replaying unchanged command lists in place of drawing them (a9c956ba9) becomes "Leave Out
 Repeated Work", RF's own reduced modes for weak GPUs (half-scale targets and skipped lights
-on the Adreno 610) are checked against the exactness rule, and RF's stand-in, shaded once
-per console pixel, becomes the "Coarse Fallback Shading" setting where the driver can run
-it. Speedups that draw the same picture stay on.
+on the Adreno 610) are checked against the exactness rule, and the stand-in's coarse
+shading, one fragment for a square of pixels, becomes the "Coarse Fallback Shading" setting
+where the GPU can shade coarsely. Speedups that draw the same picture stay on.
 
 **R3. What Claudhar has and RF lacks.** Per-game GPU drivers (`config/drivers.ini`), GPU
 driver downloads (item 7 below), and our log lines and test tools fitted to RF's. The
