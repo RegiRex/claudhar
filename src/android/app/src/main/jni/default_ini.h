@@ -171,6 +171,12 @@ static const char* android_config_default_file_content = (BOOST_HANA_STRING(R"(
 # 0 (default): Off, 1: On
 )") DECLARE_KEY(claudhar_coarse_fallback) BOOST_HANA_STRING(R"(
 
+# Claudhar: Leave Out Repeated Work. A command list a game sends again unchanged has the result it
+# made last time put back instead of being drawn again. Off, every list is drawn as it comes; on,
+# that work is saved, and a change the checks miss would show the earlier picture.
+# 0 (default): Off, 1: On
+)") DECLARE_KEY(claudhar_repeated_work) BOOST_HANA_STRING(R"(
+
 # Whether to emit PICA fragment shader using SPIRV or GLSL (Vulkan only)
 # 0: GLSL, 1: SPIR-V (default)
 )") DECLARE_KEY(spirv_shader_gen) BOOST_HANA_STRING(R"(

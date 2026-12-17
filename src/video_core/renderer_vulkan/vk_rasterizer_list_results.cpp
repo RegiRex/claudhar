@@ -1,6 +1,7 @@
 // Copyright 2026 Citra Emulator Project / Azahar Emulator Project
 // Licensed under GPLv3 or any later version
 // Refer to the LICENSE.txt file included.
+// Modified by the Claudhar Project in 2026; changes are marked "Claudhar:".
 
 // Captured command-list result images (capture, restore, retirement, and verification) for
 // RasterizerVulkan.
@@ -16,8 +17,10 @@
 
 namespace Vulkan {
 
+// Claudhar: only with Leave Out Repeated Work on (off by default), as a list put back is a list
+// whose draws are left out; RF keeps them always. Called on the thread that runs command lists.
 bool RasterizerVulkan::KeepsListResults() const {
-    return true;
+    return keeps_list_results;
 }
 
 void RasterizerVulkan::RetireListImage(std::unique_ptr<Surface>& image) {

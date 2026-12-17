@@ -22,6 +22,8 @@ enum class BooleanSetting(
         CitraSettings.SECTION_RENDERER,
         false
     ),
+    // Claudhar: Leave Out Repeated Work, read when a game starts
+    REPEATED_WORK(SettingKeys.claudhar_repeated_work(), CitraSettings.SECTION_RENDERER, false),
     DISABLE_SPIRV_OPTIMIZER(
         SettingKeys.disable_spirv_optimizer(),
         CitraSettings.SECTION_RENDERER,
@@ -228,6 +230,7 @@ enum class BooleanSetting(
             ALLOW_PLUGIN_LOADER,
             ASYNC_SHADERS,
             COARSE_FALLBACK, // Claudhar: the renderer reads it when a game starts
+            REPEATED_WORK, // Claudhar: the renderer reads it when a game starts
             AUTO_FPS_MODS, // Claudhar: the app picks a game's mod when it starts
             DELAY_START_LLE_MODULES,
             DETERMINISTIC_ASYNC_OPERATIONS,

@@ -1175,6 +1175,17 @@ class SettingsFragmentPresenter(
                     BooleanSetting.COARSE_FALLBACK.defaultValue
                 )
             )
+            // Claudhar: RF's list repeat, always on in RF, as a choice that is off by default
+            add(
+                SwitchSetting(
+                    editingSettings,
+                    BooleanSetting.REPEATED_WORK,
+                    R.string.claudhar_repeated_work,
+                    R.string.claudhar_repeated_work_description,
+                    BooleanSetting.REPEATED_WORK.key,
+                    BooleanSetting.REPEATED_WORK.defaultValue
+                )
+            )
             add(
                 SingleChoiceSetting(
                     editingSettings,

@@ -385,6 +385,9 @@ private:
     /// pixels where the GPU can, and with RF's cheaper lighting where it cannot; off, it
     /// shades every pixel exactly
     bool stand_in_coarse{false};
+    /// Claudhar: Leave Out Repeated Work, read when the game starts: whether this renderer
+    /// keeps the results of command lists for RF's list repeat (KeepsListResults)
+    bool keeps_list_results{false};
     /// Claudhar: for the log since its last line (LogClaudharShading): draws the stand-in drew
     /// with a pipeline that was still being made when the draw came, so the draw waited for it
     /// (the stand-in's shaders were compiled before play: what is waited for is the driver

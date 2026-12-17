@@ -190,6 +190,7 @@ RasterizerVulkan::RasterizerVulkan(Memory::MemorySystem& memory, Pica::PicaCore&
     const bool stand_in_wanted = stand_in_setting == Settings::StandInShaders::On ||
                                  stand_in_setting == Settings::StandInShaders::Auto;
     stand_in_coarse = Settings::values.claudhar_coarse_fallback.GetValue();
+    keeps_list_results = Settings::values.claudhar_repeated_work.GetValue();
     stand_in_links_stages = instance.IsGraphicsPipelineLibrarySupported() &&
                             instance.IsPipelineCreationCacheControlSupported();
     const bool stand_in_fast = stand_in_coarse && instance.MaxShadingRateLog2() == 0 &&

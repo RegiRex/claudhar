@@ -44,6 +44,9 @@ object SettingKeys {
 
     // Claudhar: Settings::values.claudhar_coarse_fallback
     external fun claudhar_coarse_fallback(): String
+
+    // Claudhar: Settings::values.claudhar_repeated_work
+    external fun claudhar_repeated_work(): String
     external fun async_presentation(): String
     external fun use_hw_shader(): String
     external fun use_disk_shader_cache(): String

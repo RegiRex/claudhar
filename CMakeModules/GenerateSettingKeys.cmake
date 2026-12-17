@@ -44,6 +44,7 @@ foreach(KEY IN ITEMS
     "async_shader_compilation"
     "stand_in_shaders"
     "claudhar_coarse_fallback" # Claudhar: Coarse Fallback Shading
+    "claudhar_repeated_work" # Claudhar: Leave Out Repeated Work
     "async_presentation"
     "use_hw_shader"
     "use_disk_shader_cache"

@@ -603,6 +603,12 @@ struct Values {
     /// pixel with exact lighting; on, one fragment for a square of pixels where the GPU can, and
     /// with RF's cheaper lighting where it cannot, which takes less GPU time.
     SwitchableSetting<bool> claudhar_coarse_fallback{false, Keys::claudhar_coarse_fallback};
+    /// Claudhar: Leave Out Repeated Work. A command list a game sends again unchanged has the
+    /// result it made last time put back in place of being drawn again (RF's Pica::ListRepeat).
+    /// Off (the default) every list is drawn as it comes, as no draw is left out unless asked;
+    /// on, it saves the work of lists RF finds unchanged, and a change its checks miss would show
+    /// the earlier picture. Read when a game starts.
+    SwitchableSetting<bool> claudhar_repeated_work{false, Keys::claudhar_repeated_work};
     SwitchableSetting<bool> async_presentation{true, Keys::async_presentation};
     SwitchableSetting<bool> use_hw_shader{true, Keys::use_hw_shader};
     SwitchableSetting<bool> use_disk_shader_cache{true, Keys::use_disk_shader_cache};
