@@ -1,6 +1,7 @@
 // Copyright 2023-2026 Citra Emulator Project / Azahar Emulator Project
 // Licensed under GPLv3 or any later version
 // Refer to the LICENSE.txt file included.
+// Modified by the Claudhar Project in 2026; changes are marked "Claudhar:".
 
 package org.citra.citra_emu.features.settings.model
 
@@ -103,7 +104,10 @@ enum class IntSetting(
         0
     ),
     ORIENTATION_OPTION(SettingKeys.screen_orientation(), CitraSettings.SECTION_LAYOUT, 2),
-    TURBO_LIMIT(SettingKeys.turbo_limit(), CitraSettings.SECTION_CORE, 200),
+    // Claudhar: in [Renderer], where the native config reads it and where frame_limit is. The app
+    // wrote it under [Core], and its reader ignores sections, so an older [Renderer] line read
+    // after it put the slider back (500% came back as 400% in Claudhar 0.1.7; fc82ff515).
+    TURBO_LIMIT(SettingKeys.turbo_limit(), CitraSettings.SECTION_RENDERER, 200),
     PERFORMANCE_OVERLAY_POSITION(
         SettingKeys.performance_overlay_position(),
         CitraSettings.SECTION_LAYOUT,
