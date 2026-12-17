@@ -109,7 +109,11 @@ owner's points of 2026-12-16:
 
 - **Frame-rate mods on by themselves**, on by default: a game gets its mod when it starts.
   A setting turns that off, and each game's own choice stays, including no mod at all,
-  since a lower base frame rate leaves more room for turbo in some games.
+  since a lower base frame rate leaves more room for turbo in some games. Written after
+  0.1.12 for the next build as Automatic Frame-Rate Mods (General settings, and per game):
+  the fastest of a game's mods that the screen can show, for a game whose own setting names
+  none; on its Mods screen it is the first choice, and ticking a mod or unticking it keeps
+  that game's own choice.
 - **Turbo up to 1000%**: our slider (202a19883) where RF's stops at 400%, and turbo's speed
   saved under `[Renderer]`, where the native code reads it (fc82ff515); RF still saves it
   under `[Core]`. Ported after 0.1.12, for the next build.
