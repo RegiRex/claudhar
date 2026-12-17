@@ -5,8 +5,9 @@ original design, from the earlier line; this file is what is queued now and why.
 each build's device test are in its notes under [releases/](releases/). Last updated
 2026-12-16 (night). The rebuild on Azahar RF's code runs on the branch `claude/rf-rebuild`,
 from RF's `experimental` at b4888ba34. By the owner's numbering, 0.2.0 is RF's code as
-Claudhar (R0) and 0.2.1 Claudhar's fixes on it: the first of R1, R2 and R3. Both were
-published first as the test builds 0.1.11 and 0.1.12, the second without R2 and R3.
+Claudhar (R0) and 0.2.1 Claudhar's fixes on it: the first of R1, R2 and R3. The test
+builds 0.1.11 and 0.1.12, published that night before the numbering was set, were withdrawn
+for them.
 
 ## Rebuilding on Azahar RF (decided 2026-12-16)
 
