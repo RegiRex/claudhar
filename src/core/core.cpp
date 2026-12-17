@@ -1,6 +1,7 @@
 // Copyright 2014-2026 Citra Emulator Project / Azahar Emulator Project
 // Licensed under GPLv3 or any later version
 // Refer to the LICENSE.txt file included.
+// Modified by the Claudhar Project in 2026; changes are marked "Claudhar:".
 
 #include <algorithm>
 #include <array>
@@ -27,10 +28,13 @@
 #include "core/hle/service/cam/cam.h"
 #include "core/hle/service/hid/hid.h"
 #include "core/hle/service/ir/ir_user.h"
+// Claudhar: nce_support is built on every platform and Shutdown asks it whether native
+// execution is wanted, so its header is included everywhere; inside CITRA_NCE alone, builds
+// other than Android's on arm64 (the Linux tests) did not compile.
+#include "core/arm/nce/nce_support.h"
 #ifdef CITRA_NCE
 #include "core/arm/nce/arm_nce.h"
 #include "core/arm/nce/nce_session.h"
-#include "core/arm/nce/nce_support.h"
 #endif
 #if CITRA_ARCH(x86_64) || CITRA_ARCH(arm64)
 #include "core/arm/dynarmic/arm_dynarmic.h"
