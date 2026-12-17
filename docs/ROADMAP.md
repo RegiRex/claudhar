@@ -4,7 +4,8 @@ The working plan from one build to the next. [PLAN.md](https://github.com/RegiRe
 original design, from the earlier line; this file is what is queued now and why. Results of
 each build's device test are in its notes under [releases/](releases/). Last updated
 2026-12-16 (night), when the rebuild on Azahar RF's code started on the branch
-`claude/rf-rebuild`, from RF's `experimental` at b4888ba34.
+`claude/rf-rebuild`, from RF's `experimental` at b4888ba34, and 0.1.12 brought the first
+of R1.
 
 ## Rebuilding on Azahar RF (decided 2026-12-16)
 
@@ -56,9 +57,14 @@ every merge, Claudhar takes RF's stand-in as its ubershader and makes it draw ev
 
 - **Every driver.** Without pipeline libraries (the Thor's system driver), the draw's
   vertices are shaded on the CPU, as RF already does for some draws, and drawn through the
-  pass-through vertex shader with complete pipelines of the stand-in, made while the game
-  loads for every render-target format pair, as 0.1.x made its own; other fixed state comes
-  from the driver's cache without compiling. With pipeline libraries, RF's own way stays.
+  pass-through vertex shader with complete pipelines of the stand-in. Qualcomm's driver
+  takes none of blending, depth test or culling as dynamic state (RF turns
+  `VK_EXT_extended_dynamic_state` off there as broken), so a draw needs a pipeline of its
+  variant with its own such state: every variant is compiled once while the game loads,
+  the pipeline for a state is made the first time a draw needs it, from what the driver
+  compiled for the variant, and all of them are kept in the stand-in's own driver cache,
+  which every title shares, and in the title's list of pipelines, from which they are made
+  while it loads in later sessions. With pipeline libraries, RF's own way stays.
 - **Every place RF leaves a draw out or makes it wait:** no pipeline yet, a vertex shader
   still being written, RF's per-frame budget for shading vertices on the CPU (8 ms and
   32,000 vertices, after which RF drops the draw), the small full-screen draws RF waits
@@ -73,6 +79,22 @@ every merge, Claudhar takes RF's stand-in as its ubershader and makes it draw ev
 
 Then the head-to-head on a cold cache against RF: speed, frames over 50 ms, and draws
 dropped.
+
+**Where R1 stands (0.1.12).** In: the stand-in on every driver; background building always
+on; RF's CPU budget lifted, so a draw RF dropped over it is shaded on the CPU instead; a
+draw whose vertices were shaded on the CPU waits for the stand-in's pipeline if that is
+still being made, where RF left it out; every variant compiled while a game loads on
+drivers without pipeline libraries, kept in one cache for every title; full rate unless
+Coarse Fallback Shading is on (the setting replaces RF's Asynchronous Shaders and Stand-in
+Shaders); and a `Claudhar shading` line every 600 frames with `compile_waits` (split into
+the stand-in's pipelines and draws' own) and `skipped`, plus a warning at once for each of
+the first sixteen frames with either. Left: on the system driver, a stand-in pipeline first
+needed in play is still waited for once (counted; the driver's time for each is in the
+log), until the caches have it; a draw the stand-in does not know waits for its own
+pipeline (counted); the driver's report of what it compiled each variant to, taken in the
+first session, decides whether many such pipelines are safe on Qualcomm's driver, which
+held 24 MiB for each pipeline of a shader that spills its registers (0.0.11); and
+claudhar-ubershader-check is not ported yet.
 
 **R2. RF's shortcuts become settings.** Whatever changes what is drawn is off by default:
 replaying unchanged command lists in place of drawing them (a9c956ba9) becomes "Leave Out
