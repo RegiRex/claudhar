@@ -233,6 +233,7 @@ if (ENABLE_VULKAN)
         renderer_vulkan/vk_rasterizer_depth_first.cpp
         renderer_vulkan/vk_rasterizer_list_results.cpp
         renderer_vulkan/vk_rasterizer_stand_in.cpp
+        renderer_vulkan/vk_rasterizer_claudhar.cpp
         renderer_vulkan/vk_scheduler.cpp
         renderer_vulkan/vk_scheduler.h
         renderer_vulkan/vk_resource_pool.cpp

@@ -1,6 +1,7 @@
 // Copyright 2023-2026 Citra Emulator Project / Azahar Emulator Project
 // Licensed under GPLv3 or any later version
 // Refer to the LICENSE.txt file included.
+// Modified by the Claudhar Project in 2026; changes are marked "Claudhar:".
 
 #include <chrono>
 #include <span>
@@ -434,7 +435,9 @@ bool Instance::CreateDevice() {
         vk::PhysicalDevicePipelineCreationCacheControlFeaturesEXT,
         vk::PhysicalDeviceFragmentShaderBarycentricFeaturesKHR,
         vk::PhysicalDeviceGraphicsPipelineLibraryFeaturesEXT,
-        vk::PhysicalDeviceFragmentShadingRateFeaturesKHR>();
+        vk::PhysicalDeviceFragmentShadingRateFeaturesKHR,
+        // Claudhar: see IsPipelineExecutableInfoSupported
+        vk::PhysicalDevicePipelineExecutablePropertiesFeaturesKHR>();
     const vk::StructureChain properties_chain =
         physical_device
             .getProperties2<vk::PhysicalDeviceProperties2, vk::PhysicalDeviceDriverProperties,
@@ -582,6 +585,12 @@ bool Instance::CreateDevice() {
     // For the timing log of pipeline builds: what the driver spent on each shader stage
     pipeline_creation_feedback = add_extension(VK_EXT_PIPELINE_CREATION_FEEDBACK_EXTENSION_NAME);
 #endif
+    // Claudhar: what the driver compiled the stand-in's pipelines to, for the log
+    // (IsPipelineExecutableInfoSupported)
+    const bool has_pipeline_executable_properties =
+        feature_chain.get<vk::PhysicalDevicePipelineExecutablePropertiesFeaturesKHR>()
+            .pipelineExecutableInfo &&
+        add_extension(VK_KHR_PIPELINE_EXECUTABLE_PROPERTIES_EXTENSION_NAME);
 
     const auto family_properties = physical_device.getQueueFamilyProperties();
     if (family_properties.empty()) {
@@ -656,6 +665,7 @@ bool Instance::CreateDevice() {
         vk::PhysicalDeviceFragmentShaderBarycentricFeaturesKHR{},
         vk::PhysicalDeviceGraphicsPipelineLibraryFeaturesEXT{},
         vk::PhysicalDeviceFragmentShadingRateFeaturesKHR{},
+        vk::PhysicalDevicePipelineExecutablePropertiesFeaturesKHR{}, // Claudhar
     };
 
 #define PROP_GET(structName, prop, property) property = properties_chain.get<structName>().prop;
@@ -746,6 +756,14 @@ bool Instance::CreateDevice() {
                  graphics_pipeline_library)
     } else {
         device_chain.unlink<vk::PhysicalDeviceGraphicsPipelineLibraryFeaturesEXT>();
+    }
+
+    // Claudhar: see IsPipelineExecutableInfoSupported
+    if (has_pipeline_executable_properties) {
+        FEAT_SET(vk::PhysicalDevicePipelineExecutablePropertiesFeaturesKHR, pipelineExecutableInfo,
+                 pipeline_executable_info)
+    } else {
+        device_chain.unlink<vk::PhysicalDevicePipelineExecutablePropertiesFeaturesKHR>();
     }
 
     max_shading_rate_log2 = 0;

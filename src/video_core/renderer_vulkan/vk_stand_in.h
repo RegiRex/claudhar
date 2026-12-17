@@ -80,6 +80,13 @@ public:
     /// file has, on the worker. Called now and then.
     void StoreDriverCacheWhenGrown();
 
+    /// Claudhar: whether the file of what the driver made of the shaders held nothing for this
+    /// driver and this shader text when the stand-in was made: the first session with them, in
+    /// which every pipeline of the stand-in is really compiled (RasterizerVulkan::PrepareStandIn)
+    [[nodiscard]] bool DriverCacheWasEmpty() const noexcept {
+        return driver_cache_was_empty;
+    }
+
 private:
     const Instance& instance;
     const bool fast_mode;
@@ -90,6 +97,8 @@ private:
     std::string driver_cache_path;
     /// The size of the driver's data the file holds (the worker's, once it runs)
     std::size_t driver_cache_stored{};
+    /// Claudhar: see DriverCacheWasEmpty
+    bool driver_cache_was_empty{};
     /// (By pointer: the parts of pipelines are told apart by where their shaders are)
     std::array<std::unique_ptr<Shader>, NUM_VARIANTS> shaders;
     Common::ThreadWorker worker;

@@ -1,6 +1,7 @@
 // Copyright 2023-2026 Citra Emulator Project / Azahar Emulator Project
 // Licensed under GPLv3 or any later version
 // Refer to the LICENSE.txt file included.
+// Modified by the Claudhar Project in 2026; changes are marked "Claudhar:".
 
 #pragma once
 
@@ -9,6 +10,7 @@
 #include <memory>
 #include <mutex>
 #include <span>
+#include <string> // Claudhar: PipelineStatistics
 #include <unordered_map>
 #include "common/hash.h"
 #include "common/thread_worker.h"
@@ -349,6 +351,17 @@ void LetBuilderGo(int builder);
 /// what the driver made of it is kept apart from any of them (Vulkan::StandIn). None: in the
 /// title's cache like the rest.
 void SetStandInDriverCache(vk::PipelineCache cache);
+
+/// Claudhar: the stand-in's variants whose next pipeline built in one piece (drivers without
+/// pipeline libraries) is to have the driver say what it compiled it to, in the log: a bit for
+/// each variant. Set while a game loads, when the stand-in's driver cache began empty, so each
+/// variant is described the once it is really compiled. Any thread.
+void WantStandInStatistics(u32 variants);
+
+/// Claudhar: what the driver compiled `pipeline` to, for the log, one "stage: name value, ..."
+/// part for each of its executables; it must have been created with eCaptureStatisticsKHR.
+/// Called a few times a session, so its allocations do not matter. Any thread.
+std::string PipelineStatistics(vk::Device device, vk::Pipeline pipeline);
 
 struct Shader : public Common::AsyncHandle {
     explicit Shader(const Instance& instance);

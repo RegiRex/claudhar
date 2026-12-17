@@ -272,6 +272,7 @@ StandIn::StandIn(const Instance& instance_, bool fast_mode_)
             .pInitialData = data.data(),
         };
         driver_cache = instance.GetDevice().createPipelineCacheUnique(cache_info);
+        driver_cache_was_empty = data.empty(); // Claudhar: see DriverCacheWasEmpty
         driver_cache_stored = instance.GetDevice().getPipelineCacheData(*driver_cache).size();
         SetStandInDriverCache(*driver_cache);
         LOG_INFO(Render_Vulkan, "Stand-in fragment shader: {} bytes of the driver's from {}",

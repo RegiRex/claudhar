@@ -1,6 +1,7 @@
 // Copyright 2026 Citra Emulator Project / Azahar Emulator Project
 // Licensed under GPLv3 or any later version
 // Refer to the LICENSE.txt file included.
+// Modified by the Claudhar Project in 2026; changes are marked "Claudhar:".
 
 #include "common/common_paths.h"
 #include "common/file_util.h"
@@ -2044,13 +2045,21 @@ bool ShaderDiskCache::InitPLCache(const std::atomic_bool& stop_loading,
             }
 
             auto it_fs = fragment_shaders.find(entry->pl_info.shader_ids[ProgramType::FS]);
-            if (it_fs == fragment_shaders.end()) {
+            // Claudhar: a pipeline of the stand-in, built here too where the rasterizer asks
+            // for that (PipelineCache::stand_in_shader_of)
+            Shader* const stand_in_fs =
+                it_fs == fragment_shaders.end() &&
+                        IsStandInShader(entry->pl_info.shader_ids[ProgramType::FS]) &&
+                        parent.stand_in_shader_of
+                    ? parent.stand_in_shader_of(entry->pl_info.shader_ids[ProgramType::FS])
+                    : nullptr;
+            if (it_fs == fragment_shaders.end() && !stand_in_fs) {
                 LOG_DEBUG(Render_Vulkan, "Missing fragment shader {:016X} for pipeline {:016X}",
                           entry->pl_info.shader_ids[ProgramType::FS], curr.Id());
                 without_fragment_shader++;
                 continue;
             }
-            shaders[ProgramType::FS] = &it_fs->second;
+            shaders[ProgramType::FS] = stand_in_fs ? stand_in_fs : &it_fs->second;
 
             if (parent.instance.UseGeometryShaders() &&
                 !parent.instance.IsFragmentShaderBarycentricSupported() &&

@@ -1,6 +1,7 @@
 // Copyright 2022-2026 Citra Emulator Project / Azahar Emulator Project
 // Licensed under GPLv3 or any later version
 // Refer to the LICENSE.txt file included.
+// Modified by the Claudhar Project in 2026; changes are marked "Claudhar:".
 
 #pragma once
 
@@ -371,6 +372,44 @@ private:
     u32 uniform_size_aligned_vs;
     u32 uniform_size_aligned_fs;
     bool async_shaders{false};
+
+    // Claudhar: no draw is left out and none waits for a pipeline being compiled. The stand-in
+    // draws every draw whose own pipeline is not there, on every driver: through the draw's
+    // vertex stage where the driver links pipelines from stages built apart (pipeline
+    // libraries), and otherwise with the draw's vertices shaded on the CPU and the
+    // pass-through vertex shader, in pipelines made while the game loads (PrepareStandIn).
+    /// Claudhar: the driver links pipelines from stages built apart (pipeline libraries), so a
+    /// pipeline of the stand-in with a game's vertex stage is there at once
+    bool stand_in_links_stages{false};
+    /// Claudhar: Coarse Fallback Shading: the stand-in shades one fragment for a square of
+    /// pixels where the GPU can, and with RF's cheaper lighting where it cannot; off, it
+    /// shades every pixel exactly
+    bool stand_in_coarse{false};
+    /// Claudhar: for the log since its last line (LogClaudharShading): draws the stand-in drew
+    /// with a pipeline that was still being made when the draw came, so the draw waited for it
+    /// (the stand-in's shaders were compiled before play: what is waited for is the driver
+    /// putting a pipeline together); draws that waited for their own pipeline, the stand-in not
+    /// knowing them (compile_waits); and draws left out (skipped). The last two must stay 0.
+    u32 claudhar_stand_in_waits{};
+    u32 claudhar_compile_waits{};
+    u32 claudhar_skipped{};
+    /// Claudhar: draws the stand-in drew since the last line, and the waits and skips of the
+    /// window already written as warnings, of which the first frames are (LogClaudharShading)
+    u32 claudhar_stand_in_draws{};
+    u32 claudhar_warned_stand_in{};
+    u32 claudhar_warned_own{};
+    u32 claudhar_warned_skipped{};
+    u32 claudhar_warned_frames{};
+    u64 claudhar_logged_frame{};
+    /// Claudhar: writes the `Claudhar shading:` line every 600 frames, and a warning at once
+    /// when a draw was left out or waited for a compile. Emulation thread, at the end of a
+    /// frame.
+    void LogClaudharShading();
+    /// Claudhar: on a driver without pipeline libraries, makes the stand-in's pipelines for the
+    /// targets games draw to most while the game loads, after its shaders are compiled, so the
+    /// draws that need them in play do not wait for the driver. Emulation thread, loading.
+    void PrepareStandIn(const std::atomic_bool& stop_loading,
+                        const VideoCore::DiskResourceLoadCallback& callback);
 
     /// What Draw found out about the fragment shader of the draw it is at, of which the
     /// stand-in's configuration is made (FindStandIn)

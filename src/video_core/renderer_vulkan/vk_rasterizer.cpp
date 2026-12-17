@@ -1,6 +1,7 @@
 // Copyright 2023-2026 Citra Emulator Project / Azahar Emulator Project
 // Licensed under GPLv3 or any later version
 // Refer to the LICENSE.txt file included.
+// Modified by the Claudhar Project in 2026; changes are marked "Claudhar:".
 
 #include <cmath>
 #include "common/alignment.h"
@@ -104,7 +105,10 @@ RasterizerVulkan::RasterizerVulkan(Memory::MemorySystem& memory, Pica::PicaCore&
           (Common::TraceMarkers::Experiments2() & Common::TraceMarkers::MeasureVertexData) != 0},
       watch_data{(Common::TraceMarkers::Experiments2() & Common::TraceMarkers::MeasureVertexData) !=
                  0},
-      async_shaders{Settings::values.async_shader_compilation.GetValue()} {
+      // Claudhar: shaders are always built in the background. Waited for, as RF does with the
+      // setting off, every new pipeline stopped the game (368 times in under a minute of Luigi's
+      // Mansion: Dark Moon at 4x on the Thor's own driver); the stand-in draws in their place.
+      async_shaders{true} {
     // (Which screen a picture is for is told by the display buffer it is copied into)
     res_cache.SetScreenBuffers(pica.regs.framebuffer_config);
 
@@ -180,13 +184,17 @@ RasterizerVulkan::RasterizerVulkan(Memory::MemorySystem& memory, Pica::PicaCore&
         : (stand_in_switches & Common::TraceMarkers::StandInShaders) != 0
             ? Settings::StandInShaders::On
             : Settings::values.stand_in_shaders.GetValue();
+    // Claudhar: the stand-in is made on every driver whatever the setting says: without it a
+    // draw whose pipeline is not built would be left out or waited for. Coarse Fallback
+    // Shading decides how it shades; off, it shades every pixel with RF's exact lighting.
     const bool stand_in_wanted = stand_in_setting == Settings::StandInShaders::On ||
                                  stand_in_setting == Settings::StandInShaders::Auto;
-    const bool stand_in_fast =
-        instance.MaxShadingRateLog2() == 0 &&
-        (stand_in_switches & Common::TraceMarkers::StandInAtFullRate) == 0;
-    if (stand_in_wanted && async_shaders && instance.IsGraphicsPipelineLibrarySupported() &&
-        instance.IsPipelineCreationCacheControlSupported()) {
+    stand_in_coarse = Settings::values.claudhar_coarse_fallback.GetValue();
+    stand_in_links_stages = instance.IsGraphicsPipelineLibrarySupported() &&
+                            instance.IsPipelineCreationCacheControlSupported();
+    const bool stand_in_fast = stand_in_coarse && instance.MaxShadingRateLog2() == 0 &&
+                               (stand_in_switches & Common::TraceMarkers::StandInAtFullRate) == 0;
+    {
         stand_in = std::make_unique<StandIn>(instance, stand_in_fast);
         stand_in_profile.has_custom_border_color = instance.IsCustomBorderColorSupported();
         stand_in_profile.has_blend_minmax_factor = false;
@@ -212,6 +220,16 @@ RasterizerVulkan::RasterizerVulkan(Memory::MemorySystem& memory, Pica::PicaCore&
                                : "off",
              static_cast<u32>(stand_in_setting), 1u << instance.MaxShadingRateLog2(),
              1u << instance.MaxShadingRateLog2());
+    // Claudhar: how the stand-in draws on this driver
+    LOG_INFO(Render_Vulkan,
+             "Claudhar stand-in: on every driver; {}; Coarse Fallback Shading {} ({})",
+             stand_in_links_stages
+                 ? "linked to each draw's own vertex stage (pipeline libraries)"
+                 : "no pipeline libraries: vertices shaded on the CPU, pipelines made at loading",
+             stand_in_coarse ? "on" : "off",
+             !stand_in_coarse                    ? "every pixel shaded, exact lighting"
+             : instance.MaxShadingRateLog2() > 0 ? "coarse where the target allows"
+                                                 : "every pixel shaded, cheaper lighting");
 
     // Prepare the static buffer descriptor set.
     const auto buffer_set = pipeline_cache.Acquire(DescriptorHeapType::Buffer);
@@ -288,6 +306,7 @@ void RasterizerVulkan::TickFrame() {
         stand_in_not_known = 0;
         stand_in_logged_frame = frame_count;
     }
+    LogClaudharShading();
     if (stand_in && frame_count % 512 == 0) {
         stand_in->StoreDriverCacheWhenGrown();
     }
@@ -313,6 +332,15 @@ void RasterizerVulkan::LoadDefaultDiskResources(
     }
 
     pipeline_cache.SetAccurateMul(accurate_mul);
+    // Claudhar: without pipeline libraries the title's cache builds the stand-in's pipelines it
+    // lists as well (PipelineCache::stand_in_shader_of)
+    if (stand_in && !stand_in_links_stages) {
+        pipeline_cache.stand_in_shader_of = [this](u64 id) -> Shader* {
+            const u32 variant =
+                static_cast<u32>((id - STAND_IN_SHADER_ID) % STAND_IN_VARIANT_STRIDE);
+            return variant < StandIn::NUM_VARIANTS ? stand_in->ShaderOf(variant) : nullptr;
+        };
+    }
     if (pipeline_cache.LoadCacheCrashed(program_id)) {
         LOG_WARNING(Render_Vulkan,
                     "Last load of the shader cache of title_id={:016X} crashed, not loading it",
@@ -321,6 +349,7 @@ void RasterizerVulkan::LoadDefaultDiskResources(
         pipeline_cache.SetProgramID(program_id);
         pipeline_cache.LoadCache(stop_loading, callback);
     }
+    PrepareStandIn(stop_loading, callback); // Claudhar
 
     if (callback) {
         callback(VideoCore::LoadCallbackStage::Complete, 0, 0, "");
@@ -869,6 +898,7 @@ bool RasterizerVulkan::AccelerateDrawBatchInternal(bool is_indexed, u64 culled_t
                 return false;
             }
             LogWaitingDraw("its vertex source", "left out");
+            claudhar_skipped++; // Claudhar: counted; StandInOnCpu takes every draw
             left_out_draw = LeftOutDraw{2, pipeline_info.Hash(), frame_count};
             return true;
         }
@@ -890,7 +920,10 @@ bool RasterizerVulkan::AccelerateDrawBatchInternal(bool is_indexed, u64 culled_t
         RefreshStandIn();
         const bool for_all =
             (Common::TraceMarkers::Experiments5() & Common::TraceMarkers::StandInForAll) != 0;
-        if (!pipeline || for_all) {
+        // Claudhar: only where the driver links stages: elsewhere a pipeline of the stand-in with
+        // the game's vertex shader is compiled whole, as long in coming as the draw's own, and
+        // the draw goes to the CPU instead (StandInOnCpu)
+        if ((!pipeline || for_all) && stand_in_links_stages) {
             if (GraphicsPipeline* const other =
                     FindStandIn(stand_in_info, stand_in_bindings, own_shader)) {
                 pipeline = other;
@@ -909,6 +942,7 @@ bool RasterizerVulkan::AccelerateDrawBatchInternal(bool is_indexed, u64 culled_t
                 return false;
             }
             LogWaitingDraw("its pipeline", "left out");
+            claudhar_skipped++; // Claudhar: counted; StandInOnCpu takes every draw
             left_out_draw = LeftOutDraw{1, pipeline_info.Hash(), frame_count};
             return true;
         }
@@ -1824,10 +1858,14 @@ bool RasterizerVulkan::Draw(bool accelerate, bool is_indexed, const VideoCore::D
             }
         }
         // (A draw shaded here only so as not to be left out is not waited for: StandInOnCpu)
+        // Claudhar: it is, when neither its own pipeline nor the stand-in's is there, which is
+        // when the stand-in does not know it: left out, it would be missing from the picture.
+        // Counted as a compile waited for, which must not happen.
         bool waited = false;
-        if (!draw.pipeline && !stand_in_cpu_draw) {
+        if (!draw.pipeline) {
             draw.pipeline = pipeline_cache.FindPipeline(pipeline_info, true);
             waited = true;
+            claudhar_compile_waits++;
         }
         if (stand_in_cpu_draw && stood_in) {
             stand_in_cpu_draws++;

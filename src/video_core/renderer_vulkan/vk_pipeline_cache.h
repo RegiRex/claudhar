@@ -1,12 +1,14 @@
 // Copyright 2023-2026 Citra Emulator Project / Azahar Emulator Project
 // Licensed under GPLv3 or any later version
 // Refer to the LICENSE.txt file included.
+// Modified by the Claudhar Project in 2026; changes are marked "Claudhar:".
 
 #pragma once
 
 #include <atomic>
 #include <bitset>
 #include <chrono>
+#include <functional> // Claudhar: stand_in_shader_of
 #include <mutex>
 #include <unordered_set>
 
@@ -69,6 +71,13 @@ public:
     /// Switches the driver pipeline cache and the shader disk cache to the specified title
     void SwitchCache(u64 title_id, const std::atomic_bool& stop_loading = std::atomic_bool{false},
                      const VideoCore::DiskResourceLoadCallback& callback = {});
+
+    /// Claudhar: the stand-in's shader for a fragment shader id of the stand-in
+    /// (IsStandInShader). Set by the rasterizer where the driver has no pipeline libraries: the
+    /// pipelines of the stand-in that a title's disk cache lists are then built while the title
+    /// loads, like the title's own, instead of being left out for want of a shader the title's
+    /// cache does not hold. Read on the emulation thread while a cache loads.
+    std::function<Shader*(u64)> stand_in_shader_of;
 
     /// Returns true when the emulator crashed the last time it loaded the caches of the title
     bool LoadCacheCrashed(u64 title_id) const;

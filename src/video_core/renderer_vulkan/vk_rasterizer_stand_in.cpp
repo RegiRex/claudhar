@@ -1,6 +1,7 @@
 // Copyright 2026 Citra Emulator Project / Azahar Emulator Project
 // Licensed under GPLv3 or any later version
 // Refer to the LICENSE.txt file included.
+// Modified by the Claudhar Project in 2026; changes are marked "Claudhar:".
 
 // Stand-in fragment shader fallback, CPU-vertex stand-in budgeting, and small-draw wait policy
 // for RasterizerVulkan (Phase 2 C-3).
@@ -24,25 +25,20 @@ bool RasterizerVulkan::StandInOnCpu(u32 vertices) {
     if ((Common::TraceMarkers::Experiments5() & Common::TraceMarkers::StandInNoCpuVertices) != 0) {
         return false;
     }
-    const double current_draw_ms =
-        stand_in_cpu_draw
-            ? std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() -
-                                                        stand_in_cpu_started)
-                  .count()
-            : 0.0;
-    if (stand_in_cpu_frame_ms + current_draw_ms >= STAND_IN_CPU_MS_A_FRAME ||
-        stand_in_cpu_vertices + vertices > STAND_IN_CPU_VERTICES_A_FRAME) {
-        return false;
-    }
+    // Claudhar: RF's budget for a frame (STAND_IN_CPU_MS_A_FRAME, STAND_IN_CPU_VERTICES_A_FRAME)
+    // is not applied: a draw refused over it was left out. What a frame spent shading is in the
+    // stand-in's line of the log ("the most in a frame").
     // What will draw the triangles: the stand-in, where it is in use and knows the draw, if the
     // draw's own fragment shader cannot. Without the stand-in only that shader can, in a
     // pipeline with the pass-through vertex shader: the draw is taken if that pipeline is there
     // now, which it is when only the vertex side was missing (the fragment part is built, and
     // the two are put together without the driver compiling anything). A GPU the stand-in is
     // not used on, one that cannot shade coarsely, left every such draw out.
+    // Claudhar: taken either way. When the stand-in does not know the draw, the build of the
+    // pipeline it needs is begun here and Draw waits for it (counted as a compile waited for).
     const bool stand_in_draws = stand_in && StandInEntryOfDraw(StandInRateOfDraw()) != nullptr;
-    if (!stand_in_draws && !OwnPipelineForCpuVertices()) {
-        return false;
+    if (!stand_in_draws) {
+        OwnPipelineForCpuVertices();
     }
     if (stand_in_cpu_draw) {
         // (One of the same batch came before)
@@ -141,12 +137,26 @@ GraphicsPipeline* RasterizerVulkan::FindStandIn(PipelineInfo& info,
     // built. If not, the vertex stage is new as well: the pipeline is built from here on, ahead
     // of those that draws can be left out for (it needs the vertex stage only, which the
     // draw's own pipeline waits for too), and the draw is left out this time.
+    // Claudhar: a draw whose vertices were shaded on the CPU (the pass-through vertex shader is
+    // chosen) has no other way to be drawn, so a pipeline of the stand-in still being made is
+    // waited for rather than the draw left out. The stand-in's shaders are compiled before play
+    // (PrepareStandIn, or RF's parts in WarmStandIn), so what is left is the driver putting the
+    // pipeline together. Counted as a compile waited for (LogClaudharShading). A draw with its
+    // own vertex shader goes to the CPU instead, as in RF.
+    // (Ids 0 and 1 are the pass-through vertex shaders, narrow and wide, as GraphicsPipeline::Build
+    // tells them apart)
+    const bool cpu_vertices = pipeline_cache.ChosenFor(ProgramType::VS).hash <= 1;
     GraphicsPipeline* const pipeline = pipeline_cache.FindPipeline(info, true, false);
-    if (!pipeline || !pipeline->IsDone()) {
+    const bool wait_for_it = cpu_vertices && pipeline != nullptr;
+    if (!pipeline || (!pipeline->IsDone() && !wait_for_it)) {
         pipeline_cache.RestoreShader(ProgramType::FS, own);
         stand_in_not_ready++;
         return nullptr;
     }
+    if (!pipeline->IsDone()) {
+        claudhar_stand_in_waits++;
+    }
+    claudhar_stand_in_draws++;
 
     // The fragment stage's block with the stand-in's configuration after it, where the set of
     // such draws has it
@@ -178,13 +188,24 @@ u32 RasterizerVulkan::StandInRateOfDraw() const {
     u32 rate = std::min(instance.MaxShadingRateLog2(), whole_scale >= 4   ? 2u
                                                        : whole_scale >= 2 ? 1u
                                                                           : 0u);
-    if ((Common::TraceMarkers::Experiments5() & Common::TraceMarkers::StandInAtFullRate) != 0) {
+    // Claudhar: every pixel shaded unless Coarse Fallback Shading is on
+    if ((Common::TraceMarkers::Experiments5() & Common::TraceMarkers::StandInAtFullRate) != 0 ||
+        !stand_in_coarse) {
         rate = 0;
     }
     return StandInShadingRateFor(rate, pipeline_info.state.attachments.sample_count);
 }
 
 void RasterizerVulkan::RefreshStandIn() {
+    // Claudhar: only where the driver links pipelines from parts. Without pipeline libraries a
+    // pipeline is compiled whole for each blending, depth and culling the draw has (none of it
+    // is dynamic on Qualcomm's driver), so warming twelve variants with the first draw's state
+    // would compile a dozen pipelines no draw may need. There every variant is compiled once
+    // while the game loads (PrepareStandIn), and the pipeline a draw needs is made when it is
+    // first needed.
+    if (!stand_in_links_stages) {
+        return;
+    }
     // (Its parts are asked for anew in the shader cache of another title)
     if (stand_in_warmed_for != pipeline_cache.DiskCacheIdentity()) {
         stand_in_warmed_for = pipeline_cache.DiskCacheIdentity();

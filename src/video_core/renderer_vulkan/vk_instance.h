@@ -1,6 +1,7 @@
 // Copyright 2022-2026 Citra Emulator Project / Azahar Emulator Project
 // Licensed under GPLv3 or any later version
 // Refer to the LICENSE.txt file included.
+// Modified by the Claudhar Project in 2026; changes are marked "Claudhar:".
 
 #pragma once
 
@@ -204,6 +205,13 @@ public:
     /// Returns true when VK_EXT_pipeline_creation_feedback is in use (profiling builds)
     bool IsPipelineCreationFeedbackSupported() const {
         return pipeline_creation_feedback;
+    }
+
+    /// Claudhar: whether the driver says what it compiled a pipeline to
+    /// (VK_KHR_pipeline_executable_properties), for the log: registers, and the scratch memory of
+    /// a shader that spills, for which Qualcomm's driver sets aside 24 MiB a pipeline
+    bool IsPipelineExecutableInfoSupported() const {
+        return pipeline_executable_info;
     }
 
     /// How large a square of pixels a pipeline can have one fragment shade, as the logarithm of
@@ -440,6 +448,7 @@ protected:
     bool depth_stencil_resolve{};
     bool pipeline_creation_cache_control{};
     bool pipeline_creation_feedback{};
+    bool pipeline_executable_info{}; ///< Claudhar: see IsPipelineExecutableInfoSupported
     bool graphics_pipeline_library{};
     u32 max_shading_rate_log2{};
     bool fragment_shader_barycentric{};

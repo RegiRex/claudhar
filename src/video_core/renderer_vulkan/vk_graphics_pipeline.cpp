@@ -1,12 +1,14 @@
 // Copyright 2023-2026 Citra Emulator Project / Azahar Emulator Project
 // Licensed under GPLv3 or any later version
 // Refer to the LICENSE.txt file included.
+// Modified by the Claudhar Project in 2026; changes are marked "Claudhar:".
 
 #include <atomic>
 #include <boost/container/static_vector.hpp>
 #ifdef __ANDROID__
 #include <algorithm>
 #include <array>
+#include <bit> // Claudhar: std::countr_zero
 #include <cerrno>
 #include <fstream>
 #include <mutex>
@@ -228,10 +230,53 @@ int BuilderId() {
 
 namespace {
 std::atomic<VkPipelineCache> stand_in_driver_cache{};
+/// Claudhar: see WantStandInStatistics
+std::atomic<u32> stand_in_statistics_wanted{};
+/// Claudhar: stand-in pipelines built in one piece this session, of which the first are logged
+/// with the time the driver took (GraphicsPipeline::Build)
+std::atomic<u32> stand_in_whole_builds{};
 } // Anonymous namespace
 
 void SetStandInDriverCache(vk::PipelineCache cache) {
     stand_in_driver_cache.store(static_cast<VkPipelineCache>(cache), std::memory_order_release);
+}
+
+// Claudhar: see the header.
+void WantStandInStatistics(u32 variants) {
+    stand_in_statistics_wanted.store(variants, std::memory_order_relaxed);
+}
+
+// Claudhar: see the header.
+std::string PipelineStatistics(vk::Device device, vk::Pipeline pipeline) {
+    std::string out;
+    const auto executables = device.getPipelineExecutablePropertiesKHR({.pipeline = pipeline});
+    for (u32 i = 0; i < executables.size(); ++i) {
+        out += fmt::format("{}{}:", out.empty() ? "" : "; ", executables[i].name.data());
+        const auto statistics =
+            device.getPipelineExecutableStatisticsKHR({.pipeline = pipeline, .executableIndex = i});
+        for (const auto& statistic : statistics) {
+            std::string value;
+            switch (statistic.format) {
+            case vk::PipelineExecutableStatisticFormatKHR::eBool32:
+                value = statistic.value.b32 ? "yes" : "no";
+                break;
+            case vk::PipelineExecutableStatisticFormatKHR::eInt64:
+                value = std::to_string(statistic.value.i64);
+                break;
+            case vk::PipelineExecutableStatisticFormatKHR::eUint64:
+                value = std::to_string(statistic.value.u64);
+                break;
+            case vk::PipelineExecutableStatisticFormatKHR::eFloat64:
+                value = fmt::format("{:.2f}", statistic.value.f64);
+                break;
+            }
+            out += fmt::format(" {} {},", statistic.name.data(), value);
+        }
+        if (out.ends_with(',')) {
+            out.pop_back();
+        }
+    }
+    return out;
 }
 
 bool Shader::CompileIfUnclaimed() {
@@ -958,14 +1003,58 @@ bool GraphicsPipeline::Build(bool fail_on_compile_required, bool for_waiting_dra
         stage_feedbacks[0].duration = static_cast<u64>(vertex_ms * 1e6);
         stage_feedbacks[1].duration = static_cast<u64>(fragment_ms * 1e6);
     } else {
-        auto result =
-            instance.GetDevice().createGraphicsPipelineUnique(pipeline_cache, pipeline_info);
+        // Claudhar: a pipeline of the stand-in is built in one piece where the driver has no
+        // pipeline libraries, with the pass-through vertex shader. It is the same in every
+        // title, so it is kept in the stand-in's own driver cache as its parts are elsewhere:
+        // found there at once in every title after the first that needed it, and after a
+        // title's own cache is deleted. Its first builds are logged with the driver's time,
+        // and once a variant with what the driver compiled it to (WantStandInStatistics).
+        const bool stand_in_whole = IsStandInShader(info.state.shader_ids[1]);
+        vk::PipelineCache whole_cache = pipeline_cache;
+        u32 variant_bit = 0;
+        if (stand_in_whole) {
+            if (const VkPipelineCache own = stand_in_driver_cache.load(std::memory_order_acquire)) {
+                whole_cache = vk::PipelineCache{own};
+            }
+            variant_bit =
+                1u << ((info.state.shader_ids[1] - STAND_IN_SHADER_ID) % STAND_IN_VARIANT_STRIDE);
+            if (!fail_on_compile_required && instance.IsPipelineExecutableInfoSupported() &&
+                (stand_in_statistics_wanted.fetch_and(~variant_bit, std::memory_order_relaxed) &
+                 variant_bit) != 0) {
+                pipeline_info.flags |= vk::PipelineCreateFlagBits::eCaptureStatisticsKHR;
+            } else {
+                variant_bit = 0;
+            }
+        }
+        const auto whole_start = std::chrono::steady_clock::now();
+        auto result = instance.GetDevice().createGraphicsPipelineUnique(whole_cache, pipeline_info);
         if (result.result == vk::Result::eSuccess) {
             (optimize ? optimized : pipeline) = std::move(result.value);
         } else if (result.result == vk::Result::eErrorPipelineCompileRequiredEXT) {
             return false;
         } else {
             UNREACHABLE_MSG("Graphics pipeline creation failed!");
+        }
+        if (stand_in_whole && stand_in_whole_builds.fetch_add(1, std::memory_order_relaxed) < 64) {
+            LOG_INFO(Render_Vulkan,
+                     "Claudhar stand-in: pipeline of variant {} in one piece in {:.1f} ms ({}; "
+                     "color {}, depth {}, blend {} {:x}, write mask {:x})",
+                     (info.state.shader_ids[1] - STAND_IN_SHADER_ID) % STAND_IN_VARIANT_STRIDE,
+                     std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() -
+                                                               whole_start)
+                         .count(),
+                     fail_on_compile_required ? "found in the driver's cache"
+                     : for_waiting_draw       ? "built where it was waited for"
+                                              : "built by a worker",
+                     VideoCore::PixelFormatAsString(info.state.attachments.color),
+                     VideoCore::PixelFormatAsString(info.state.attachments.depth),
+                     info.state.blending.blend_enable, info.state.blending.value,
+                     info.state.blending.color_write_mask);
+        }
+        if (variant_bit != 0) {
+            LOG_INFO(Render_Vulkan, "Claudhar stand-in: variant {} compiled to {}",
+                     std::countr_zero(variant_bit),
+                     PipelineStatistics(instance.GetDevice(), *(optimize ? optimized : pipeline)));
         }
     }
     current.store(optimize ? *optimized : *pipeline, std::memory_order_release);
