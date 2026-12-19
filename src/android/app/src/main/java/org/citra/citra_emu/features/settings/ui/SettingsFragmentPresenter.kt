@@ -323,6 +323,7 @@ class SettingsFragmentPresenter(
             IntSetting.TURBO_LIMIT,
             BooleanSetting.SKIP_DISPLAY,
             BooleanSetting.TURBO_REFRESH,
+            IntSetting.LATENCY_MODE,
             BooleanSetting.ENABLE_REALTIME_AUDIO,
             BooleanSetting.REALTIME_AUDIO_SLOW_ONLY,
             BooleanSetting.AUTO_FPS_MODS,
