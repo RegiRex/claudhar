@@ -17,6 +17,8 @@ constexpr std::array android_config_omitted_keys = {
     Settings::Keys::external_mods, // Per game only, written by the Mods screen
     // Claudhar: Automatic Frame-Rate Mods, read by the app, which tells the core its pick
     Settings::Keys::claudhar_auto_fps_mods,
+    // Claudhar: Fastest Refresh Rate in Turbo, read by the app
+    Settings::Keys::claudhar_turbo_refresh,
     Settings::Keys::enable_gamemode,
     Settings::Keys::use_custom_storage,
     Settings::Keys::init_time_offset,
@@ -182,6 +184,12 @@ static const char* android_config_default_file_content = (BOOST_HANA_STRING(R"(
 # refreshes. Every frame is still drawn. Has no effect at 100% speed or less.
 # 0: Off, 1 (default): On
 )") DECLARE_KEY(claudhar_skip_display) BOOST_HANA_STRING(R"(
+
+# Claudhar: Report GPU Work Done Early. The game is told its GPU work is done when it hands the
+# work over, and the work is carried out on a thread of its own meanwhile (Azahar RF's way, on
+# Android). Off, the game is told when the work is done. Takes effect when a game starts.
+# 0: Off, 1 (default): On
+)") DECLARE_KEY(claudhar_early_completion) BOOST_HANA_STRING(R"(
 
 # Whether to emit PICA fragment shader using SPIRV or GLSL (Vulkan only)
 # 0: GLSL, 1: SPIR-V (default)

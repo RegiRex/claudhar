@@ -46,6 +46,8 @@ foreach(KEY IN ITEMS
     "claudhar_coarse_fallback" # Claudhar: Coarse Fallback Shading
     "claudhar_repeated_work" # Claudhar: Leave Out Repeated Work
     "claudhar_skip_display" # Claudhar: Skip Images the Display Cannot Show
+    "claudhar_turbo_refresh" # Claudhar: Fastest Refresh Rate in Turbo, read by the Android app
+    "claudhar_early_completion" # Claudhar: Report GPU Work Done Early
     "async_presentation"
     "use_hw_shader"
     "use_disk_shader_cache"

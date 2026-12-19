@@ -1,6 +1,7 @@
 // Copyright 2025-2026 Citra Emulator Project / Azahar Emulator Project
 // Licensed under GPLv3 or any later version
 // Refer to the LICENSE.txt file included.
+// Modified by the Claudhar Project in 2026; changes are marked "Claudhar:".
 
 package org.citra.citra_emu.utils
 
@@ -8,6 +9,7 @@ import android.widget.Toast
 import org.citra.citra_emu.CitraApplication
 import org.citra.citra_emu.NativeLibrary
 import org.citra.citra_emu.R
+import org.citra.citra_emu.activities.EmulationActivity
 import org.citra.citra_emu.features.settings.model.CitraSettings
 import org.citra.citra_emu.features.settings.model.IntSetting
 
@@ -29,6 +31,8 @@ object TurboHelper {
             NativeLibrary.disableTemporaryFrameLimit()
             toastMessage = context.getString(R.string.turbo_disabled_toast)
         }
+        // Claudhar: Fastest Refresh Rate in Turbo
+        EmulationActivity.onTurboChanged()
 
         if (showToast) {
             Toast.makeText(context, toastMessage, Toast.LENGTH_SHORT).show()

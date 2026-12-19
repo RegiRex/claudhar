@@ -102,6 +102,8 @@ void LogSettings() {
                 values.claudhar_repeated_work.GetValue());
     log_setting("Renderer_ClaudharSkipDisplay", // Claudhar
                 values.claudhar_skip_display.GetValue());
+    log_setting("Renderer_ClaudharEarlyCompletion", // Claudhar
+                values.claudhar_early_completion.GetValue());
     log_setting("Renderer_AsyncPresentation", values.async_presentation.GetValue());
     log_setting("Renderer_SpirvShaderGen", values.spirv_shader_gen.GetValue());
     log_setting("Renderer_DisableSpirvOptimizer", values.disable_spirv_optimizer.GetValue());
@@ -247,6 +249,7 @@ void RestoreGlobalState(bool is_powered_on) {
     values.claudhar_coarse_fallback.SetGlobal(true); // Claudhar
     values.claudhar_repeated_work.SetGlobal(true);   // Claudhar
     values.claudhar_skip_display.SetGlobal(true);    // Claudhar
+    values.claudhar_early_completion.SetGlobal(true); // Claudhar
     values.async_presentation.SetGlobal(true);
     values.use_hw_shader.SetGlobal(true);
     values.use_disk_shader_cache.SetGlobal(true);

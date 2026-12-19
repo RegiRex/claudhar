@@ -322,6 +322,7 @@ class SettingsFragmentPresenter(
             IntSetting.FRAME_LIMIT,
             IntSetting.TURBO_LIMIT,
             BooleanSetting.SKIP_DISPLAY,
+            BooleanSetting.TURBO_REFRESH,
             BooleanSetting.ENABLE_REALTIME_AUDIO,
             BooleanSetting.REALTIME_AUDIO_SLOW_ONLY,
             BooleanSetting.AUTO_FPS_MODS,
@@ -329,6 +330,7 @@ class SettingsFragmentPresenter(
             BooleanSetting.REPEATED_WORK,
             BooleanSetting.PERF_OVERLAY_ENABLE,
             BooleanSetting.SIMULATE_3DS_GPU_TIMINGS,
+            BooleanSetting.EARLY_COMPLETION,
             IntSetting.DELAY_RENDER_THREAD_US,
             IntSetting.CPU_CLOCK_SPEED
         ).map { it.key }
@@ -393,6 +395,17 @@ class SettingsFragmentPresenter(
                     R.string.claudhar_skip_display_description,
                     BooleanSetting.SKIP_DISPLAY.key,
                     BooleanSetting.SKIP_DISPLAY.defaultValue
+                )
+            )
+            // Claudhar: Fastest Refresh Rate in Turbo, a setting of turbo's
+            add(
+                SwitchSetting(
+                    editingSettings,
+                    BooleanSetting.TURBO_REFRESH,
+                    R.string.claudhar_turbo_refresh,
+                    R.string.claudhar_turbo_refresh_description,
+                    BooleanSetting.TURBO_REFRESH.key,
+                    BooleanSetting.TURBO_REFRESH.defaultValue
                 )
             )
             // Claudhar: Automatic Frame-Rate Mods, which a game's Mods screen can override
@@ -2432,6 +2445,17 @@ class SettingsFragmentPresenter(
                     R.string.simulate_3ds_gpu_timings_description,
                     BooleanSetting.SIMULATE_3DS_GPU_TIMINGS.key,
                     BooleanSetting.SIMULATE_3DS_GPU_TIMINGS.defaultValue
+                )
+            )
+            // Claudhar: Report GPU Work Done Early, Azahar RF's shortcut as a switch
+            add(
+                SwitchSetting(
+                    editingSettings,
+                    BooleanSetting.EARLY_COMPLETION,
+                    R.string.claudhar_early_completion,
+                    R.string.claudhar_early_completion_description,
+                    BooleanSetting.EARLY_COMPLETION.key,
+                    BooleanSetting.EARLY_COMPLETION.defaultValue
                 )
             )
             add(

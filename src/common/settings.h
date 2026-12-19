@@ -626,6 +626,11 @@ struct Values {
     /// either way. On by default: handing over every picture made the top screen flash black on
     /// the AYN Thor above 400% in Xenoblade. Read at every VBlank.
     SwitchableSetting<bool> claudhar_skip_display{true, Keys::claudhar_skip_display};
+    /// Claudhar: Report GPU Work Done Early. Azahar RF on Android tells the game its GPU work is
+    /// done when the game hands it over, and carries it out on a decoder thread meanwhile
+    /// (VideoCore::GPU, early_completion). On by default, as RF ships it; a switch so that a
+    /// test can tell whether a picture error comes from it. Read when the GPU is set up.
+    SwitchableSetting<bool> claudhar_early_completion{true, Keys::claudhar_early_completion};
     SwitchableSetting<bool> async_presentation{true, Keys::async_presentation};
     SwitchableSetting<bool> use_hw_shader{true, Keys::use_hw_shader};
     SwitchableSetting<bool> use_disk_shader_cache{true, Keys::use_disk_shader_cache};

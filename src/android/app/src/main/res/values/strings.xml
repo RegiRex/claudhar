@@ -299,6 +299,12 @@
     <!-- Claudhar: Skip Images the Display Cannot Show -->
     <string name="claudhar_skip_display">Skip Images the Display Cannot Show</string>
     <string name="claudhar_skip_display_description">In turbo, a picture the display cannot take yet is not shown, and the next picture shown is the newest, so the display is never handed more pictures than it refreshes. The game still draws every frame. Stops black flashes when the game runs faster than the display. Has no effect at 100% speed or less.</string>
+    <!-- Claudhar: Fastest Refresh Rate in Turbo -->
+    <string name="claudhar_turbo_refresh">Fastest Refresh Rate in Turbo</string>
+    <string name="claudhar_turbo_refresh_description">While turbo is on, the display runs at its fastest refresh rate, so more of the extra frames are shown and each reaches the screen sooner. Back at normal speed it returns to the rate the game uses. The screen may blink once as the rate changes.</string>
+    <!-- Claudhar: Report GPU Work Done Early -->
+    <string name="claudhar_early_completion">Report GPU Work Done Early</string>
+    <string name="claudhar_early_completion_description">The game is told its graphics work is done as soon as it hands it over, and the work is carried out alongside the game. Faster. Turn it off to test whether a picture error, such as scenery missing for a frame at high speed, comes from it. Takes effect when a game starts.</string>
     <!-- Claudhar: the Quick Settings page and the GPU driver each game uses. -->
     <string name="claudhar_quick_settings">Quick Settings</string>
     <string name="claudhar_quick_settings_description">The settings changed most often, from every page, in one place. A game can have its own choices here, as with its other settings.</string>

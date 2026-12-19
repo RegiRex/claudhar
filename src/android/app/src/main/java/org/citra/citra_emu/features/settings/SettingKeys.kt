@@ -50,6 +50,12 @@ object SettingKeys {
 
     // Claudhar: Settings::values.claudhar_skip_display
     external fun claudhar_skip_display(): String
+
+    // Claudhar: Fastest Refresh Rate in Turbo, read by the app only
+    external fun claudhar_turbo_refresh(): String
+
+    // Claudhar: Settings::values.claudhar_early_completion
+    external fun claudhar_early_completion(): String
     external fun async_presentation(): String
     external fun use_hw_shader(): String
     external fun use_disk_shader_cache(): String

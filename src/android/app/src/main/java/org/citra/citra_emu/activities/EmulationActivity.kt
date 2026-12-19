@@ -62,6 +62,7 @@ import org.citra.citra_emu.utils.NetPlayManager
 import org.citra.citra_emu.utils.PermissionsHandler
 import org.citra.citra_emu.utils.RefreshRateUtil
 import org.citra.citra_emu.utils.ThemeUtil
+import org.citra.citra_emu.utils.TurboHelper
 import org.citra.citra_emu.viewmodel.EmulationViewModel
 
 class EmulationActivity : AppCompatActivity() {
@@ -90,6 +91,10 @@ class EmulationActivity : AppCompatActivity() {
     private var isRotationBlocked: Boolean = true
     private var isEmulationRunning: Boolean = false
     private var isEmulationReady: Boolean = false
+
+    // Claudhar: the display rate the game uses, 60 Hz or its frame-rate mod's (see
+    // applyRefreshRate)
+    private var gameHz = 60f
 
     private fun ensureUserDirectoryReady(): Boolean {
         if (DirectoryInitialization.areCitraDirectoriesReady()) return true
@@ -290,7 +295,19 @@ class EmulationActivity : AppCompatActivity() {
         }
         NativeLibrary.setAutomaticFpsMod(game?.titleId ?: 0L, automatic?.id ?: "")
         val mods = chosen + listOfNotNull(automatic)
-        RefreshRateUtil.enforceRefreshRate(this, hz = 60f * (mods.maxOfOrNull { it.refresh } ?: 1))
+        gameHz = 60f * (mods.maxOfOrNull { it.refresh } ?: 1)
+        applyRefreshRate()
+    }
+
+    // Claudhar: Fastest Refresh Rate in Turbo. On the UI thread, when the game starts and
+    // whenever turbo goes on or off (TurboHelper): the display's fastest mode while turbo is on
+    // with the setting on, otherwise the rate the game uses (gameHz). Android switches the mode
+    // at the window's next layout; the renderer makes its swapchains anew for the new rate.
+    fun applyRefreshRate() {
+        val turbo = TurboHelper.isTurboSpeedEnabled() &&
+            CitraSettings.activeSettings.get(BooleanSetting.TURBO_REFRESH)
+        // (Above every display's rate: the mode nearest to it is the fastest there is)
+        RefreshRateUtil.enforceRefreshRate(this, hz = if (turbo) FASTEST_HZ else gameHz)
     }
 
     // On some devices, the system bars will not disappear on first boot or after some
@@ -549,5 +566,12 @@ class EmulationActivity : AppCompatActivity() {
         private var instance: EmulationActivity? = null
         var processGame: Game? = null
         fun isRunning(): Boolean = instance?.isEmulationRunning ?: false
+
+        private const val FASTEST_HZ = 10000f
+
+        // Claudhar: turbo went on or off (TurboHelper, on any thread): the display's rate follows
+        fun onTurboChanged() {
+            instance?.let { activity -> activity.runOnUiThread { activity.applyRefreshRate() } }
+        }
     }
 }

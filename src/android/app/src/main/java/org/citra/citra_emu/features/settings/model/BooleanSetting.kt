@@ -27,6 +27,16 @@ enum class BooleanSetting(
 
     // Claudhar: Skip Images the Display Cannot Show, read at every VBlank
     SKIP_DISPLAY(SettingKeys.claudhar_skip_display(), CitraSettings.SECTION_RENDERER, true),
+
+    // Claudhar: Fastest Refresh Rate in Turbo, read by the app when turbo changes
+    TURBO_REFRESH(SettingKeys.claudhar_turbo_refresh(), CitraSettings.SECTION_RENDERER, true),
+
+    // Claudhar: Report GPU Work Done Early, read when a game starts
+    EARLY_COMPLETION(
+        SettingKeys.claudhar_early_completion(),
+        CitraSettings.SECTION_RENDERER,
+        true
+    ),
     DISABLE_SPIRV_OPTIMIZER(
         SettingKeys.disable_spirv_optimizer(),
         CitraSettings.SECTION_RENDERER,
@@ -234,6 +244,7 @@ enum class BooleanSetting(
             ASYNC_SHADERS,
             COARSE_FALLBACK, // Claudhar: the renderer reads it when a game starts
             REPEATED_WORK, // Claudhar: the renderer reads it when a game starts
+            EARLY_COMPLETION, // Claudhar: the emulated GPU reads it when a game starts
             AUTO_FPS_MODS, // Claudhar: the app picks a game's mod when it starts
             DELAY_START_LLE_MODULES,
             DETERMINISTIC_ASYNC_OPERATIONS,

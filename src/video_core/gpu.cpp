@@ -1,6 +1,7 @@
 // Copyright 2023-2026 Citra Emulator Project / Azahar Emulator Project
 // Licensed under GPLv3 or any later version
 // Refer to the LICENSE.txt file included.
+// Modified by the Claudhar Project in 2026; changes are marked "Claudhar:".
 
 #include <algorithm>
 #include <bit>
@@ -388,7 +389,10 @@ GPU::GPU(Core::System& system, Frontend::EmuWindow& emu_window,
 
     if (WantsDecoderThread()) {
         LOG_INFO(HW_GPU, "Commands are decoded on a thread of their own");
+        // Claudhar: and Report GPU Work Done Early, a setting, so that a test on a release
+        // build can turn this off (the trace marker exists only in profiling builds)
         impl->early_completion =
+            Settings::values.claudhar_early_completion.GetValue() &&
             (Common::TraceMarkers::Experiments2() & Common::TraceMarkers::LateGpuCompletion) == 0 &&
             impl->renderer->ComposesApart();
         if (impl->early_completion) {
