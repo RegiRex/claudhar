@@ -81,6 +81,12 @@
 #include "video_core/debug_utils/debug_utils.h"
 #include "video_core/gpu.h"
 #include "video_core/post_processing.h"
+
+#ifdef ENABLE_VULKAN
+namespace Vulkan {
+void SetDisplayRefreshRates(f32 active_hz, f32 max_supported_hz, bool is_secondary = false);
+}
+#endif
 #include "video_core/renderer_base.h"
 
 namespace {
@@ -697,6 +703,23 @@ void Java_org_citra_citra_1emu_NativeLibrary_swapScreens([[maybe_unused]] JNIEnv
     }
     InputManager::screen_rotation = rotation;
     Camera::NDK::g_rotation = rotation;
+}
+
+void Java_org_citra_citra_1emu_NativeLibrary_setDisplayRefreshInfo([[maybe_unused]] JNIEnv* env,
+                                                                   [[maybe_unused]] jobject obj,
+                                                                   jfloat active_hz,
+                                                                   jfloat max_supported_hz) {
+#ifdef ENABLE_VULKAN
+    Vulkan::SetDisplayRefreshRates(active_hz, max_supported_hz, false);
+#endif
+}
+
+void Java_org_citra_citra_1emu_NativeLibrary_setSecondaryDisplayRefreshInfo(
+    [[maybe_unused]] JNIEnv* env, [[maybe_unused]] jobject obj, jfloat active_hz,
+    jfloat max_supported_hz) {
+#ifdef ENABLE_VULKAN
+    Vulkan::SetDisplayRefreshRates(active_hz, max_supported_hz, true);
+#endif
 }
 
 void Java_org_citra_citra_1emu_NativeLibrary_setScreenUpscaling([[maybe_unused]] JNIEnv* env,

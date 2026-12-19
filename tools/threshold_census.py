@@ -7,6 +7,7 @@ import re
 import sys
 
 DEFAULT_PATHS = [
+    "src/core/heuristics/auto_frame_delay_policy.h",
     "src/core/heuristics/clock_governor_policy.h",
     "src/core/memory/guard_policy.h",
     "src/core/memory/gpu_guard.h",
@@ -18,7 +19,9 @@ DEFAULT_PATHS = [
     "src/video_core/heuristics/blur_target_policy.h",
     "src/video_core/heuristics/display_skip_policy.h",
     "src/video_core/heuristics/downscaled_target_policy.h",
+    "src/video_core/heuristics/front_buffer_pacing_policy.h",
     "src/video_core/heuristics/late_readback_policy.h",
+    "src/video_core/heuristics/low_latency_pacing_policy.h",
     "src/video_core/heuristics/pacing_policy.h",
     "src/video_core/heuristics/resolution_policy.h",
     "src/video_core/heuristics/scale_policy.h",
@@ -32,6 +35,8 @@ DEFAULT_PATHS = [
     "src/video_core/pica/pica_core_internal.h",
     "src/video_core/pica/list_repeat_policy.h",
     "src/video_core/pica/list_repeat.cpp",
+    "src/video_core/pica/texture_usage_policy.h",
+    "src/video_core/pica/viewport_cover_policy.h",
     "src/video_core/pica/wide_screen_policy.h",
     "src/video_core/pica/program_analysis.h",
     "src/video_core/pica/list_handover.h",

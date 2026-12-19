@@ -199,6 +199,11 @@ public:
     /// cannot be told; a box without area for a draw that is outside of the viewport.
     bool SmallDrawBox(bool is_indexed, DrawBox& box, bool apply_wide = true);
 
+    /// True when the draw about to be carried out is a multi-quad full-screen flat overlay
+    /// (every 6-vertex quad is flat with w == 1 and spans the full viewport, e.g. multi-tap
+    /// background blurs). Aborts after quad 0 for non-matching draws.
+    bool IsMultiQuadFullScreenFlat(bool is_indexed);
+
 private:
     void InitializeRegs();
 
@@ -275,7 +280,7 @@ private:
     /// Geometry cover & texture/colour/depth probes (draw_facts.cpp).
     bool CoversViewport(bool is_indexed, bool* exactly = nullptr);
     bool MeshCoversViewport(bool is_indexed, bool* exactly);
-    bool LargeMeshCoversPixels(bool is_indexed, u64 state);
+    bool LargeMeshCoversPixels(bool is_indexed, u64 state, bool* exact_edges = nullptr);
     template <typename Sink>
     bool ForDrawnTriangles(bool is_indexed, u32 most_vertices, f32& width, f32& height,
                            Sink&& sink);
