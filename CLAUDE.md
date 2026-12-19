@@ -31,7 +31,9 @@ heuristics, which applies whenever one of RF's heuristics is changed, is RF's AG
   or to `RegiRex/uberhar`. The remotes `azahar` and `rf` are fetch-only; fetch them with
   `--no-tags`. `main` holds the earlier line, built on Azahar 2126.2, as of 0.0.10-alpha;
   its later builds, 0.0.11-alpha to 0.1.10, are on `claude/wizardly-newton-14cvfa`.
-- RF's `experimental` branch is merged in at least once a week and before every alpha.
+- RF's `experimental` branch is checked at least once a week and before every alpha. Before
+  anything of RF's is merged or ported, the owner is told, with every feature it brings, and
+  it is merged only on the owner's go.
   A merge sets `tools/claudhar/rf_base.txt` to the RF commit it merged, and is built
   and its host tests run before anything else lands.
 - `.github/workflows/claudhar.yml` builds the APK as a direct download and runs the
