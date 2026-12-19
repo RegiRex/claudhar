@@ -296,6 +296,9 @@
     <!-- Claudhar: Coarse Fallback Shading -->
     <string name="claudhar_coarse_fallback">Coarse Fallback Shading</string>
     <string name="claudhar_coarse_fallback_description">While a draw\'s own shaders compile in the background, a general-purpose shader draws it instead, on every GPU. Off, it shades every pixel exactly. On, it shades one point for each square of pixels where the GPU can, and uses simpler lighting where it cannot, which costs less GPU time in those frames. Takes effect when a game starts.</string>
+    <!-- Claudhar: Skip Images the Display Cannot Show -->
+    <string name="claudhar_skip_display">Skip Images the Display Cannot Show</string>
+    <string name="claudhar_skip_display_description">In turbo, a picture the display cannot take yet is not shown, and the next picture shown is the newest, so the display is never handed more pictures than it refreshes. The game still draws every frame. Stops black flashes when the game runs faster than the display. Has no effect at 100% speed or less.</string>
     <!-- Claudhar: the Quick Settings page and the GPU driver each game uses. -->
     <string name="claudhar_quick_settings">Quick Settings</string>
     <string name="claudhar_quick_settings_description">The settings changed most often, from every page, in one place. A game can have its own choices here, as with its other settings.</string>

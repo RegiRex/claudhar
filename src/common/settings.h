@@ -609,6 +609,12 @@ struct Values {
     /// on, it saves the work of lists RF finds unchanged, and a change its checks miss would show
     /// the earlier picture. Read when a game starts.
     SwitchableSetting<bool> claudhar_repeated_work{false, Keys::claudhar_repeated_work};
+    /// Claudhar: Skip Images the Display Cannot Show. In turbo a window hands its display at
+    /// most about one picture a refresh, and none while the display has no image free; the
+    /// others are let go unshown (VideoCore::DisplaySkipPolicy). The game draws every frame
+    /// either way. On by default: handing over every picture made the top screen flash black on
+    /// the AYN Thor above 400% in Xenoblade. Read at every VBlank.
+    SwitchableSetting<bool> claudhar_skip_display{true, Keys::claudhar_skip_display};
     SwitchableSetting<bool> async_presentation{true, Keys::async_presentation};
     SwitchableSetting<bool> use_hw_shader{true, Keys::use_hw_shader};
     SwitchableSetting<bool> use_disk_shader_cache{true, Keys::use_disk_shader_cache};

@@ -1,8 +1,10 @@
 // Copyright 2023-2026 Citra Emulator Project / Azahar Emulator Project
 // Licensed under GPLv2 or any later version
 // Refer to the misc/licenses/gplv2.txt file included.
+// Modified by the Claudhar Project in 2026; changes are marked "Claudhar:".
 
 #include "common/checked.h"
+#include "common/claudhar_input_latency.h" // Claudhar
 #include "common/hitch_tracker.h"
 #include "common/microprofile.h"
 #include "common/settings.h"
@@ -542,6 +544,40 @@ void PresentWindow::UpdateDisplay() {
                                       swapchain.GetPresentModeName());
 }
 
+bool PresentWindow::ShowsThisPicture() {
+    // Claudhar: Skip Images the Display Cannot Show (VideoCore::DisplaySkipPolicy). Read at every
+    // VBlank, so a change in the settings or of the speed takes effect at once.
+    const bool enabled = Settings::values.claudhar_skip_display.GetValue();
+    // (As the swapchain decides on mailbox mode: above 100%, or no limit, which is 0)
+    const double limit = Settings::GetFrameLimit();
+    const bool above_full_speed = limit > 100.0 || limit == 0.0;
+    bool image_free = true;
+    if (enabled && above_full_speed && draws_into_swapchain) {
+        std::scoped_lock lock{queue_mutex};
+        // (Without a surface or images yet, the picture takes the usual way, which waits there)
+        if (!surface_lost && image_shape.valid) {
+            // An image of the display at hand, and no picture still waiting for one
+            image_free = !free_queue.empty() && late_unbound == 0;
+            if (!image_free && !wants_images) {
+                // The present thread is to get images ahead, for the pictures after this one
+                wants_images = true;
+                frame_cv.notify_all();
+            }
+        }
+    }
+    const bool show = display_skip.Show({
+        .enabled = enabled,
+        .above_full_speed = above_full_speed,
+        .image_free = image_free,
+        .refresh_period = swapchain.GetRefreshPeriod(),
+        .now = std::chrono::steady_clock::now(),
+    });
+    if (!show) {
+        unshown_count.fetch_add(1, std::memory_order_relaxed);
+    }
+    return show;
+}
+
 void PresentWindow::Present(Frame* frame, u64 vblank) {
     const auto now = std::chrono::steady_clock::now();
     frame->game_frame = Common::Hitches::CurrentGameFrame();
@@ -553,6 +589,8 @@ void PresentWindow::Present(Frame* frame, u64 vblank) {
             next_present_id = 1;
         }
         frame->present_id = next_present_id;
+        // Claudhar: the first image queued after a press, for the press-to-screen timing
+        Common::InputLatency::NoteComposed(frame->present_id);
 
         // At another speed than the normal one there is no pace to keep
         if (can_pace && Settings::GetFrameLimit() == 100.0) {
@@ -862,6 +900,8 @@ void PresentWindow::Show(Frame* frame) {
         swapchain.Present(frame->image_index, frame->render_ready, frame->present_id,
                           frame->desired_time);
     }
+    // Claudhar: handed to the display, for the press-to-screen timing
+    Common::InputLatency::NoteHandedOver(frame->present_id, instance.IsDisplayTimingSupported());
     if (frame->present_id != 0) {
         std::scoped_lock surface_lock{recreate_surface_mutex};
         for (const vk::PastPresentationTimingGOOGLE& timing : swapchain.TakePresentTimings()) {
@@ -869,6 +909,8 @@ void PresentWindow::Show(Frame* frame) {
                                 static_cast<s64>(timing.presentMargin));
             Common::Hitches::NotePresentShown(timing.presentID, timing.actualPresentTime,
                                               timing.presentMargin);
+            // Claudhar: the press-to-screen timing ends here where the display reports times
+            Common::InputLatency::NoteShown(timing.presentID, timing.actualPresentTime);
         }
     }
 }
@@ -1078,6 +1120,9 @@ void PresentWindow::CopyToSwapchain(Frame* frame) {
         } else {
             swapchain.Present(frame->present_id, frame->desired_time);
         }
+        // Claudhar: handed to the display, for the press-to-screen timing
+        Common::InputLatency::NoteHandedOver(frame->present_id,
+                                             instance.IsDisplayTimingSupported());
     }
 
     if (frame->present_id != 0) {
@@ -1088,6 +1133,8 @@ void PresentWindow::CopyToSwapchain(Frame* frame) {
                                 static_cast<s64>(timing.presentMargin));
             Common::Hitches::NotePresentShown(timing.presentID, timing.actualPresentTime,
                                               timing.presentMargin);
+            // Claudhar: the press-to-screen timing ends here where the display reports times
+            Common::InputLatency::NoteShown(timing.presentID, timing.actualPresentTime);
         }
     }
 }

@@ -24,6 +24,9 @@ enum class BooleanSetting(
     ),
     // Claudhar: Leave Out Repeated Work, read when a game starts
     REPEATED_WORK(SettingKeys.claudhar_repeated_work(), CitraSettings.SECTION_RENDERER, false),
+
+    // Claudhar: Skip Images the Display Cannot Show, read at every VBlank
+    SKIP_DISPLAY(SettingKeys.claudhar_skip_display(), CitraSettings.SECTION_RENDERER, true),
     DISABLE_SPIRV_OPTIMIZER(
         SettingKeys.disable_spirv_optimizer(),
         CitraSettings.SECTION_RENDERER,

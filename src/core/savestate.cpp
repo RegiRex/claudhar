@@ -1,6 +1,7 @@
 // Copyright 2020-2026 Citra Emulator Project / Azahar Emulator Project
 // Licensed under GPLv3 or any later version
 // Refer to the LICENSE.txt file included.
+// Modified by the Claudhar Project in 2026; changes are marked "Claudhar:".
 
 #include <array>
 #include <chrono>
@@ -22,6 +23,34 @@
 #include "network/network.h"
 
 namespace Core {
+
+namespace {
+
+/// Claudhar: a stream buffer that only counts what is written to it, for timing the save of a
+/// state without compression or a file: what runahead would pay at every frame it runs ahead.
+class CountingStreamBuf final : public std::streambuf {
+public:
+    std::size_t Count() const {
+        return count;
+    }
+
+protected:
+    int_type overflow(int_type c) override {
+        if (!traits_type::eq_int_type(c, traits_type::eof())) {
+            count++;
+        }
+        return traits_type::not_eof(c);
+    }
+    std::streamsize xsputn(const char*, std::streamsize n) override {
+        count += static_cast<std::size_t>(n);
+        return n;
+    }
+
+private:
+    std::size_t count{};
+};
+
+} // Anonymous namespace
 
 #pragma pack(push, 1)
 struct CSTHeader {
@@ -166,6 +195,7 @@ void System::SaveState(u32 slot) const {
         throw std::runtime_error("Could not create path " + path);
     }
 
+    const auto save_start = std::chrono::steady_clock::now(); // Claudhar
     const bool use_atomic_tmp = FileUtil::CanAtomicRename();
     const std::string write_path = use_atomic_tmp ? (path + ".azahar_tmp") : path;
 
@@ -235,6 +265,27 @@ void System::SaveState(u32 slot) const {
         }
         FileUtil::SyncDirectory(std::string(FileUtil::GetParentPath(path)));
     }
+
+    // Claudhar: toward runahead, which saves the whole console in memory at every frame it
+    // runs ahead and loads it back: the state is serialized once more, into nothing, to time
+    // that alone, without compression or the file. A save is rare and asked for by the player,
+    // so the extra time is spent only then. (The load's time is logged by LoadState.)
+    const auto saved = std::chrono::steady_clock::now();
+    CountingStreamBuf counter;
+    {
+        std::ostream counted{&counter};
+        oarchive oa{counted};
+        oa&* this;
+    }
+    const auto serialized = std::chrono::steady_clock::now();
+    const auto ms = [](auto span) {
+        return std::chrono::duration<double, std::milli>(span).count();
+    };
+    LOG_INFO(Core,
+             "Claudhar save state, slot {}: {} written in {:.0f} ms; the state alone, {:.1f} MB "
+             "serialized in memory without compression, as runahead would each frame: {:.1f} ms",
+             slot, FileUtil::GetFilename(path), ms(saved - save_start),
+             static_cast<double>(counter.Count()) / (1024.0 * 1024.0), ms(serialized - saved));
 }
 
 void System::LoadState(u32 slot) {

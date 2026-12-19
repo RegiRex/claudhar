@@ -1,6 +1,7 @@
 // Copyright 2023-2026 Citra Emulator Project / Azahar Emulator Project
 // Licensed under GPLv3 or any later version
 // Refer to the LICENSE.txt file included.
+// Modified by the Claudhar Project in 2026; changes are marked "Claudhar:".
 
 #pragma once
 
@@ -273,6 +274,9 @@ private:
     /// the console's, for saying so when it changes
     f32 last_wide_factor{1.f};
     bool screenRendered;
+    /// Claudhar: a window let this VBlank's picture go unshown (Skip Images the Display Cannot
+    /// Show), so the VBlank only flushes and does not wait for the GPU
+    bool picture_unshown{};
     u64 previous_game_frame_tick{};
 };
 

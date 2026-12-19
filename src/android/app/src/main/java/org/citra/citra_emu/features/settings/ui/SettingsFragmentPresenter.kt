@@ -321,6 +321,7 @@ class SettingsFragmentPresenter(
             BooleanSetting.USE_FRAME_LIMIT,
             IntSetting.FRAME_LIMIT,
             IntSetting.TURBO_LIMIT,
+            BooleanSetting.SKIP_DISPLAY,
             BooleanSetting.ENABLE_REALTIME_AUDIO,
             BooleanSetting.REALTIME_AUDIO_SLOW_ONLY,
             BooleanSetting.AUTO_FPS_MODS,
@@ -381,6 +382,17 @@ class SettingsFragmentPresenter(
                     "%",
                     IntSetting.TURBO_LIMIT.key,
                     IntSetting.TURBO_LIMIT.defaultValue.toFloat()
+                )
+            )
+            // Claudhar: Skip Images the Display Cannot Show, a setting of turbo's
+            add(
+                SwitchSetting(
+                    editingSettings,
+                    BooleanSetting.SKIP_DISPLAY,
+                    R.string.claudhar_skip_display,
+                    R.string.claudhar_skip_display_description,
+                    BooleanSetting.SKIP_DISPLAY.key,
+                    BooleanSetting.SKIP_DISPLAY.defaultValue
                 )
             )
             // Claudhar: Automatic Frame-Rate Mods, which a game's Mods screen can override

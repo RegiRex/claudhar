@@ -1,6 +1,7 @@
 // Copyright 2023-2026 Citra Emulator Project / Azahar Emulator Project
 // Licensed under GPLv2 or any later version
 // Refer to the misc/licenses/gplv2.txt file included.
+// Modified by the Claudhar Project in 2026; changes are marked "Claudhar:".
 
 #include <array>
 #include <atomic>
@@ -10,6 +11,7 @@
 #include <queue>
 #include "common/polyfill_thread.h"
 #include "video_core/frame_pacer.h"
+#include "video_core/heuristics/display_skip_policy.h" // Claudhar
 #include "video_core/renderer_vulkan/vk_scheduler.h"
 #include "video_core/renderer_vulkan/vk_swapchain.h"
 
@@ -117,6 +119,18 @@ public:
     std::pair<u32, std::chrono::nanoseconds> TakeLateImages() {
         return {late_count.exchange(0, std::memory_order_relaxed),
                 std::chrono::nanoseconds{late_wait_ns.exchange(0, std::memory_order_relaxed)}};
+    }
+
+    /// Claudhar: whether the picture of this VBlank is to be handed to this window's display, on
+    /// the thread that composes the screens before it draws the picture. In turbo, with Skip
+    /// Images the Display Cannot Show on, not while the display has no image free or the last
+    /// was handed over less than a refresh ago (VideoCore::DisplaySkipPolicy). The game's own
+    /// drawing is done by then whatever this says; only the picture is not shown.
+    bool ShowsThisPicture();
+
+    /// Claudhar: pictures ShowsThisPicture let go unshown since this was last called, for the log
+    u32 TakeUnshownImages() {
+        return unshown_count.exchange(0, std::memory_order_relaxed);
     }
 
     /// Recreates the render frame to match provided parameters.
@@ -284,6 +298,10 @@ private:
     /// For the log: frames that got their image late, and for how long the render thread waited
     std::atomic<u32> late_count{};
     std::atomic<u64> late_wait_ns{};
+    /// Claudhar: of the thread that composes the screens, and for the log: Skip Images the
+    /// Display Cannot Show, and the pictures it let go unshown
+    VideoCore::DisplaySkipPolicy display_skip;
+    std::atomic<u32> unshown_count{};
 };
 
 } // namespace Vulkan

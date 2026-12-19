@@ -1,6 +1,7 @@
 // Copyright 2015-2026 Citra Emulator Project / Azahar Emulator Project
 // Licensed under GPLv3 or any later version
 // Refer to the LICENSE.txt file included.
+// Modified by the Claudhar Project in 2026; changes are marked "Claudhar:".
 
 #include <algorithm>
 #include <cmath>
@@ -9,6 +10,7 @@
 #include <boost/serialization/shared_ptr.hpp>
 #include <boost/serialization/unique_ptr.hpp>
 #include "common/archives.h"
+#include "common/claudhar_input_latency.h" // Claudhar
 #include "common/logging/log.h"
 #include "core/3ds.h"
 #include "core/core.h"
@@ -267,6 +269,11 @@ void Module::UpdatePadCallback(std::uintptr_t user_data, s64 cycles_late) {
 
         // Compute bitmask with 1s for bits different from the old state
         PadState changed = {{(state.hex ^ old_state.hex)}};
+
+        // Claudhar: a button newly pressed starts the press-to-screen timing (toward runahead)
+        if ((changed.hex & state.hex) != 0) {
+            Common::InputLatency::NotePress();
+        }
 
         // Get the current Pad entry
         PadDataEntry& pad_entry = mem->pad.entries[mem->pad.index];

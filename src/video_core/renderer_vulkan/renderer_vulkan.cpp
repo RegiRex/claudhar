@@ -1,6 +1,7 @@
 // Copyright 2023-2026 Citra Emulator Project / Azahar Emulator Project
 // Licensed under GPLv3 or any later version
 // Refer to the LICENSE.txt file included.
+// Modified by the Claudhar Project in 2026; changes are marked "Claudhar:".
 
 #include <algorithm>
 #include <cmath>
@@ -630,6 +631,13 @@ void RendererVulkan::RenderToWindow(PresentWindow& window, const Layout::Framebu
 #endif
     if (!Settings::values.use_skip_duplicate_frames.GetValue() ||
         Core::PerfStats::game_frames_updated) {
+        // Claudhar: in turbo, a picture the display cannot take now is let go unshown, and the
+        // next VBlank composes the newest (Skip Images the Display Cannot Show). The game's own
+        // draws have all run by now; this leaves out only showing them.
+        if (!window.ShowsThisPicture()) {
+            picture_unshown = true;
+            return;
+        }
         const bool direct = window.DrawsIntoSwapchain();
         Frame* frame = window.GetRenderFrame();
 
@@ -1926,6 +1934,7 @@ void RendererVulkan::UpdateWideFactor(const Layout::FramebufferLayout& main_layo
 void RendererVulkan::Compose() {
     system.perf_stats->StartSwap();
     screenRendered = false;
+    picture_unshown = false; // Claudhar
 #ifndef ANDROID
     if (Settings::values.layout_option.GetValue() == Settings::LayoutOption::SeparateWindows) {
         ASSERT(secondary_window);
@@ -1989,7 +1998,9 @@ void RendererVulkan::Compose() {
         secondary_window->PollEvents();
     }
 #endif
-    if (!present_image) {
+    // Claudhar: a picture let go unshown in turbo is not to be waited for either (Finish would
+    // hold the emulation until the GPU is idle at every such VBlank)
+    if (!present_image || picture_unshown) {
         // Nothing to show, but the GPU can start on what was drawn so far
         scheduler.Flush();
     } else if (!screenRendered) {
@@ -2122,6 +2133,12 @@ void RendererVulkan::ReportGpuTime() {
                                        extent.width, extent.height, per_span(draw));
         if (copy.spans != 0) {
             text += fmt::format(" and copied in {:.2f} ms", per_span(copy));
+        }
+        // Claudhar: pictures Skip Images the Display Cannot Show let go unshown. Kept apart from
+        // the counts of draws: none of the game's own work is left out with them.
+        if (const u32 unshown = window.TakeUnshownImages(); unshown != 0) {
+            text +=
+                fmt::format(", {} pictures not shown (the display could not take them)", unshown);
         }
         if (const auto [late, waited] = window.TakeLateImages(); late != 0) {
             text += fmt::format(", {} of them with the display's image waited for on the render "

@@ -44,6 +44,8 @@ add_library(citra_common STATIC EXCLUDE_FROM_ALL
     data_cache.h
     diagnostics.cpp
     diagnostics.h
+    claudhar_input_latency.cpp
+    claudhar_input_latency.h
     hitch_tracker.cpp
     hitch_tracker.h
     literals.h

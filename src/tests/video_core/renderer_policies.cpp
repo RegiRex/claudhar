@@ -1,12 +1,14 @@
 // Copyright 2026 Citra Emulator Project / Azahar Emulator Project
 // Licensed under GPLv2 or any later version
 // Refer to the misc/licenses/gplv2.txt file included.
+// Modified by the Claudhar Project in 2026; changes are marked "Claudhar:".
 
 #include <cstdlib>
 #include <fstream>
 #include <catch2/catch_test_macros.hpp>
 #include <nihstro/shader_bytecode.h>
 #include "video_core/heuristics/blur_target_policy.h"
+#include "video_core/heuristics/display_skip_policy.h" // Claudhar
 #include "video_core/heuristics/downscaled_target_policy.h"
 #include "video_core/heuristics/late_readback_policy.h"
 #include "video_core/heuristics/pacing_policy.h"
@@ -1261,3 +1263,56 @@ TEST_CASE("SubpixelCullPolicy culls flat 2D triangles missing 1x pixel centers a
 }
 
 } // namespace
+
+// Claudhar: Skip Images the Display Cannot Show
+TEST_CASE("DisplaySkipPolicy shows one picture a refresh in turbo, and all of them otherwise",
+          "[video_core]") {
+    using namespace std::chrono_literals;
+    VideoCore::DisplaySkipPolicy policy;
+    const auto start = std::chrono::steady_clock::time_point{} + 1s;
+    // 120 Hz, pictures composed every 1.67 ms (1000% of a 60 Hz game)
+    const auto at = [&](int vblank, bool image_free = true, bool enabled = true,
+                        bool turbo = true) {
+        return policy.Show({.enabled = enabled,
+                            .above_full_speed = turbo,
+                            .image_free = image_free,
+                            .refresh_period = 8333333ns,
+                            .now = start + vblank * 1667us});
+    };
+
+    SECTION("at most about one picture a refresh, the first at once") {
+        int shown = 0;
+        for (int vblank = 0; vblank < 600; vblank++) {
+            shown += at(vblank) ? 1 : 0;
+        }
+        // 600 VBlanks are 1.0 s: about 120 pictures, never more than 128
+        REQUIRE(shown >= 100);
+        REQUIRE(shown <= 128);
+    }
+    SECTION("none while the display has no image free") {
+        REQUIRE_FALSE(at(0, false));
+        REQUIRE(at(1, true));
+        REQUIRE_FALSE(at(100, false));
+    }
+    SECTION("every picture at full speed or with the setting off") {
+        for (int vblank = 0; vblank < 10; vblank++) {
+            REQUIRE(at(vblank, false, true, false));
+            REQUIRE(at(vblank, false, false, true));
+        }
+    }
+    SECTION("Reset shows the next picture at once") {
+        REQUIRE(at(0));
+        REQUIRE_FALSE(at(1));
+        policy.Reset();
+        REQUIRE(at(2));
+    }
+    SECTION("an unknown refresh period leaves only the free image to go by") {
+        for (int vblank = 0; vblank < 10; vblank++) {
+            REQUIRE(policy.Show({.enabled = true,
+                                 .above_full_speed = true,
+                                 .image_free = true,
+                                 .refresh_period = 0ns,
+                                 .now = start + vblank * 1667us}));
+        }
+    }
+}

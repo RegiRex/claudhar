@@ -177,6 +177,12 @@ static const char* android_config_default_file_content = (BOOST_HANA_STRING(R"(
 # 0 (default): Off, 1: On
 )") DECLARE_KEY(claudhar_repeated_work) BOOST_HANA_STRING(R"(
 
+# Claudhar: Skip Images the Display Cannot Show. In turbo, a picture the display cannot take yet
+# is not shown, and the next one is the newest, so no more pictures go to the display than it
+# refreshes. Every frame is still drawn. Has no effect at 100% speed or less.
+# 0: Off, 1 (default): On
+)") DECLARE_KEY(claudhar_skip_display) BOOST_HANA_STRING(R"(
+
 # Whether to emit PICA fragment shader using SPIRV or GLSL (Vulkan only)
 # 0: GLSL, 1: SPIR-V (default)
 )") DECLARE_KEY(spirv_shader_gen) BOOST_HANA_STRING(R"(

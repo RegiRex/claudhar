@@ -45,6 +45,7 @@ foreach(KEY IN ITEMS
     "stand_in_shaders"
     "claudhar_coarse_fallback" # Claudhar: Coarse Fallback Shading
     "claudhar_repeated_work" # Claudhar: Leave Out Repeated Work
+    "claudhar_skip_display" # Claudhar: Skip Images the Display Cannot Show
     "async_presentation"
     "use_hw_shader"
     "use_disk_shader_cache"
