@@ -1,6 +1,7 @@
 // Copyright 2026 Azahar Emulator Project
 // Licensed under GPLv2 or any later version
 // Refer to the misc/licenses/gplv2.txt file included.
+// Modified by the Claudhar Project in 2026; changes are marked "Claudhar:".
 
 #pragma once
 
@@ -139,6 +140,9 @@ private:
     std::size_t last_ckpt_kern_bytes{0};
     std::vector<RunAheadRamDelta::RestoredPage> restored_pages;
     bool boundary_pending{false};
+    /// Claudhar: Run-Ahead was on at some boundary, and what it set up for the time it is on has
+    /// not been taken down since (see NoteFrameBoundary). Emulation thread only.
+    bool needs_teardown{false};
     std::atomic<bool> speculation_aborted{false};
     std::atomic<bool> stop_requested{false};
     std::atomic<bool> vma_mutated{false};

@@ -1,6 +1,7 @@
 // Copyright Azahar Emulator Project
 // Licensed under GPLv3 or any later version
 // Refer to the LICENSE.txt file included.
+// Modified by the Claudhar Project in 2026; changes are marked "Claudhar:".
 
 // What a Run-Ahead rollback has to keep or put back
 
@@ -11,6 +12,7 @@
 #include <catch2/catch_test_macros.hpp>
 #include "common/archives.h"
 #include "common/file_util.h"
+#include "common/settings.h"
 #include "core/core.h"
 #include "core/core_timing.h"
 #include "core/hle/kernel/config_mem.h"
@@ -18,6 +20,7 @@
 #include "core/hle/kernel/shared_page.h"
 #include "core/memory.h"
 #include "core/run_ahead_checkpoint_context.h"
+#include "core/run_ahead_controller.h"
 
 namespace {
 
@@ -81,4 +84,36 @@ TEST_CASE("Run-Ahead does not hand back a closed file", "[core][run_ahead]") {
     REQUIRE(context.TakeDiskFile(1) == nullptr);
 
     FileUtil::Delete(path);
+}
+
+// Claudhar: a pause leaves the audio margin and the JIT mode in place for when Run-Ahead goes on.
+// Switched off during one, the next frame boundary has to be looked at all the same, to end them.
+TEST_CASE("Run-Ahead switched off during a pause is still taken down", "[core][run_ahead]") {
+    const int frames_before = Settings::values.run_ahead_frames.GetValue();
+    Core::System system;
+    Core::RunAheadController controller{system};
+
+    // Never on: no boundary is of interest
+    Settings::values.run_ahead_frames = 0;
+    controller.NoteFrameBoundary();
+    CHECK_FALSE(controller.IsBoundaryPending());
+
+    // On, and then paused at a boundary, keeping the audio margin
+    Settings::values.run_ahead_frames = 1;
+    controller.NoteFrameBoundary();
+    CHECK(controller.IsBoundaryPending());
+    controller.Disengage(/*keep_audio_margin=*/true);
+    CHECK_FALSE(controller.IsBoundaryPending());
+
+    // Off now: the boundary that takes it down has to come
+    Settings::values.run_ahead_frames = 0;
+    controller.NoteFrameBoundary();
+    CHECK(controller.IsBoundaryPending());
+
+    // Taken down: none after that
+    controller.Reset();
+    controller.NoteFrameBoundary();
+    CHECK_FALSE(controller.IsBoundaryPending());
+
+    Settings::values.run_ahead_frames = frames_before;
 }

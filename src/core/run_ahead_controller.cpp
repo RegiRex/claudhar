@@ -1,6 +1,7 @@
 // Copyright 2026 Azahar Emulator Project
 // Licensed under GPLv2 or any later version
 // Refer to the misc/licenses/gplv2.txt file included.
+// Modified by the Claudhar Project in 2026; changes are marked "Claudhar:".
 
 #include <algorithm>
 #include <chrono>
@@ -125,7 +126,13 @@ RunAheadController::RunAheadController(System& system_) : system(system_) {}
 RunAheadController::~RunAheadController() = default;
 
 void RunAheadController::NoteFrameBoundary() {
-    if (phase != Phase::Idle || Settings::values.run_ahead_frames.GetValue() > 0) {
+    const bool wanted = Settings::values.run_ahead_frames.GetValue() > 0;
+    // Claudhar: also once more after the setting goes to Off, whatever the phase. A pause (an open
+    // applet, a file operation, too little headroom) leaves the phase Idle and keeps the audio
+    // margin, the JIT mode and the buffers for when Run-Ahead goes on; switched off during one,
+    // nothing took them down again, and the game ran on with them until it was closed.
+    needs_teardown = needs_teardown || wanted;
+    if (phase != Phase::Idle || needs_teardown) {
         boundary_pending = true;
     }
 }
@@ -206,6 +213,7 @@ void RunAheadController::Reset() {
     ReleaseDynamicBuffers();
     policy.Reset();
     async_disengages = 0;
+    needs_teardown = false; // Claudhar: Disengage and ReleaseDynamicBuffers just did it
     active_depth.store(0, std::memory_order_relaxed);
     adpf_work_floor_us.store(0, std::memory_order_relaxed);
 }
@@ -832,6 +840,7 @@ void RunAheadController::StepAtBoundary() {
                 // disabled live.
                 ReleaseDynamicBuffers();
             }
+            needs_teardown = false; // Claudhar: done, no boundary is needed while it stays Off
         } else if (decision.action == RunAheadPolicy::Action::Bypass && inputs.eligible) {
             // If Run-Ahead was just toggled ON live from the runtime drawer, rebuild the JIT
             // during the pre-warm Bypass frame while MixFrameAhead is still active so the one-time
