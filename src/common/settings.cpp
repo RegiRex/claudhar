@@ -124,6 +124,8 @@ void LogSettings() {
                 values.use_limit_frames_ahead_of_gpu.GetValue());
     log_setting("Renderer_LatencyMode", static_cast<u32>(values.latency_mode.GetValue()));
     log_setting("Renderer_RunAheadFrames", values.run_ahead_frames.GetValue());
+    log_setting("Renderer_ClaudharRunAheadSkipHidden", // Claudhar
+                values.claudhar_run_ahead_skip_hidden.GetValue());
     log_setting("Renderer_PostProcessingShader", values.pp_shader_name.GetValue());
     log_setting("Renderer_ShaderPreset", values.shader_preset.GetValue());
     log_setting("Renderer_FilterMode", values.filter_mode.GetValue());
@@ -247,9 +249,9 @@ void RestoreGlobalState(bool is_powered_on) {
     values.spirv_shader_gen.SetGlobal(true);
     values.async_shader_compilation.SetGlobal(true);
     values.stand_in_shaders.SetGlobal(true);
-    values.claudhar_coarse_fallback.SetGlobal(true); // Claudhar
-    values.claudhar_repeated_work.SetGlobal(true);   // Claudhar
-    values.claudhar_skip_display.SetGlobal(true);    // Claudhar
+    values.claudhar_coarse_fallback.SetGlobal(true);  // Claudhar
+    values.claudhar_repeated_work.SetGlobal(true);    // Claudhar
+    values.claudhar_skip_display.SetGlobal(true);     // Claudhar
     values.claudhar_early_completion.SetGlobal(true); // Claudhar
     values.async_presentation.SetGlobal(true);
     values.use_hw_shader.SetGlobal(true);
@@ -260,6 +262,7 @@ void RestoreGlobalState(bool is_powered_on) {
     values.use_limit_frames_ahead_of_gpu.SetGlobal(true);
     values.latency_mode.SetGlobal(true);
     values.run_ahead_frames.SetGlobal(true);
+    values.claudhar_run_ahead_skip_hidden.SetGlobal(true); // Claudhar
     values.resolution_factor.SetGlobal(true);
     values.bottom_resolution_factor.SetGlobal(true);
     values.dynamic_resolution.SetGlobal(true);

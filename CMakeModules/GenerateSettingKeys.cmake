@@ -48,6 +48,7 @@ foreach(KEY IN ITEMS
     "claudhar_skip_display" # Claudhar: Skip Images the Display Cannot Show
     "claudhar_turbo_refresh" # Claudhar: Fastest Refresh Rate in Turbo, read by the Android app
     "claudhar_early_completion" # Claudhar: Report GPU Work Done Early
+    "claudhar_run_ahead_skip_hidden" # Claudhar: Skip Drawing Hidden Run-Ahead Frames
     "async_presentation"
     "use_hw_shader"
     "use_disk_shader_cache"

@@ -305,6 +305,9 @@
     <!-- Claudhar: Report GPU Work Done Early -->
     <string name="claudhar_early_completion">Report GPU Work Done Early</string>
     <string name="claudhar_early_completion_description">The game is told its graphics work is done as soon as it hands it over, and the work is carried out alongside the game. Faster. Turn it off to test whether a picture error, such as scenery missing for a frame at high speed, comes from it. Takes effect when a game starts.</string>
+    <!-- Claudhar: Skip Drawing Hidden Run-Ahead Frames -->
+    <string name="claudhar_run_ahead_skip_hidden">Skip Drawing Hidden Run-Ahead Frames</string>
+    <string name="claudhar_run_ahead_skip_hidden_description">Run-Ahead runs some frames that are never shown. With this on, drawing that only the display would have seen is left out of them, so Run-Ahead costs less speed. Some games reuse the picture of an earlier frame and can show errors. Off, hidden frames are drawn in full. Has no effect with Run-Ahead off.</string>
     <!-- Claudhar: the Quick Settings page and the GPU driver each game uses. -->
     <string name="claudhar_quick_settings">Quick Settings</string>
     <string name="claudhar_quick_settings_description">The settings changed most often, from every page, in one place. A game can have its own choices here, as with its other settings.</string>

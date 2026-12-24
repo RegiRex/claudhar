@@ -206,9 +206,9 @@ void Config::ReadValues() {
     ReadSetting("Renderer", Settings::values.async_presentation);
     ReadSetting("Renderer", Settings::values.async_shader_compilation);
     ReadSetting("Renderer", Settings::values.stand_in_shaders);
-    ReadSetting("Renderer", Settings::values.claudhar_coarse_fallback); // Claudhar
-    ReadSetting("Renderer", Settings::values.claudhar_repeated_work);   // Claudhar
-    ReadSetting("Renderer", Settings::values.claudhar_skip_display);    // Claudhar
+    ReadSetting("Renderer", Settings::values.claudhar_coarse_fallback);  // Claudhar
+    ReadSetting("Renderer", Settings::values.claudhar_repeated_work);    // Claudhar
+    ReadSetting("Renderer", Settings::values.claudhar_skip_display);     // Claudhar
     ReadSetting("Renderer", Settings::values.claudhar_early_completion); // Claudhar
     ReadSetting("Renderer", Settings::values.spirv_shader_gen);
     ReadSetting("Renderer", Settings::values.disable_spirv_optimizer);
@@ -223,6 +223,7 @@ void Config::ReadValues() {
     ReadSetting("Renderer", Settings::values.use_limit_frames_ahead_of_gpu);
     ReadSetting("Renderer", Settings::values.latency_mode);
     ReadSetting("Renderer", Settings::values.run_ahead_frames);
+    ReadSetting("Renderer", Settings::values.claudhar_run_ahead_skip_hidden); // Claudhar
     ReadSetting("Renderer", Settings::values.use_skip_duplicate_frames);
     ReadSetting("Renderer", Settings::values.texture_filter);
     ReadSetting("Renderer", Settings::values.texture_sampling);

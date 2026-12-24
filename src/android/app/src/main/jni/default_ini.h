@@ -234,6 +234,11 @@ static const char* android_config_default_file_content = (BOOST_HANA_STRING(R"(
 # 0 (default): Off, 1: 1 Frame (Experimental)
 )") DECLARE_KEY(run_ahead_frames) BOOST_HANA_STRING(R"(
 
+# Claudhar: the frames Run-Ahead runs and never shows are not drawn. Faster, but games that reuse
+# an earlier frame's picture can show errors.
+# 0 (default): Off, 1: On
+)") DECLARE_KEY(claudhar_run_ahead_skip_hidden) BOOST_HANA_STRING(R"(
+
 # Skips display of duplicated frames in 30 fps games
 # 0: Off, 1 (default): On
 )") DECLARE_KEY(use_skip_duplicate_frames) BOOST_HANA_STRING(R"(

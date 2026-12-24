@@ -56,6 +56,9 @@ object SettingKeys {
 
     // Claudhar: Settings::values.claudhar_early_completion
     external fun claudhar_early_completion(): String
+
+    // Claudhar: Settings::values.claudhar_run_ahead_skip_hidden
+    external fun claudhar_run_ahead_skip_hidden(): String
     external fun async_presentation(): String
     external fun use_hw_shader(): String
     external fun use_disk_shader_cache(): String

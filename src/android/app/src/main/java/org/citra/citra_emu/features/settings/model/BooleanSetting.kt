@@ -37,6 +37,13 @@ enum class BooleanSetting(
         CitraSettings.SECTION_RENDERER,
         true
     ),
+
+    // Claudhar: Skip Drawing Hidden Run-Ahead Frames, read at every frame
+    RUN_AHEAD_SKIP_HIDDEN(
+        SettingKeys.claudhar_run_ahead_skip_hidden(),
+        CitraSettings.SECTION_RENDERER,
+        false
+    ),
     DISABLE_SPIRV_OPTIMIZER(
         SettingKeys.disable_spirv_optimizer(),
         CitraSettings.SECTION_RENDERER,

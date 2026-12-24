@@ -1,6 +1,7 @@
 // Copyright 2026 Citra Emulator Project / Azahar Emulator Project
 // Licensed under GPLv2 or any later version
 // Refer to the misc/licenses/gplv2.txt file included.
+// Modified by the Claudhar Project in 2026; changes are marked "Claudhar:".
 
 #include <algorithm>
 #include <cmath>
@@ -79,7 +80,10 @@ void FrameLiveness::UpdateActive() {
     const bool prev_run_ahead = run_ahead_active;
     right_eye_active =
         allowed && Settings::values.disable_right_eye_render.GetValue() && !stereo_shown;
-    run_ahead_active = Settings::values.run_ahead_frames.GetValue() > 0;
+    // Claudhar: only with Skip Drawing Hidden Run-Ahead Frames, which is off by default. A 3DS game
+    // can go on using what an earlier frame drew, so a hidden frame is drawn in full otherwise.
+    run_ahead_active = Settings::values.run_ahead_frames.GetValue() > 0 &&
+                       Settings::values.claudhar_run_ahead_skip_hidden.GetValue();
     const bool wanted = right_eye_active || run_ahead_active;
     if (wanted != active) {
         active = wanted;
@@ -1036,7 +1040,8 @@ bool FrameLiveness::Submit(Step& step) {
             kept_for_later[kind]++;
         }
     }
-    if (!leave_out_right_eye && run_ahead_suppressed &&
+    // Claudhar: run_ahead_active too, for when this runs for the right eye alone
+    if (!leave_out_right_eye && run_ahead_active && run_ahead_suppressed &&
         run_ahead_skip_policy.ShouldSkipOnSuppressedFrame(step.key, step.always_carried_out)) {
         leave_out_replay = true;
     }

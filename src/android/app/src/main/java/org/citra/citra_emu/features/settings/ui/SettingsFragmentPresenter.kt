@@ -324,6 +324,8 @@ class SettingsFragmentPresenter(
             BooleanSetting.SKIP_DISPLAY,
             BooleanSetting.TURBO_REFRESH,
             IntSetting.LATENCY_MODE,
+            IntSetting.RUN_AHEAD_FRAMES,
+            BooleanSetting.RUN_AHEAD_SKIP_HIDDEN,
             BooleanSetting.ENABLE_REALTIME_AUDIO,
             BooleanSetting.REALTIME_AUDIO_SLOW_ONLY,
             BooleanSetting.AUTO_FPS_MODS,
@@ -1674,6 +1676,17 @@ class SettingsFragmentPresenter(
                     R.array.runAheadFramesValues,
                     IntSetting.RUN_AHEAD_FRAMES.key,
                     IntSetting.RUN_AHEAD_FRAMES.defaultValue
+                )
+            )
+            // Claudhar: RF always leaves out drawing frames Run-Ahead hides; here it is a choice
+            add(
+                SwitchSetting(
+                    editingSettings,
+                    BooleanSetting.RUN_AHEAD_SKIP_HIDDEN,
+                    R.string.claudhar_run_ahead_skip_hidden,
+                    R.string.claudhar_run_ahead_skip_hidden_description,
+                    BooleanSetting.RUN_AHEAD_SKIP_HIDDEN.key,
+                    BooleanSetting.RUN_AHEAD_SKIP_HIDDEN.defaultValue
                 )
             )
 
