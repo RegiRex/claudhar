@@ -142,6 +142,7 @@ add_library(video_core STATIC EXCLUDE_FROM_ALL
     heuristics/low_latency_pacing_policy.h
     heuristics/pacing_policy.h
     heuristics/resolution_policy.h
+    heuristics/run_ahead_gpu_skip_policy.h
     heuristics/scale_policy.h
     heuristics/subpixel_cull_policy.h
     liveness/column_use.h
@@ -245,6 +246,7 @@ if (ENABLE_VULKAN)
         renderer_vulkan/vk_resource_pool.h
         renderer_vulkan/vk_image_memory.cpp
         renderer_vulkan/vk_image_memory.h
+        renderer_vulkan/vk_memory_budget_policy.h
         renderer_vulkan/vk_instance.cpp
         renderer_vulkan/vk_instance.h
         renderer_vulkan/vk_pipeline_cache.cpp
