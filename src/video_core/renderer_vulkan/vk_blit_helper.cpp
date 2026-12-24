@@ -1,6 +1,7 @@
 // Copyright 2022-2026 Citra Emulator Project / Azahar Emulator Project
 // Licensed under GPLv3 or any later version
 // Refer to the LICENSE.txt file included.
+// Modified by the Claudhar Project in 2026; changes are marked "Claudhar:".
 
 #include "common/hash.h"
 #include "common/settings.h"
@@ -382,6 +383,17 @@ BlitHelper::BlitHelper(const Instance& instance_, Scheduler& scheduler_,
     d16_to_rg8_comp =
         Compile(HostShaders::VULKAN_D16_TO_RG8_COMP, vk::ShaderStageFlagBits::eCompute, device);
     d16_to_rg8_pipeline = MakeComputePipeline(d16_to_rg8_comp, compute_pipeline_layout);
+
+    // Claudhar: BlitDisplayTransferAveraged's shader and its pipeline for every format it writes,
+    // here at startup. Made at the first such transfer, the game waited for the compile in play.
+    display_transfer_avg_frag = Compile(HostShaders::VULKAN_DISPLAY_TRANSFER_AVG_FRAG,
+                                        vk::ShaderStageFlagBits::eFragment, device);
+    for (const PixelFormat format : {PixelFormat::RGBA8, PixelFormat::RGB8, PixelFormat::RGB565,
+                                     PixelFormat::RGB5A1, PixelFormat::RGBA4}) {
+        if (instance.GetTraits(format).attachment_support) {
+            MakeFilterPipeline(display_transfer_avg_frag, single_texture_pipeline_layout, format);
+        }
+    }
 
     if (instance.HasDebuggingToolAttached()) {
         SetObjectName(device, compute_pipeline_layout, "BlitHelper: compute_pipeline_layout");
@@ -1039,11 +1051,7 @@ bool BlitHelper::BlitDisplayTransferAveraged(Surface& source, Surface& dest,
         return false;
     }
 
-    if (!display_transfer_avg_frag) {
-        display_transfer_avg_frag = Compile(HostShaders::VULKAN_DISPLAY_TRANSFER_AVG_FRAG,
-                                            vk::ShaderStageFlagBits::eFragment, device);
-    }
-
+    // Claudhar: the shader and the pipeline are made in the constructor, so this one is found
     const auto pipeline = MakeFilterPipeline(display_transfer_avg_frag,
                                              single_texture_pipeline_layout, dest.pixel_format);
     const auto renderpass =
