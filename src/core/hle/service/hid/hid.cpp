@@ -165,7 +165,10 @@ void Module::UpdatePadCallback(std::uintptr_t user_data, s64 cycles_late) {
 
     if (run_ahead_frozen_input.has_value()) {
         const auto& frozen = *run_ahead_frozen_input;
-        state.hex = frozen.buttons;
+        // Claudhar: without ZL and ZR, which the snapshot has for the ir:rst service. The console
+        // never shows them here, and neither do the other two ways below.
+        constexpr u32 HID_VALID_KEYS = 0xF0003FFF;
+        state.hex = frozen.buttons & HID_VALID_KEYS;
         const s16 circle_pad_new_x = frozen.circle_x;
         const s16 circle_pad_new_y = frozen.circle_y;
         s16 circle_pad_x = (circle_pad_new_x +
@@ -194,6 +197,11 @@ void Module::UpdatePadCallback(std::uintptr_t user_data, s64 cycles_late) {
         u32 last_entry_index = (mem->pad.index - 1) % mem->pad.entries.size();
         PadState old_state = mem->pad.entries[last_entry_index].current_state;
         PadState changed = {{(state.hex ^ old_state.hex)}};
+
+        // Claudhar: press-to-screen timing goes on while Run-Ahead feeds the input
+        if ((changed.hex & state.hex) != 0) {
+            Common::InputLatency::NotePress();
+        }
 
         PadDataEntry& pad_entry = mem->pad.entries[mem->pad.index];
         pad_entry.current_state.hex = state.hex;
