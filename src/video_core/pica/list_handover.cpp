@@ -1,6 +1,7 @@
 // Copyright 2026 Citra Emulator Project / Azahar Emulator Project
 // Licensed under GPLv3 or any later version
 // Refer to the LICENSE.txt file included.
+// Modified by the Claudhar Project in 2026; changes are marked "Claudhar:".
 
 // A command list at the moment the game hands it over to the decoder thread: what it reads
 // found by following its registers, and the lists it calls taken along. Part of PicaCore
@@ -175,10 +176,14 @@ void WantDrawReads(Memory::MemorySystem& memory,
             highest = most;
         }
     }
-    for (const auto& loader : attributes.attribute_loaders) {
+    for (std::size_t i = 0; i < std::size(attributes.attribute_loaders); i++) {
+        const auto& loader = attributes.attribute_loaders[i];
         if (loader.component_count != 0 && loader.byte_count != 0) {
-            memory.WantCopyOf(base + loader.data_offset + lowest * loader.byte_count,
-                              (highest - lowest + 1) * loader.byte_count);
+            // Claudhar: the stride the draw reads with, which without indices need not be
+            // byte_count. With byte_count the copy could be of other bytes than the draw reads.
+            const u32 stride = attributes.GetLoaderStride(i, indexed);
+            memory.WantCopyOf(base + loader.data_offset + lowest * stride,
+                              (highest - lowest + 1) * stride);
         }
     }
 }

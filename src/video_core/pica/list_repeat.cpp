@@ -1,6 +1,7 @@
 // Copyright 2026 Citra Emulator Project / Azahar Emulator Project
 // Licensed under GPLv3 or any later version
 // Refer to the LICENSE.txt file included.
+// Modified by the Claudhar Project in 2026; changes are marked "Claudhar:".
 
 // Command lists a game sends again unchanged: their result kept and put back in place of
 // drawing them again (PicaCore::ListRepeat in pica_core_internal.h). Part of PicaCore
@@ -1012,12 +1013,16 @@ bool PicaCore::RepeatDrawKey(bool is_indexed, u64& key) {
             highest = most;
         }
     }
-    for (const auto& loader : attributes.attribute_loaders) {
+    for (std::size_t i = 0; i < std::size(attributes.attribute_loaders); i++) {
+        const auto& loader = attributes.attribute_loaders[i];
         if (loader.component_count == 0 || loader.byte_count == 0) {
             continue;
         }
-        const PAddr addr = base + loader.data_offset + lowest * loader.byte_count;
-        const u32 bytes = (highest - lowest + 1) * loader.byte_count;
+        // Claudhar: the stride the draw reads with, which without indices need not be byte_count.
+        // With byte_count a change to vertices outside the hashed range went unnoticed.
+        const u32 stride = attributes.GetLoaderStride(i, is_indexed);
+        const PAddr addr = base + loader.data_offset + lowest * stride;
+        const u32 bytes = (highest - lowest + 1) * stride;
         if (memory.PhysicalBytesFrom(addr) < bytes) {
             return fail(VertexData);
         }
