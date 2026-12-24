@@ -135,6 +135,15 @@ only if it beats RF's own way on the Thor: Shader Build Threads, Skip Images the
 Cannot Show (RF already paces images to the VBlank), Pace Frames, Present on a Separate
 Queue, Merge Render Passes, Reuse Surface Images, Prepare Before Start.
 
+**Run-Ahead (0.2.5).** The owner asked on 2026-12-19 for run-ahead to cut input lag. RF's
+own (591c55ea2 and its follow-ups) came with the merge of 097eb754f, and Claudhar uses it;
+0.2.3 and 0.2.4 had only the press-to-screen timing. The owner's rule: hidden frames are
+drawn in full, and leaving drawing out of them is an option, off by default (Skip Drawing
+Hidden Run-Ahead Frames). Left: the first device runs, the right number of frames for each
+game from the `Claudhar input` lines, and pictures read back in a hidden frame, which a
+rollback can lose (`RasterizerCache::DownloadSurface` puts the memory from before the
+read-back in the undo log; see [releases/0.2.5.md](releases/0.2.5.md)).
+
 **R4. Keeping up with RF.** RF made 189 commits in its first month apart from Azahar, about
 six a day, 22,000 lines of them in the Vulkan renderer. Its `experimental` branch is merged
 into ours at least once a week and before every alpha, each merge built and its host tests
