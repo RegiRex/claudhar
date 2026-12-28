@@ -246,7 +246,9 @@ bool RunAheadController::IsEligible() const {
         dynamic_cast<AudioCore::DspHle*>(system.dsp_core.get()) == nullptr) {
         return false;
     }
-    if (FileSys::BundledMods::RefreshMultiplier() > 1) {
+    // Claudhar: RF never runs ahead with a 120 FPS mod. Here that is up to Run-Ahead with Mods.
+    if (FileSys::BundledMods::RefreshMultiplier() > 1 &&
+        !Settings::values.claudhar_run_ahead_with_mods.GetValue()) {
         return false;
     }
     if (system.movie.GetPlayMode() != Core::Movie::PlayMode::None) {

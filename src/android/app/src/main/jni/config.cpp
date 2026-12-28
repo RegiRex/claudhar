@@ -223,6 +223,7 @@ void Config::ReadValues() {
     ReadSetting("Renderer", Settings::values.use_limit_frames_ahead_of_gpu);
     ReadSetting("Renderer", Settings::values.latency_mode);
     ReadSetting("Renderer", Settings::values.run_ahead_frames);
+    ReadSetting("Renderer", Settings::values.claudhar_run_ahead_with_mods);   // Claudhar
     ReadSetting("Renderer", Settings::values.claudhar_run_ahead_skip_hidden); // Claudhar
     ReadSetting("Renderer", Settings::values.use_skip_duplicate_frames);
     ReadSetting("Renderer", Settings::values.texture_filter);

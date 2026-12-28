@@ -638,6 +638,9 @@ struct Values {
                                                           Keys::use_limit_frames_ahead_of_gpu};
     SwitchableSetting<LatencyMode> latency_mode{LatencyMode::Standard, Keys::latency_mode};
     SwitchableSetting<int> run_ahead_frames{0, Keys::run_ahead_frames};
+    /// Claudhar: Run-Ahead with Mods. Run-Ahead goes on while a 120 FPS mod runs, where RF turns it
+    /// off (RunAheadController::IsEligible). 60 FPS mods never turned it off. Read at every VBlank.
+    SwitchableSetting<bool> claudhar_run_ahead_with_mods{true, Keys::claudhar_run_ahead_with_mods};
     /// Claudhar: Skip Drawing Hidden Run-Ahead Frames. The frames Run-Ahead runs and never shows
     /// are not drawn where only the display would have seen the result (RunAheadGpuSkipPolicy). RF
     /// always does this; here every frame is drawn in full unless it is asked for, because games

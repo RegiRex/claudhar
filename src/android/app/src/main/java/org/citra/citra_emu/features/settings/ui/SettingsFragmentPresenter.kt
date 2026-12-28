@@ -325,6 +325,7 @@ class SettingsFragmentPresenter(
             BooleanSetting.TURBO_REFRESH,
             IntSetting.LATENCY_MODE,
             IntSetting.RUN_AHEAD_FRAMES,
+            BooleanSetting.RUN_AHEAD_WITH_MODS,
             BooleanSetting.RUN_AHEAD_SKIP_HIDDEN,
             BooleanSetting.ENABLE_REALTIME_AUDIO,
             BooleanSetting.REALTIME_AUDIO_SLOW_ONLY,
@@ -1676,6 +1677,17 @@ class SettingsFragmentPresenter(
                     R.array.runAheadFramesValues,
                     IntSetting.RUN_AHEAD_FRAMES.key,
                     IntSetting.RUN_AHEAD_FRAMES.defaultValue
+                )
+            )
+            // Claudhar: RF turns Run-Ahead off with a 120 FPS mod; here it goes on with one
+            add(
+                SwitchSetting(
+                    editingSettings,
+                    BooleanSetting.RUN_AHEAD_WITH_MODS,
+                    R.string.claudhar_run_ahead_with_mods,
+                    R.string.claudhar_run_ahead_with_mods_description,
+                    BooleanSetting.RUN_AHEAD_WITH_MODS.key,
+                    BooleanSetting.RUN_AHEAD_WITH_MODS.defaultValue
                 )
             )
             // Claudhar: RF always leaves out drawing frames Run-Ahead hides; here it is a choice

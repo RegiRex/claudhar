@@ -38,6 +38,13 @@ enum class BooleanSetting(
         true
     ),
 
+    // Claudhar: Run-Ahead with Mods, read at every VBlank
+    RUN_AHEAD_WITH_MODS(
+        SettingKeys.claudhar_run_ahead_with_mods(),
+        CitraSettings.SECTION_RENDERER,
+        true
+    ),
+
     // Claudhar: Skip Drawing Hidden Run-Ahead Frames, read at every frame
     RUN_AHEAD_SKIP_HIDDEN(
         SettingKeys.claudhar_run_ahead_skip_hidden(),

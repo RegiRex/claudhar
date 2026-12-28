@@ -305,6 +305,9 @@
     <!-- Claudhar: Report GPU Work Done Early -->
     <string name="claudhar_early_completion">Report GPU Work Done Early</string>
     <string name="claudhar_early_completion_description">The game is told its graphics work is done as soon as it hands it over, and the work is carried out alongside the game. Faster. Turn it off to test whether a picture error, such as scenery missing for a frame at high speed, comes from it. Takes effect when a game starts.</string>
+    <!-- Claudhar: Run-Ahead with Mods -->
+    <string name="claudhar_run_ahead_with_mods">Run-Ahead with Mods</string>
+    <string name="claudhar_run_ahead_with_mods_description">Keeps Run-Ahead on while a 120 FPS mod runs. A frame is half as long at 120 FPS, so each frame of Run-Ahead saves half the time it does at 60 FPS and leaves the device half the time to work. Run-Ahead still pauses where the device cannot keep up. Off, a 120 FPS mod pauses it. 60 FPS mods work either way. Has no effect with Run-Ahead off.</string>
     <!-- Claudhar: Skip Drawing Hidden Run-Ahead Frames -->
     <string name="claudhar_run_ahead_skip_hidden">Skip Drawing Hidden Run-Ahead Frames</string>
     <string name="claudhar_run_ahead_skip_hidden_description">Run-Ahead runs some frames that are never shown. With this on, drawing that only the display would have seen is left out of them, so Run-Ahead costs less speed. Some games reuse the picture of an earlier frame and can show errors. Off, hidden frames are drawn in full. Has no effect with Run-Ahead off.</string>
@@ -426,7 +429,7 @@
     <string name="latency_mode_ultra_short">Ultra</string>
     <string name="run_ahead_short">Run-Ahead</string>
     <string name="run_ahead_frames">Run-Ahead (Experimental)</string>
-    <string name="run_ahead_frames_description">Speculatively advances emulation 1–2 frames ahead and rolls back only when input changes, cutting game-internal input latency. Set at or below the game\'s internal delay (usually 1–2 frames) to avoid visual snap-back. Independent of Latency Mode; auto-disengages if CPU headroom is tight or when 60/120 FPS mods are active.</string>
+    <string name="run_ahead_frames_description">Speculatively advances emulation 1–2 frames ahead and rolls back only when input changes, cutting game-internal input latency. Set at or below the game\'s internal delay (usually 1–2 frames) to avoid visual snap-back. Independent of Latency Mode; pauses itself where the device cannot keep up. Works with 60 FPS mods, and with 120 FPS mods while Run-Ahead with Mods is on.</string>
     <string name="run_ahead_frames_off">Off</string>
     <string name="run_ahead_frames_1">1 Frame</string>
     <string name="run_ahead_frames_2">2 Frames</string>

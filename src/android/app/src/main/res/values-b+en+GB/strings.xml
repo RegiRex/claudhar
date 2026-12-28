@@ -288,7 +288,7 @@
     <string name="latency_mode_ultra_short">Ultra</string>
     <string name="run_ahead_short">Run-Ahead</string>
     <string name="run_ahead_frames">Run-Ahead (Experimental)</string>
-    <string name="run_ahead_frames_description">Speculatively advances emulation 1–2 frames ahead and rolls back only when input changes, cutting game-internal input latency. Set at or below the game\'s internal delay (usually 1–2 frames) to avoid visual snap-back. Independent of Latency Mode; auto-disengages if CPU headroom is tight or when 60/120 FPS mods are active.</string>
+    <string name="run_ahead_frames_description">Speculatively advances emulation 1–2 frames ahead and rolls back only when input changes, cutting game-internal input latency. Set at or below the game\'s internal delay (usually 1–2 frames) to avoid visual snap-back. Independent of Latency Mode; pauses itself where the device cannot keep up. Works with 60 FPS mods, and with 120 FPS mods while Run-Ahead with Mods is on.</string>
     <string name="run_ahead_frames_off">Off</string>
     <string name="run_ahead_frames_1">1 Frame</string>
     <string name="run_ahead_frames_2">2 Frames</string>
