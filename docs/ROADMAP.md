@@ -144,6 +144,10 @@ game from the `Claudhar input` lines, and pictures read back in a hidden frame, 
 rollback can lose (`RasterizerCache::DownloadSurface` puts the memory from before the
 read-back in the undo log; see [releases/0.2.5.md](releases/0.2.5.md)).
 
+In 0.2.6 it also works with 120 FPS mods, which RF rules out: Run-Ahead with Mods, on by
+default (the owner, 2026-12-28: it should work in whatever frame rate the user picks). When
+RF is merged, keep `ImagePhase` and the time-based waits, which make that right.
+
 **R4. Keeping up with RF.** RF made 189 commits in its first month apart from Azahar, about
 six a day, 22,000 lines of them in the Vulkan renderer. Its `experimental` branch is merged
 into ours at least once a week and before every alpha, each merge built and its host tests
