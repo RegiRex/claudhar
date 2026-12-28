@@ -2137,7 +2137,7 @@ void GPU::VBlankCallback(std::uintptr_t user_data, s64 cycles_late) {
                  every_image ? ", at 60 Hz" : "");
     }
     const bool presents =
-        (++impl->vblank_count % present_every == 0) && !impl->run_ahead_suppress_present;
+        impl->image_phase.Advance(present_every) && !impl->run_ahead_suppress_present;
     impl->next_vblank_ticks =
         static_cast<u64>(impl->timing.GetGlobalTicks() + period - cycles_late);
     if (impl->early_completion && UsesDecoder() && impl->renderer->ComposesApart()) {
@@ -2294,7 +2294,7 @@ void GPU::PrepareForStateLoad(bool for_run_ahead) {
         return;
     }
     impl->next_vblank_ticks = 0;
-    impl->vblank_count = 0;
+    impl->image_phase.Reset();
     impl->refresh_multiplier = 1;
     impl->present_every = 1;
     impl->list_scan = {};
@@ -2350,6 +2350,16 @@ void GPU::SyncNextVBlankTicks() {
     impl->next_vblank_ticks = static_cast<u64>(impl->timing.GetGlobalTicks() + period);
 }
 
+u32 GPU::VBlanksSinceImage() const {
+    return impl->image_phase.SinceShown();
+}
+
+std::chrono::microseconds GPU::EmulatedTimeSinceImage() const {
+    const u32 multiplier = std::max<u32>(1u, impl->refresh_multiplier);
+    return std::chrono::microseconds{
+        cyclesToUs(static_cast<s64>(FRAME_TICKS / multiplier) * VBlanksSinceImage())};
+}
+
 void GPU::SetRunAheadSuppressPresent(bool suppress) {
     impl->run_ahead_suppress_present = suppress;
     if (!UsesDecoder()) {
@@ -2389,15 +2399,18 @@ void GPU::InvalidateRunAheadPages(std::span<const Core::RunAheadRamDelta::Restor
 void GPU::SaveRunAheadState(Core::RunAheadWriter& w) {
     const IdleToken idle = WaitIdle();
     (void)idle;
+    w.WritePod(impl->image_phase.Position()); // Claudhar: which images are shown goes back too
     impl->pica.SaveRunAhead(w);
 }
 
 bool GPU::LoadRunAheadState(Core::RunAheadReader& r) {
     const IdleToken idle = WaitIdle();
     (void)idle;
-    if (!impl->pica.LoadRunAhead(r)) {
+    u64 position{}; // Claudhar: see SaveRunAheadState
+    if (!r.ReadPod(position) || !impl->pica.LoadRunAhead(r)) {
         return false;
     }
+    impl->image_phase.GoBackTo(position);
     impl->pica.vs_setup.uniforms_dirty = true;
     impl->pica.vs_setup.cached_shader = nullptr;
     impl->pica.gs_setup.uniforms_dirty = true;

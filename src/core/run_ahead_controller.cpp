@@ -272,6 +272,12 @@ bool RunAheadController::IsEligible() const {
     return Service::HID::GetModule(system) != nullptr;
 }
 
+void RunAheadController::SyncLimiterTime() {
+    system.frame_limiter.SyncEmulatedTime(
+        system.timing->GetGlobalTimeUs() -
+        (system.gpu ? system.gpu->EmulatedTimeSinceImage() : std::chrono::microseconds::zero()));
+}
+
 void RunAheadController::Disengage(bool keep_audio_margin) {
     if (phase == Phase::Idle && !ram.IsTracking() && ckpt_ring_count == 0) {
         if (!keep_audio_margin && system.dsp_core) {
@@ -307,7 +313,7 @@ void RunAheadController::Disengage(bool keep_audio_margin) {
     if (system.timing) {
         // Re-anchor FrameLimiter's emulated clock so a mid-rollback or mid-prime disengage
         // never presents a <= 0 or 2x emulated_dt_us to AutoFrameDelay on the next VBlank.
-        system.frame_limiter.SyncEmulatedTime(system.timing->GetGlobalTimeUs());
+        SyncLimiterTime();
     }
     ckpt_ring_head = 0;
     ckpt_ring_count = 0;
@@ -348,7 +354,7 @@ void RunAheadController::RollbackAndDisengage(bool keep_audio_margin) {
                 }
             }
             if (system.timing) {
-                system.frame_limiter.SyncEmulatedTime(system.timing->GetGlobalTimeUs());
+                SyncLimiterTime();
             }
             target_depth = 0;
             remaining_prime = 0;
@@ -749,7 +755,7 @@ void RunAheadController::StepAtBoundary() {
         if (defer_intermediate_ckpt && remaining_prime == 1) {
             // Continuous 2f rollback burst: skip the redundant Slot-1 checkpoint + BeginSpeculation
             // and keep recording writes for T+2->T+3 into Slot 0's undo log (~2.3 ms saved/frame).
-            system.frame_limiter.SyncEmulatedTime(system.timing->GetGlobalTimeUs());
+            SyncLimiterTime();
             --remaining_prime;
             system.gpu->SetRunAheadSuppressPresent(false);
             system.dsp_core->SetRunAheadAudioMuted(false);
@@ -758,7 +764,7 @@ void RunAheadController::StepAtBoundary() {
             return;
         }
         ram.SealActiveSlot();
-        system.frame_limiter.SyncEmulatedTime(system.timing->GetGlobalTimeUs());
+        SyncLimiterTime();
         const bool suppress_next = (remaining_prime > 1);
         --remaining_prime;
         if (BeginSpeculativeStep(suppress_next)) {
@@ -788,7 +794,7 @@ void RunAheadController::StepAtBoundary() {
 
         // Anchor FrameLimiter's emulated clock to the end of the canonical frame so a depth
         // step-down rollback (e.g. 2f -> 1f) still reports a clean 1-frame emulated_dt_us.
-        system.frame_limiter.SyncEmulatedTime(system.timing->GetGlobalTimeUs());
+        SyncLimiterTime();
 
         const bool suppress_next = (depth > 1);
         remaining_prime = depth - 1;
@@ -817,6 +823,8 @@ void RunAheadController::StepAtBoundary() {
     const s64 work_us = system.frame_limiter.LastIntervalWork().count();
     const s64 budget_us = system.frame_limiter.LastIntervalEmulated().count();
     inputs.last_work_us = std::max<s64>(0, work_us);
+    // Claudhar: the limiter measures at images shown. Between two, its figures are the last one's.
+    inputs.work_is_new = system.gpu->VBlanksSinceImage() == 0;
     inputs.frame_budget_us = budget_us > 1000 ? budget_us : 16667;
     inputs.intermediate_checkpoint_deferred = ring_coalesced;
 

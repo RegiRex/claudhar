@@ -1,6 +1,7 @@
 // Copyright 2026 Azahar Emulator Project
 // Licensed under GPLv2 or any later version
 // Refer to the license.txt file included.
+// Modified by the Claudhar Project in 2026; changes are marked "Claudhar:".
 
 #include <cstring>
 #include <vector>
@@ -710,6 +711,94 @@ TEST_CASE("RunAheadWriter/Reader: round-trip PODs, vectors, zero-copy spans, and
     u32 extra = 0;
     REQUIRE_FALSE(r.ReadPod(extra));
     REQUIRE(r.Failed());
+}
+
+// Claudhar: pauses for overload double while overloads keep coming, last as long at 120 FPS as at
+// 60, and are short again once Run-Ahead held up for ten seconds.
+TEST_CASE("RunAheadPolicy: overload pauses back off, by time and not by frames",
+          "[core][run_ahead]") {
+    using T = RunAheadPolicy::Thresholds;
+    for (const std::uint32_t rate : {1u, 2u}) { // 60 FPS and 120 FPS
+        CAPTURE(rate);
+        RunAheadPolicy policy;
+        const std::int64_t budget = 16'667 / rate;
+        RunAheadPolicy::FrameInput in{};
+        in.configured_frames = 1;
+        in.eligible = true;
+        in.frame_budget_us = budget;
+
+        // Frames until Run-Ahead starts, at a light load
+        const auto paused_frames = [&] {
+            in.last_work_us = budget / 4;
+            std::uint32_t frames = 0;
+            while (policy.DecideFrame(in).action != RunAheadPolicy::Action::Prime) {
+                REQUIRE(++frames < 10'000);
+            }
+            return frames;
+        };
+        const auto overload = [&] {
+            in.last_work_us = budget;
+            for (std::uint32_t i = 0; i < T::OVERLOAD_STREAK_LIMIT; ++i) {
+                (void)policy.DecideFrame(in);
+            }
+            REQUIRE_FALSE(policy.IsSpeculating());
+        };
+
+        REQUIRE(paused_frames() == T::PRIME_PREWARM_FRAMES);
+        const std::uint32_t shortest = T::OVERLOAD_COOLDOWN_FRAMES * rate;
+        for (const std::uint32_t times : {1u, 2u, 4u, 8u, 8u}) {
+            overload();
+            // (The frame the pause ends on is the first of the prewarm)
+            REQUIRE(paused_frames() == shortest * times - 1 + T::PRIME_PREWARM_FRAMES);
+        }
+
+        // Ten seconds without one
+        in.last_work_us = budget / 4;
+        for (std::uint32_t i = 0; i < T::OVERLOAD_BACKOFF_RESET_FRAMES * rate; ++i) {
+            REQUIRE(policy.DecideFrame(in).action == RunAheadPolicy::Action::CommitAndStep);
+        }
+        overload();
+        REQUIRE(paused_frames() == shortest - 1 + T::PRIME_PREWARM_FRAMES);
+    }
+}
+
+// Claudhar: with a 120 FPS mod on a 60 Hz screen every second VBlank has no measurement of its own
+TEST_CASE("RunAheadPolicy: work is judged once, where it was measured", "[core][run_ahead]") {
+    using T = RunAheadPolicy::Thresholds;
+    constexpr std::int64_t BUDGET_US = 16'667;
+    RunAheadPolicy policy;
+    RunAheadPolicy::FrameInput in{};
+    in.configured_frames = 1;
+    in.eligible = true;
+    in.frame_budget_us = BUDGET_US;
+    in.last_work_us = 4'000;
+    while (!policy.IsSpeculating()) {
+        (void)policy.DecideFrame(in);
+    }
+
+    // One measured overload fewer than it takes, with a repeat of each in between
+    in.last_work_us = BUDGET_US;
+    for (std::uint32_t i = 0; i < T::OVERLOAD_STREAK_LIMIT - 1; ++i) {
+        in.work_is_new = true;
+        (void)policy.DecideFrame(in);
+        in.work_is_new = false;
+        (void)policy.DecideFrame(in);
+    }
+    REQUIRE(policy.IsSpeculating());
+
+    // A rollback at a VBlank with no measurement after it is learned from at the next one
+    in.last_work_us = 4'000;
+    in.work_is_new = true;
+    in.current_input.buttons ^= 1u;
+    REQUIRE(policy.DecideFrame(in).action == RunAheadPolicy::Action::RollbackAndResim);
+    in.work_is_new = false;
+    (void)policy.DecideFrame(in);
+    const std::int64_t before = policy.RecommendedWorkBudgetUs(BUDGET_US);
+    in.work_is_new = true;
+    in.last_work_us = 13'000;
+    (void)policy.DecideFrame(in);
+    REQUIRE(before == T::ROLLBACK_BUDGET_SEED_1F_US + T::ROLLBACK_BUDGET_MARGIN_US);
+    REQUIRE(policy.RecommendedWorkBudgetUs(BUDGET_US) == 13'000 + T::ROLLBACK_BUDGET_MARGIN_US);
 }
 
 } // namespace Core

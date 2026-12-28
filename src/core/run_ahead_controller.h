@@ -112,6 +112,10 @@ private:
     /// Whether the speculative frame left out a side effect and can still be rolled back
     [[nodiscard]] bool MustRollBack() const;
     void ReleaseDynamicBuffers();
+    /// Claudhar: sets the frame limiter's emulated clock to the last image shown before this
+    /// VBlank, which is this one unless the screen shows only some of them. RF set it to this
+    /// VBlank always, which with a 120 FPS mod on a 60 Hz screen lost half an image's time.
+    void SyncLimiterTime();
     void LogTelemetryIfDue();
 
     System& system;

@@ -1,9 +1,11 @@
 // Copyright 2023-2026 Citra Emulator Project / Azahar Emulator Project
 // Licensed under GPLv3 or any later version
 // Refer to the LICENSE.txt file included.
+// Modified by the Claudhar Project in 2026; changes are marked "Claudhar:".
 
 #pragma once
 
+#include <chrono>
 #include <array>
 #include <functional>
 #include <memory>
@@ -200,6 +202,14 @@ public:
     /// Recomputes `next_vblank_ticks` from the deserialized Core::Timing clock after a Run-Ahead
     /// rollback so `PaceCompletion()` paces interrupts on the very first canonical command list.
     void SyncNextVBlankTicks();
+
+    /// Claudhar: emulation thread, at a VBlank's end: how many VBlanks ago the last one was whose
+    /// image is one to show, 0 for this one. Always 0 unless the screen shows only some of them
+    /// (a 120 FPS mod on a 60 Hz screen).
+    [[nodiscard]] u32 VBlanksSinceImage() const;
+
+    /// Claudhar: the emulated time that is, for the frame limiter, which runs at images shown.
+    [[nodiscard]] std::chrono::microseconds EmulatedTimeSinceImage() const;
 
     /// Suppresses display presentation and frame-limiter waits during Run-Ahead canonical frames.
     void SetRunAheadSuppressPresent(bool suppress);

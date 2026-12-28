@@ -22,6 +22,7 @@ add_executable(tests
     audio_core/lle/lle.cpp
     audio_core/audio_fixures.h
     audio_core/decoder_tests.cpp
+    video_core/claudhar_image_phase.cpp
     video_core/frame_liveness.cpp
     video_core/low_latency_policies.cpp
     video_core/pica_policies.cpp

@@ -2,6 +2,7 @@
 // Copyright 2024 Azahar Emulator Project
 // Licensed under GPLv2 or any later version
 // Refer to the misc/licenses/gplv2.txt file included.
+// Modified by the Claudhar Project in 2026; changes are marked "Claudhar:".
 
 #pragma once
 
@@ -22,6 +23,7 @@
 #include "core/hle/service/gsp/gsp_gpu.h"
 #include "core/hle/service/gsp/gsp_interrupt.h"
 #include "core/hle/service/plgldr/plgldr.h"
+#include "video_core/claudhar_image_phase.h"
 #include "video_core/debug_utils/debug_utils.h"
 #include "video_core/gpu.h"
 #include "video_core/gpu_debugger.h"
@@ -47,9 +49,10 @@ struct GPU::Impl {
     Core::TimingEventType* vblank_event;
     /// The emulated time of the next VBlank, for PaceCompletion; zero while none is known
     u64 next_vblank_ticks{};
-    /// VBlanks so far: with a display that refreshes several times as often, which of them are
-    /// presented (GPU::VBlankCallback)
-    u64 vblank_count{};
+    /// With a display that refreshes several times as often, which VBlanks are presented
+    /// (GPU::VBlankCallback). Claudhar: in place of a plain count, which Run-Ahead did not take
+    /// back with it (see claudhar_image_phase.h).
+    ImagePhase image_phase;
     /// What VBlankCallback last went by: the emulated display's multiplier, and one of how many
     /// of its images is presented
     u32 refresh_multiplier{1};

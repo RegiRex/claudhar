@@ -1,6 +1,7 @@
 // Copyright 2026 Azahar Emulator Project
 // Licensed under GPLv2 or any later version
 // Refer to the license.txt file included.
+// Modified by the Claudhar Project in 2026; changes are marked "Claudhar:".
 
 #pragma once
 
@@ -60,6 +61,23 @@ public:
         /// Consecutive overloaded frames required before auto-disengaging Run-Ahead so
         /// transient shader/scene spikes or brief rollback bursts do not flap speculation off.
         static constexpr std::uint32_t OVERLOAD_STREAK_LIMIT = 6;
+
+        /// Claudhar: the frame time (60 Hz) the counts of frames here are meant for. With a 120 FPS
+        /// mod a frame is half that, and the same counts would be half the time they stand for.
+        static constexpr std::int64_t REFERENCE_FRAME_US = 16'667;
+
+        /// Claudhar: the most the counts are multiplied by for shorter frames; no built-in mod
+        /// goes past 120 FPS (2), and a mistaken short interval must not lengthen a pause more.
+        static constexpr std::int64_t MAX_FRAME_COUNT_SCALE = 2;
+
+        /// Claudhar: how often the pause after an overload doubles while overloads keep coming
+        /// (1.5 s -> 3 s -> 6 s -> 12 s), so that a scene too heavy for Run-Ahead does not slow
+        /// down every second and a half as it is tried again.
+        static constexpr std::uint32_t OVERLOAD_MAX_BACKOFF_LEVEL = 3;
+
+        /// Claudhar: frames (10 s at 60 Hz) of Run-Ahead without a pause for overload after which
+        /// the next one is short again; as long as STEP_DOWN_BACKOFF_RESET_FRAMES.
+        static constexpr std::uint32_t OVERLOAD_BACKOFF_RESET_FRAMES = 600;
 
         /// Minimum frames to remain disengaged after CPU overload before re-probing,
         /// avoiding rapid oscillation in sustained heavy scenes.
@@ -209,6 +227,9 @@ public:
         InputSnapshot current_input{};
         /// Wall-clock emulation + checkpoint CPU work time of the previous tick (us).
         std::int64_t last_work_us{};
+        /// Claudhar: whether last_work_us was measured since the decision before. Not so at every
+        /// second VBlank of a 120 FPS mod on a 60 Hz screen: nothing is judged by it then.
+        bool work_is_new{true};
         /// Target frame interval (e.g. 16667 us at 60 Hz, 33333 us at 30 Hz).
         std::int64_t frame_budget_us{};
         /// True when the previous depth >= 2 step deferred its intermediate checkpoint (coalescing
@@ -276,13 +297,31 @@ public:
         return false;
     }
 
+    /// Claudhar: a count of frames meant for 60 Hz, as many as last the same time at this frame
+    /// time.
+    static std::uint32_t FramesFor(std::uint32_t frames, std::int64_t frame_budget_us) {
+        if (frame_budget_us <= 0) {
+            return frames;
+        }
+        const std::int64_t scale =
+            (Thresholds::REFERENCE_FRAME_US + frame_budget_us / 2) / frame_budget_us;
+        return frames * static_cast<std::uint32_t>(std::clamp<std::int64_t>(
+                            scale, 1, Thresholds::MAX_FRAME_COUNT_SCALE));
+    }
+
     Decision DecideFrame(const FrameInput& in) {
         const std::uint32_t wanted =
             std::min(in.configured_frames, Thresholds::MAX_RUN_AHEAD_FRAMES);
 
+        // Claudhar: by the length of a frame, see FramesFor
+        const std::uint32_t step_down_frames =
+            FramesFor(Thresholds::STEP_DOWN_COOLDOWN_FRAMES, in.frame_budget_us);
+        const std::uint32_t backoff_reset_frames =
+            FramesFor(Thresholds::STEP_DOWN_BACKOFF_RESET_FRAMES, in.frame_budget_us);
+
         // Learn actual rollback wall-work from the just-completed frame when the previous
         // decision triggered RollbackAndResim.
-        if (last_decision_was_rollback && speculating && in.last_work_us > 0) {
+        if (last_decision_was_rollback && speculating && in.work_is_new && in.last_work_us > 0) {
             if (in.last_work_us >= observed_rollback_work_us) {
                 observed_rollback_work_us = in.last_work_us;
             } else {
@@ -296,10 +335,12 @@ public:
                     const std::int64_t diff = adpf_boost_work_us - in.last_work_us;
                     adpf_boost_work_us -= diff >> Thresholds::ROLLBACK_BUDGET_DECAY_SHIFT;
                 }
-                adpf_boost_frames_remaining = Thresholds::ADPF_BOOST_HOLD_FRAMES;
+                adpf_boost_frames_remaining =
+                    FramesFor(Thresholds::ADPF_BOOST_HOLD_FRAMES, in.frame_budget_us);
             }
         }
-        last_decision_was_rollback = false;
+        // Claudhar: kept until the rollback has been measured
+        last_decision_was_rollback = last_decision_was_rollback && !in.work_is_new;
 
         configured_depth = wanted;
         if (wanted < 2) {
@@ -313,7 +354,7 @@ public:
         }
 
         // Update overload / step-down / cooldown state when frame timing is valid.
-        if (in.frame_budget_us > 0 && in.last_work_us > 0) {
+        if (in.work_is_new && in.frame_budget_us > 0 && in.last_work_us > 0) {
             const std::int64_t overload_limit =
                 (in.frame_budget_us * Thresholds::OVERLOAD_BUDGET_NUM) /
                 Thresholds::OVERLOAD_BUDGET_DEN;
@@ -325,7 +366,8 @@ public:
                 --cooldown_remaining;
                 if (cooldown_remaining == 0 && in.last_work_us > recovery_limit) {
                     // Still heavy: keep waiting before re-probing.
-                    cooldown_remaining = Thresholds::OVERLOAD_COOLDOWN_FRAMES / 2;
+                    cooldown_remaining =
+                        FramesFor(Thresholds::OVERLOAD_COOLDOWN_FRAMES / 2, in.frame_budget_us);
                 }
             } else if (step_down_cooldown_remaining > 0) {
                 if (wanted <= 1) {
@@ -337,16 +379,16 @@ public:
                             (in.frame_budget_us * Thresholds::STEP_UP_ROLLBACK_BUDGET_NUM) /
                             Thresholds::STEP_UP_ROLLBACK_BUDGET_DEN;
                         const bool recent_rb_too_heavy =
-                            frames_since_last_rollback < Thresholds::STEP_DOWN_COOLDOWN_FRAMES &&
+                            frames_since_last_rollback < step_down_frames &&
                             observed_rollback_work_us > step_up_rb_limit;
                         if (in.last_work_us > recovery_limit || recent_rb_too_heavy) {
-                            step_down_cooldown_remaining = Thresholds::STEP_DOWN_COOLDOWN_FRAMES / 2;
+                            step_down_cooldown_remaining = step_down_frames / 2;
                         }
                     }
                 }
                 if (speculating && in.last_work_us > overload_limit) {
                     if (++overload_streak >= Thresholds::OVERLOAD_STREAK_LIMIT) {
-                        cooldown_remaining = Thresholds::OVERLOAD_COOLDOWN_FRAMES;
+                        StartOverloadCooldown(in.frame_budget_us);
                         step_down_cooldown_remaining = 0;
                         overload_streak = 0;
                         ++stats.overload_disengages;
@@ -361,14 +403,14 @@ public:
                         // Gracefully step down 2f -> 1f with exponential backoff instead of
                         // hard-disengaging to 0f or flapping 2f <-> 1f every 3 seconds.
                         step_down_cooldown_remaining =
-                            Thresholds::STEP_DOWN_COOLDOWN_FRAMES << step_down_backoff_level;
+                            step_down_frames << step_down_backoff_level;
                         if (step_down_backoff_level < Thresholds::STEP_DOWN_MAX_BACKOFF_LEVEL) {
                             ++step_down_backoff_level;
                         }
                         stable_full_depth_frames = 0;
                         ++stats.depth_step_downs;
                     } else {
-                        cooldown_remaining = Thresholds::OVERLOAD_COOLDOWN_FRAMES;
+                        StartOverloadCooldown(in.frame_budget_us);
                         ++stats.overload_disengages;
                     }
                 }
@@ -382,12 +424,18 @@ public:
             step_down_backoff_level = 0;
             stable_full_depth_frames = 0;
         } else if (speculating && active_depth >= wanted && step_down_cooldown_remaining == 0) {
-            if (stable_full_depth_frames < Thresholds::STEP_DOWN_BACKOFF_RESET_FRAMES) {
+            if (stable_full_depth_frames < backoff_reset_frames) {
                 ++stable_full_depth_frames;
             }
-            if (stable_full_depth_frames >= Thresholds::STEP_DOWN_BACKOFF_RESET_FRAMES) {
+            if (stable_full_depth_frames >= backoff_reset_frames) {
                 step_down_backoff_level = 0;
             }
+        }
+        // Claudhar: Run-Ahead held up long enough for the next pause to be a short one again
+        if (speculating && cooldown_remaining == 0 && overload_backoff_level > 0 &&
+            ++frames_without_overload >=
+                FramesFor(Thresholds::OVERLOAD_BACKOFF_RESET_FRAMES, in.frame_budget_us)) {
+            overload_backoff_level = 0;
         }
         const std::uint32_t effective_wanted =
             step_down_cooldown_remaining > 0 ? std::min(wanted, std::uint32_t{1}) : wanted;
@@ -409,7 +457,7 @@ public:
                 observed_rollback_work_us = 0;
                 adpf_boost_frames_remaining = 0;
                 adpf_boost_work_us = 0;
-                frames_since_last_rollback = Thresholds::STEP_DOWN_COOLDOWN_FRAMES;
+                frames_since_last_rollback = step_down_frames;
                 return Decision{
                     .action = Action::DisengageAndBypass,
                     .input_changed = HasInputChanged(last_speculated_input, in.current_input),
@@ -445,7 +493,7 @@ public:
             // VBlank or creates an audio/FPS surplus; depth ramps 1 -> 2 on the next calm frame.
             active_depth = 1;
             rollback_streak = 0;
-            frames_since_last_rollback = Thresholds::STEP_DOWN_COOLDOWN_FRAMES;
+            frames_since_last_rollback = step_down_frames;
             last_speculated_input = in.current_input;
             ++stats.frames_primed;
             return Decision{
@@ -629,6 +677,8 @@ public:
         overload_streak = 0;
         rollback_streak = 0;
         cooldown_remaining = 0;
+        overload_backoff_level = 0;
+        frames_without_overload = 0;
         step_down_cooldown_remaining = 0;
         step_down_backoff_level = 0;
         stable_full_depth_frames = 0;
@@ -644,12 +694,24 @@ public:
     }
 
 private:
+    /// Claudhar: pauses Run-Ahead after an overload, twice as long as the last time unless it held
+    /// up for OVERLOAD_BACKOFF_RESET_FRAMES since.
+    void StartOverloadCooldown(std::int64_t frame_budget_us) {
+        cooldown_remaining = FramesFor(Thresholds::OVERLOAD_COOLDOWN_FRAMES, frame_budget_us)
+                             << overload_backoff_level;
+        overload_backoff_level =
+            std::min(overload_backoff_level + 1, Thresholds::OVERLOAD_MAX_BACKOFF_LEVEL);
+        frames_without_overload = 0;
+    }
+
     bool speculating{};
     std::uint32_t active_depth{};
     std::uint32_t configured_depth{};
     std::uint32_t overload_streak{};
     std::uint32_t rollback_streak{};
     std::uint32_t cooldown_remaining{};
+    std::uint32_t overload_backoff_level{};
+    std::uint32_t frames_without_overload{};
     std::uint32_t step_down_cooldown_remaining{};
     std::uint32_t step_down_backoff_level{};
     std::uint32_t stable_full_depth_frames{};
