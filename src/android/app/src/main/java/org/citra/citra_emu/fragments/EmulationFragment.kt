@@ -490,6 +490,10 @@ class EmulationFragment :
 
         GameIconUtils.loadGameIcon(requireActivity(), game, binding.loadingImage)
         binding.loadingTitle.text = game.title
+        // Claudhar: the 3DS HOME Menu opens on a plain screen, without the loading card of games
+        if (HomeMenu.isMenu(game.path)) {
+            binding.loadingIndicator.visibility = View.GONE
+        }
 
         viewLifecycleOwner.lifecycleScope.apply {
             launch {
@@ -537,7 +541,10 @@ class EmulationFragment :
                 repeatOnLifecycle(Lifecycle.State.CREATED) {
                     emulationViewModel.emulationStarted.collectLatest { started ->
                         if (started) {
-                            ViewUtils.hideView(binding.loadingIndicator)
+                            // Claudhar: hidden from the start for the 3DS HOME Menu
+                            if (binding.loadingIndicator.visibility == View.VISIBLE) {
+                                ViewUtils.hideView(binding.loadingIndicator)
+                            }
                             ViewUtils.showView(binding.surfaceInputOverlay)
                             binding.inGameMenu.menu.findItem(R.id.menu_emulation_savestates)
                                 .setVisible(NativeLibrary.getSavestateInfo() != null)
