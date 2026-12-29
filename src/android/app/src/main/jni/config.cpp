@@ -169,6 +169,7 @@ Type Config::GetSettingFromKey(const std::string& group, const std::string& key,
 }
 
 void Config::ReadValues() {
+    Settings::claudhar_spread_bottom = false; // Claudhar: for the HOME Menu only, see below
     // Controls - Always use the default_buttons and default_analogs on the native side, don't
     // actually read the INI file. It is only used by Kotlin, which will correctly dispatch
     // the codes as needed.
@@ -484,7 +485,8 @@ void Config::LoadPerGameConfig(u64 title_id) {
 /// Claudhar: the 3DS HOME Menu's internal resolution, texture filter and integer scaling, apart
 /// from those of games. 0 follows the general setting for the resolution (in x) and the scaling
 /// (1 is off, 2 on). The filter is always the menu's own, None included, so that a general None
-/// does not undo its default. A choice in the menu's Per-Application Settings wins over all.
+/// does not undo its default. Also the menu's 16:9 top screen, the spread of its bottom screen
+/// and Low Latency mode. A choice in the menu's Per-Application Settings wins over all.
 /// Called wherever settings are read, on the emulation thread or the app's.
 void Config::ApplyHomeMenuSettings() {
     const auto has_own = [this](const char* key) {
@@ -503,9 +505,24 @@ void Config::ApplyHomeMenuSettings() {
             GetSettingFromKey<int>("Renderer", Settings::Keys::claudhar_home_menu_texture_filter,
                                    static_cast<int>(Settings::TextureFilter::xBRZ)));
     }
-    if (const int scaling = GetSettingFromKey<int>(
-            "Renderer", Settings::Keys::claudhar_home_menu_integer_scaling, 0);
-        scaling != 0 && !has_own(Settings::Keys::use_integer_scaling)) {
-        Settings::values.use_integer_scaling = scaling == 2;
+    const int scaling_choice =
+        GetSettingFromKey<int>("Renderer", Settings::Keys::claudhar_home_menu_integer_scaling, 0);
+    if (scaling_choice != 0 && !has_own(Settings::Keys::use_integer_scaling)) {
+        Settings::values.use_integer_scaling = scaling_choice == 2;
+    }
+    // Whole multiples of 240 lines have no 16:9 width: they go, unless chosen for the menu
+    if (GetSettingFromKey<bool>("Renderer", Settings::Keys::claudhar_home_menu_wide_top, false)) {
+        Settings::values.wide_top_screen = true;
+        if (scaling_choice == 0 && !has_own(Settings::Keys::use_integer_scaling)) {
+            Settings::values.use_integer_scaling = false;
+        }
+    }
+    Settings::claudhar_spread_bottom =
+        GetSettingFromKey<bool>("Renderer", Settings::Keys::claudhar_home_menu_fill_bottom, false);
+    // The menu is all touches and taps: the shortest way to the display, unless the menu's own
+    // settings say otherwise or a general choice already does
+    if (Settings::values.latency_mode.GetValue() == Settings::LatencyMode::Standard &&
+        !has_own(Settings::Keys::latency_mode)) {
+        Settings::values.latency_mode = Settings::LatencyMode::LowLatency;
     }
 }

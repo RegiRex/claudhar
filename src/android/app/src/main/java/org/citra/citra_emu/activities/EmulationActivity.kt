@@ -37,6 +37,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import org.citra.citra_emu.NativeLibrary
 import org.citra.citra_emu.R
+import org.citra.citra_emu.adapters.GameAdapter
 import org.citra.citra_emu.camera.StillImageCameraHelper.onFilePickerResult
 import org.citra.citra_emu.contracts.OpenFileResultContract
 import org.citra.citra_emu.databinding.ActivityEmulationBinding
@@ -44,6 +45,7 @@ import org.citra.citra_emu.dialogs.NetPlayDialog
 import org.citra.citra_emu.display.ScreenAdjustmentUtil
 import org.citra.citra_emu.display.ScreenBrightness
 import org.citra.citra_emu.display.SecondaryDisplay
+import org.citra.citra_emu.features.cheats.ui.CheatsActivity
 import org.citra.citra_emu.features.input.GamepadEventHandler
 import org.citra.citra_emu.features.input.GamepadHelper
 import org.citra.citra_emu.features.settings.model.BooleanSetting
@@ -69,6 +71,7 @@ import org.citra.citra_emu.utils.EmulationMenuSettings
 import org.citra.citra_emu.utils.FileBrowserHelper
 import org.citra.citra_emu.utils.GameHelper
 import org.citra.citra_emu.utils.HomeMenu
+import org.citra.citra_emu.utils.Homebrew
 import org.citra.citra_emu.utils.Log
 import org.citra.citra_emu.utils.NetPlayManager
 import org.citra.citra_emu.utils.PermissionsHandler
@@ -404,6 +407,11 @@ class EmulationActivity : AppCompatActivity() {
             runOnUiThread { startGameFromHomeMenu(game) }
             return
         }
+        if (page == HomeMenu.Page.READY) {
+            // Nimbus and Anemone3DS: the menu lists what was installed when it starts anew
+            runOnUiThread { Homebrew.offerOnce(this) { startHomeMenu() } }
+            return
+        }
         if (page == HomeMenu.Page.BRIGHTNESS) {
             runOnUiThread { ScreenBrightness.set(this, titleId.toInt()) }
             return
@@ -430,13 +438,16 @@ class EmulationActivity : AppCompatActivity() {
 
                 HomeMenu.Page.UPDATES -> checkForUpdates()
 
-                HomeMenu.Page.GAME, HomeMenu.Page.BRIGHTNESS -> {}
+                HomeMenu.Page.GAME_OPTIONS ->
+                    HomeMenu.findGame(titleId, path)?.let { showGameOptions(it) }
+
+                HomeMenu.Page.GAME, HomeMenu.Page.BRIGHTNESS, HomeMenu.Page.READY -> {}
             }
         }
     }
 
     /** Claudhar: starts [game] as the games list does, in place of the 3DS HOME Menu. */
-    private fun startGameFromHomeMenu(game: Game?) {
+    private fun startGameFromHomeMenu(game: Game?, slot: Int = GameAdapter.NO_STATE) {
         if (game == null) {
             Toast.makeText(this, R.string.claudhar_home_menu_game_missing, Toast.LENGTH_LONG)
                 .show()
@@ -447,16 +458,58 @@ class EmulationActivity : AppCompatActivity() {
             .putLong(game.keyLastPlayedTime, System.currentTimeMillis())
             .apply()
         startActivity(
-            HomeMenu.launchIntent(this, game).putExtra(HomeMenu.EXTRA_FROM_MENU, true)
+            HomeMenu.launchIntent(this, game)
+                .putExtra(HomeMenu.EXTRA_FROM_MENU, true)
+                .putExtra("loadStateSlot", slot)
         )
     }
+
+    /**
+     * Claudhar: the 3DS HOME Menu's Save-Data Backup shows the pop-up menu that a long press in the
+     * games list does, over the menu. The menu starts anew where another cartridge was inserted,
+     * which it only looks at then. UI thread.
+     */
+    private fun showGameOptions(game: Game) {
+        if (gameOptionsShown || isFinishing) {
+            return
+        }
+        gameOptionsShown = true
+        val cartridge = HomeMenu.cartridge(this)
+        var leaves = false
+        GameAdapter(this, layoutInflater, null).showGameOptions(
+            game,
+            GameAdapter.GameActions(
+                start = { picked, slot ->
+                    leaves = true
+                    startGameFromHomeMenu(picked, slot)
+                },
+                mods = {
+                    leaves = true
+                    openMainScreen(HomeMenu.Page.GAME_OPTIONS, it)
+                },
+                cheats = {
+                    startActivity(
+                        Intent(this, CheatsActivity::class.java).putExtra("titleId", it.titleId)
+                    )
+                },
+                closed = {
+                    gameOptionsShown = false
+                    if (HomeMenu.cartridge(this) != cartridge && !leaves && !isFinishing) {
+                        startHomeMenu()
+                    }
+                }
+            )
+        )
+    }
+
+    private var gameOptionsShown = false
 
     /**
      * Claudhar: ends the 3DS HOME Menu and shows [page] on the main screen, where B starts the
      * menu anew. The menu does not wait behind it: games can be started from there, the driver
      * can change and games can be added. UI thread.
      */
-    private fun openMainScreen(page: HomeMenu.Page) {
+    private fun openMainScreen(page: HomeMenu.Page, game: Game? = null) {
         HomeMenu.openPage = null
         if (page == HomeMenu.Page.ADD_GAMES) {
             HomeMenu.scanFirst = true
@@ -466,6 +519,8 @@ class EmulationActivity : AppCompatActivity() {
             Intent(this, MainActivity::class.java)
                 .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
                 .putExtra(HomeMenu.EXTRA_PAGE, page.name)
+                .putExtra("titleId", game?.titleId ?: 0L)
+                .putExtra("gameTitle", game?.title ?: "")
         )
         finish()
     }

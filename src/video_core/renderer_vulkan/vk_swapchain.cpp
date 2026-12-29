@@ -1,6 +1,7 @@
 // Copyright 2023-2026 Citra Emulator Project / Azahar Emulator Project
 // Licensed under GPLv2 or any later version
 // Refer to the misc/licenses/gplv2.txt file included.
+// Modified by the Claudhar Project in 2026; changes are marked "Claudhar:".
 
 #include <algorithm>
 #include <array>
@@ -71,8 +72,8 @@ void Swapchain::SetNativeScale(float scale) {
 }
 
 Swapchain::Swapchain(const Instance& instance_, u32 width, u32 height, vk::SurfaceKHR surface_,
-                     bool low_refresh_rate)
-    : instance{instance_}, surface{surface_} {
+                     bool low_refresh_rate, bool newest_only_)
+    : instance{instance_}, surface{surface_}, newest_only{newest_only_} {
     FindPresentFormat();
     SetPresentMode();
     Create(width, height, surface, low_refresh_rate);
@@ -351,6 +352,14 @@ void Swapchain::SetPresentMode() {
                 "Vsync enabled while frame limiting and no mailbox support, expect tearing");
         }
         return;
+    }
+
+    // Claudhar: only the main window's images are paced. The second one's queue filled up on the
+    // AYN Thor, where the touch screen then showed pictures several refreshes old. With low
+    // latency asked for it shows the newest one instead; one that is replaced unshown was a
+    // displayed picture only, as all of the game's draws have run.
+    if (use_vsync && newest_only && has_mailbox && Settings::IsLowLatencyPacingEnabled()) {
+        present_mode = vk::PresentModeKHR::eMailbox;
     }
 }
 

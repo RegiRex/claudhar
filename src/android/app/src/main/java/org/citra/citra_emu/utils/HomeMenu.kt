@@ -35,7 +35,13 @@ object HomeMenu {
         ADD_GAMES(8),
 
         /** Not a page: the brightness was set, to the level given in the title ID's place */
-        BRIGHTNESS(9);
+        BRIGHTNESS(9),
+
+        /** Not a page: the menu has started and is on screen */
+        READY(10),
+
+        /** The pop-up menu of the game with the title ID, over the menu */
+        GAME_OPTIONS(11);
 
         companion object {
             fun fromInt(value: Int): Page? = entries.find { it.value == value }
@@ -206,6 +212,10 @@ object HomeMenu {
             preferences.edit().putBoolean(key, true).apply()
         }
     }
+
+    /** The path of the cartridge in the emulated slot, empty without one. */
+    fun cartridge(context: Context): String =
+        PreferenceManager.getDefaultSharedPreferences(context).getString(PREF_CARTRIDGE, "") ?: ""
 
     /**
      * [game] starts: it goes into the emulated cartridge slot, where the menu shows it the next

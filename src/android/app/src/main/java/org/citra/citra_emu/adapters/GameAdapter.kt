@@ -154,7 +154,7 @@ class GameAdapter(
                 .setPositiveButton(android.R.string.ok, null)
                 .show()
         } else {
-            showAboutGameDialog(context, holder.game, holder, view)
+            showAboutGameDialog(context, holder.game, listActions(view))
         }
         return true
     }
@@ -501,11 +501,41 @@ class GameAdapter(
         return final
     }
 
+    /**
+     * Claudhar: what the pop-up menu of a game does outside of itself, which differs between the
+     * games list and the 3DS HOME Menu. [start] takes the slot of a state to load or [NO_STATE].
+     */
+    class GameActions(
+        val start: (Game, Int) -> Unit,
+        val mods: (Game) -> Unit,
+        val cheats: (Game) -> Unit,
+        val closed: () -> Unit = {}
+    )
+
+    /** Claudhar: the games list's own: they open pages of the main screen from [view]. */
+    private fun listActions(view: View) = GameActions(
+        start = { game, slot ->
+            view.findNavController()
+                .navigate(HomeNavigationDirections.actionGlobalEmulationActivity(game, slot))
+        },
+        mods = {
+            view.findNavController()
+                .navigate(ModsFragmentDirections.actionGlobalModsFragment(it.titleId, it.title))
+        },
+        cheats = {
+            view.findNavController()
+                .navigate(CheatsFragmentDirections.actionGlobalCheatsFragment(it.titleId))
+        }
+    )
+
+    /** Claudhar: the pop-up menu of [game], as after a long press on it. UI thread. */
+    fun showGameOptions(game: Game, actions: GameActions) =
+        showAboutGameDialog(activity, game, actions)
+
     private fun showAboutGameDialog(
         context: Context,
         game: Game,
-        holder: GameViewHolder,
-        view: View
+        actions: GameActions
     ) {
         val bottomSheetView = inflater.inflate(R.layout.dialog_about_game, null)
 
@@ -552,8 +582,7 @@ class GameAdapter(
 
         bottomSheetView.findViewById<MaterialButton>(R.id.about_game_play).setOnClickListener {
             bottomSheetDialog.dismiss()
-            val action = HomeNavigationDirections.actionGlobalEmulationActivity(holder.game)
-            view.findNavController().navigate(action)
+            actions.start(game, NO_STATE)
         }
 
         val loadStateButton = bottomSheetView.findViewById<MaterialButton>(R.id.load_state)
@@ -600,14 +629,10 @@ class GameAdapter(
                         val launchSlot: (Boolean) -> Unit = { allowRisky ->
                             NativeLibrary.setStartupLoadStateForce(allowRisky)
                             preferences.edit()
-                                .putLong(holder.game.keyLastPlayedTime, System.currentTimeMillis())
+                                .putLong(game.keyLastPlayedTime, System.currentTimeMillis())
                                 .apply()
                             bottomSheetDialog.dismiss()
-                            val action = HomeNavigationDirections.actionGlobalEmulationActivity(
-                                holder.game,
-                                chosen.slot
-                            )
-                            view.findNavController().navigate(action)
+                            actions.start(game, chosen.slot)
                         }
                         if (chosen.riskFlags != 0) {
                             val reason = chosen.warningSummary.ifEmpty {
@@ -728,17 +753,12 @@ class GameAdapter(
         }
 
         bottomSheetView.findViewById<MaterialButton>(R.id.mods).setOnClickListener {
-            val action = ModsFragmentDirections.actionGlobalModsFragment(
-                holder.game.titleId,
-                holder.game.title
-            )
-            view.findNavController().navigate(action)
+            actions.mods(game)
             bottomSheetDialog.dismiss()
         }
 
         bottomSheetView.findViewById<MaterialButton>(R.id.cheats).setOnClickListener {
-            val action = CheatsFragmentDirections.actionGlobalCheatsFragment(holder.game.titleId)
-            view.findNavController().navigate(action)
+            actions.cheats(game)
             bottomSheetDialog.dismiss()
         }
 
@@ -746,8 +766,8 @@ class GameAdapter(
             SettingsActivity.launch(
                 context,
                 SettingsFile.FILE_NAME_CONFIG,
-                String.format("%016X", holder.game.titleId),
-                holder.game.title
+                String.format("%016X", game.titleId),
+                game.title
             )
             bottomSheetDialog.dismiss()
         }
@@ -768,17 +788,20 @@ class GameAdapter(
             compressDecompressButton.setOnClickListener {
                 val shouldCompress = !game.isCompressed
                 val recommendedExt = NativeLibrary.getRecommendedExtension(
-                    holder.game.path,
+                    game.path,
                     shouldCompress
                 )
-                val baseName = holder.game.filename.substringBeforeLast('.')
+                val baseName = game.filename.substringBeforeLast('.')
                 onRequestCompressOrDecompress?.invoke(
-                    holder.game.path,
+                    game.path,
                     "$baseName.$recommendedExt",
                     shouldCompress
                 )
                 bottomSheetDialog.dismiss()
             }
+        }
+        if (onRequestCompressOrDecompress == null) {
+            compressDecompressButton.visibility = View.GONE // Claudhar: over the HOME Menu
         }
         compressDecompressButton.text =
             context.getString(if (!game.isCompressed) R.string.compress else R.string.decompress)
@@ -827,6 +850,7 @@ class GameAdapter(
         bottomSheetBehavior.skipCollapsed = true
         bottomSheetBehavior.state = BottomSheetBehavior.STATE_EXPANDED
 
+        bottomSheetDialog.setOnDismissListener { actions.closed() } // Claudhar
         bottomSheetDialog.show()
     }
 
@@ -869,6 +893,11 @@ class GameAdapter(
             }()
             dialogShortcutBinding!!.shortcutIcon.setImageBitmap(scaledBitmap)
         }
+    }
+
+    companion object {
+        /** Claudhar: for [GameActions.start]: the game starts from its beginning */
+        const val NO_STATE = -1
     }
 
     private class DiffCallback : DiffUtil.ItemCallback<Game>() {

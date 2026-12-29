@@ -1,6 +1,7 @@
 // Copyright 2015-2026 Citra Emulator Project / Azahar Emulator Project
 // Licensed under GPLv3 or any later version
 // Refer to the LICENSE.txt file included.
+// Modified by the Claudhar Project in 2026; changes are marked "Claudhar:".
 
 #pragma once
 
@@ -427,6 +428,7 @@ private:
 
     u32 next_pad_index = 0;
     u32 next_touch_index = 0;
+    bool was_touched = false; ///< Claudhar: for the touch-to-screen timing, not saved
     u32 next_accelerometer_index = 0;
     u32 next_gyroscope_index = 0;
 

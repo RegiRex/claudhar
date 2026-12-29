@@ -1,6 +1,7 @@
 // Copyright 2023-2026 Citra Emulator Project / Azahar Emulator Project
 // Licensed under GPLv2 or any later version
 // Refer to the misc/licenses/gplv2.txt file included.
+// Modified by the Claudhar Project in 2026; changes are marked "Claudhar:".
 
 #pragma once
 
@@ -22,7 +23,7 @@ class Scheduler;
 class Swapchain {
 public:
     explicit Swapchain(const Instance& instance, u32 width, u32 height, vk::SurfaceKHR surface,
-                       bool low_refresh_rate);
+                       bool low_refresh_rate, bool newest_only = false);
     ~Swapchain();
 
     /// Creates (or recreates) the swapchain with a given size.
@@ -195,6 +196,9 @@ private:
     u32 frame_index = 0;
     bool needs_recreation = true;
     bool low_refresh_rate;
+    // Claudhar: with a Latency Mode chosen this window shows its newest image at each refresh and
+    // queues none (see SetPresentMode)
+    bool newest_only;
     /// Whether the speed limit chose the present mode, and which way it was taken then
     bool speed_decides_mode = false;
     bool applied_unpaced = false;

@@ -64,21 +64,20 @@ object Homebrew {
     private class Release(val version: String, val url: String, val size: Long, val hash: String)
 
     /**
-     * As the 3DS HOME Menu is about to open: offers the programs, once per install of Claudhar.
-     * [then] opens the menu, whatever was chosen. UI thread.
+     * Over the 3DS HOME Menu, once it is on screen: offers the programs, once per install of
+     * Claudhar. [installed] is told when there is something new for the menu to show. UI thread.
      */
-    fun offerOnce(activity: AppCompatActivity, then: () -> Unit) {
+    fun offerOnce(activity: AppCompatActivity, installed: () -> Unit) {
         val preferences = PreferenceManager.getDefaultSharedPreferences(activity)
-        if (preferences.getBoolean(PREF_OFFERED, false)) {
-            then()
+        if (preferences.getBoolean(PREF_OFFERED, false) || activity.isFinishing) {
             return
         }
         preferences.edit().putBoolean(PREF_OFFERED, true).apply()
-        choose(activity, then)
+        choose(activity, installed)
     }
 
-    /** Lists the programs to install or update, installs those picked, then runs [then]. */
-    fun choose(activity: AppCompatActivity, then: () -> Unit = {}) {
+    /** Lists the programs to install or update, and installs those picked, see [offerOnce]. */
+    fun choose(activity: AppCompatActivity, installed: () -> Unit = {}) {
         val preferences = PreferenceManager.getDefaultSharedPreferences(activity)
         val apps = App.entries
         val versions = apps.map { preferences.getString(PREF_VERSION + it.name, null) }
@@ -94,17 +93,15 @@ object Homebrew {
                 picked[which] = checked
             }
             .setPositiveButton(R.string.claudhar_homebrew_install) { _, _ ->
-                install(activity, apps.filterIndexed { i, _ -> picked[i] }, then)
+                install(activity, apps.filterIndexed { i, _ -> picked[i] }, installed)
             }
-            .setNegativeButton(R.string.claudhar_homebrew_not_now) { _, _ -> then() }
-            .setOnCancelListener { then() }
+            .setNegativeButton(R.string.claudhar_homebrew_not_now, null)
             .show()
     }
 
     /** Installs [apps] one after the other behind a progress dialog. UI thread. */
-    private fun install(activity: AppCompatActivity, apps: List<App>, then: () -> Unit) {
+    private fun install(activity: AppCompatActivity, apps: List<App>, installed: () -> Unit) {
         if (apps.isEmpty()) {
-            then()
             return
         }
         val binding = DialogProgressBarBinding.inflate(activity.layoutInflater)
@@ -131,25 +128,23 @@ object Homebrew {
             if (failed.size < apps.size) {
                 Toast.makeText(context, R.string.claudhar_homebrew_done, Toast.LENGTH_LONG).show()
             }
+            val done = { if (failed.size < apps.size) installed() }
             if (failed.isEmpty()) {
-                then()
+                done()
                 return@launch
             }
             MaterialAlertDialogBuilder(activity)
                 .setTitle(R.string.claudhar_homebrew_failed)
                 .setMessage(failed.joinToString("\n\n"))
                 .setPositiveButton(android.R.string.ok, null)
-                .setOnDismissListener { then() }
+                .setOnDismissListener { done() }
                 .show()
         }
         val dialog = MaterialAlertDialogBuilder(activity)
             .setTitle(R.string.claudhar_homebrew)
             .setView(binding.root)
             .setCancelable(false)
-            .setNegativeButton(android.R.string.cancel) { _, _ ->
-                job.cancel()
-                then()
-            }
+            .setNegativeButton(android.R.string.cancel) { _, _ -> job.cancel() }
             .show()
         job.invokeOnCompletion { activity.runOnUiThread { dialog.dismiss() } }
         job.start()

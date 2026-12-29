@@ -108,13 +108,17 @@ PresentWindow::PresentWindow(Frontend::EmuWindow& emu_window_, const Instance& i
     : emu_window{emu_window_}, instance{instance_}, scheduler{scheduler_},
       low_refresh_rate{low_refresh_rate_},
       surface{CreateSurface(instance.GetInstance(), emu_window)}, next_surface{surface},
-      swapchain{instance, emu_window.GetFramebufferLayout().width,
-                emu_window.GetFramebufferLayout().height, surface, low_refresh_rate_},
+      swapchain{instance,
+                emu_window.GetFramebufferLayout().width,
+                emu_window.GetFramebufferLayout().height,
+                surface,
+                low_refresh_rate_,
+                emu_window.isSecondary()}, // Claudhar: newest image only, see SetPresentMode
       graphics_queue{instance.GetGraphicsQueue()},
-      present_renderpass{CreateRenderpass(vk::AttachmentLoadOp::eClear,
-                                          vk::ImageLayout::eTransferSrcOptimal)},
-      present_renderpass_uncleared{CreateRenderpass(vk::AttachmentLoadOp::eDontCare,
-                                                    vk::ImageLayout::eTransferSrcOptimal)},
+      present_renderpass{
+          CreateRenderpass(vk::AttachmentLoadOp::eClear, vk::ImageLayout::eTransferSrcOptimal)},
+      present_renderpass_uncleared{
+          CreateRenderpass(vk::AttachmentLoadOp::eDontCare, vk::ImageLayout::eTransferSrcOptimal)},
       direct_renderpass{
           CreateRenderpass(vk::AttachmentLoadOp::eClear, vk::ImageLayout::ePresentSrcKHR)},
       direct_renderpass_uncleared{
@@ -606,7 +610,7 @@ void PresentWindow::Present(Frame* frame, u64 vblank) {
         }
         frame->present_id = next_present_id;
         // Claudhar: the first image queued after a press, for the press-to-screen timing
-        Common::InputLatency::NoteComposed(frame->present_id);
+        Common::InputLatency::NoteComposed(Common::InputLatency::Input::Button, frame->present_id);
 
         // At another speed than the normal one there is no pace to keep
         pacer.SetLowLatency(Settings::IsLowLatencyPacingEnabled());
@@ -630,6 +634,13 @@ void PresentWindow::Present(Frame* frame, u64 vblank) {
                 .misses = status.misses,
             });
         }
+    } else {
+        // Claudhar: the same for touches, on the window that has the touch screen
+        if (++next_touch_id == 0) {
+            next_touch_id = 1;
+        }
+        frame->touch_id = next_touch_id;
+        Common::InputLatency::NoteComposed(Common::InputLatency::Input::Touch, frame->touch_id);
     }
 
     if (draws_into_swapchain) {
@@ -654,6 +665,7 @@ void PresentWindow::Present(Frame* frame, u64 vblank) {
                 shown->game_frame = frame->game_frame;
                 shown->submitted = frame->submitted;
                 shown->present_id = frame->present_id;
+                shown->touch_id = frame->touch_id; // Claudhar
                 shown->desired_time = frame->desired_time;
                 shown->tick = frame->tick;
             }
@@ -907,6 +919,18 @@ bool PresentWindow::RemakeImages(bool new_surface, std::stop_token token) {
     return true;
 }
 
+/// Claudhar: tells the press-to-screen timing that this image was handed to the display. Present
+/// thread, or whichever thread presents.
+void PresentWindow::NoteHandedOver(const Frame* frame) const {
+    using Common::InputLatency::Input;
+    if (is_main_window) {
+        Common::InputLatency::NoteHandedOver(Input::Button, frame->present_id,
+                                             instance.IsDisplayTimingSupported());
+    } else {
+        Common::InputLatency::NoteHandedOver(Input::Touch, frame->touch_id, false);
+    }
+}
+
 void PresentWindow::Show(Frame* frame) {
     CITRA_TRACE_SCOPE("Vulkan::Show");
     {
@@ -924,7 +948,7 @@ void PresentWindow::Show(Frame* frame) {
                           frame->desired_time);
     }
     // Claudhar: handed to the display, for the press-to-screen timing
-    Common::InputLatency::NoteHandedOver(frame->present_id, instance.IsDisplayTimingSupported());
+    NoteHandedOver(frame);
     if (frame->present_id != 0) {
         std::scoped_lock surface_lock{recreate_surface_mutex};
         for (const vk::PastPresentationTimingGOOGLE& timing : swapchain.TakePresentTimings()) {
@@ -1173,8 +1197,7 @@ void PresentWindow::CopyToSwapchain(Frame* frame) {
             swapchain.Present(frame->present_id, frame->desired_time);
         }
         // Claudhar: handed to the display, for the press-to-screen timing
-        Common::InputLatency::NoteHandedOver(frame->present_id,
-                                             instance.IsDisplayTimingSupported());
+        NoteHandedOver(frame);
     }
 
     if (frame->present_id != 0) {

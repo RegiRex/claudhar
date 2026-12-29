@@ -13,7 +13,6 @@ import android.os.SystemClock
 import android.provider.Settings
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import kotlin.math.abs
-import kotlin.math.exp
 import kotlin.math.roundToInt
 import org.citra.citra_emu.R
 import org.citra.citra_emu.activities.EmulationActivity
@@ -21,9 +20,12 @@ import org.citra.citra_emu.utils.Log
 
 /**
  * The 3DS HOME Menu's five brightness levels, as the device's own brightness: 20% to 100% of
- * Android's slider, on both screens. It is Android's setting that changes, and only when a level is
- * tapped, so the user's slider keeps working and has the last word. Android wants the user's
- * permission for it once. All of it runs on the UI thread.
+ * Android's brightness value, on both screens. It is Android's setting that changes, and only when
+ * a level is tapped, so the user's slider keeps working and has the last word. Android wants the
+ * user's permission for it once. All of it runs on the UI thread.
+ *
+ * The levels are not places on stock Android's slider, which is curved: the AYN Thor's is not, and
+ * levels taken from the curve came out there at 13% for the third and 34% for the fourth.
  */
 object ScreenBrightness {
     private const val LEVELS = 5
@@ -83,22 +85,8 @@ object ScreenBrightness {
             .show()
     }
 
-    /**
-     * Where Android's slider at [percent] is between the darkest and the brightest. The slider
-     * follows the eye, not the light: Android's own curve (BrightnessUtils in its settings).
-     */
-    private fun lightOfSlider(percent: Int): Float {
-        val slider = percent / 100f
-        val light = if (slider <= 0.5f) {
-            (slider / 0.5f) * (slider / 0.5f)
-        } else {
-            exp((slider - 0.55991073f) / 0.17883277f) + 0.28466892f
-        }
-        return (light / 12f).coerceIn(0f, 1f)
-    }
-
     private fun apply(activity: EmulationActivity, level: Int) {
-        val value = 1 + (lightOfSlider(level * 100 / LEVELS) * (MAX - 1)).roundToInt()
+        val value = MAX * level / LEVELS
         dropOverride(activity)
         changedAt = SystemClock.elapsedRealtime()
         val resolver = activity.contentResolver

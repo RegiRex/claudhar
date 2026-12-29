@@ -874,6 +874,10 @@ static inline void ResetTemporaryFrameLimit() {
 /// Claudhar: the 3DS HOME Menu is loading as Claudhar's main menu, so nothing waits for real time
 /// (src/claudhar/home_menu). Set and cleared by its session, read wherever the speed limit is.
 extern std::atomic_bool claudhar_fast_start;
+
+/// Claudhar: the program is the HOME Menu and its bottom screen is to fill a display higher than
+/// 4:3 (see BottomSpread). Set where its settings are read, for the threads that make layouts.
+extern std::atomic_bool claudhar_spread_bottom;
 static inline double GetFrameLimit() {
     // Claudhar: the highest turbo speed there is, in place of no limit, so that the display is
     // sent no more pictures than it can take, as in turbo

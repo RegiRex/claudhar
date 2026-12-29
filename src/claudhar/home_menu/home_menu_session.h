@@ -34,7 +34,9 @@ enum class Page : int {
     GpuDrivers = 6,
     GameList = 7,
     AddGames = 8,
-    Brightness = 9, ///< No page: the brightness was set, to the level in the title ID's place
+    Brightness = 9,   ///< No page: the brightness was set, to the level in the title ID's place
+    Ready = 10,       ///< No page: the menu has started and is on screen
+    GameOptions = 11, ///< The pop-up menu of a library game, over the menu
 };
 
 /// Returns the page a system application's title ID opens: System Settings opens Claudhar's
@@ -78,6 +80,9 @@ public:
     /// Ticks the menu loads without the speed limit (5.5 s). On an AYN Thor it was seen to load
     /// for about 6 s of emulated time, 2.6 s of them a wait for the system modules.
     static constexpr u32 FAST_START_TICKS = 330;
+    /// Ticks after a game's picture was read, or its pop-up menu opened, in which its save data
+    /// being opened says nothing (1 s).
+    static constexpr u32 SAVE_DATA_TICKS = 60;
 
     /// Begins a session for the HOME Menu with the library's games, title ID to file. Titles
     /// beyond MAX_TITLES are left out. Called by the frontend before the menu is loaded.
@@ -117,6 +122,15 @@ public:
     /// The menu set the screens' brightness, to a level from 1 to 5: the frontend is told, except
     /// while the menu starts, when it only restores what was set before. Emulation thread.
     void SetBrightness(u32 level);
+
+    /// The menu read a library game's name or picture, as it does when the game is selected. Any
+    /// thread.
+    void NoteRead(u64 title_id);
+
+    /// The menu opened a title's save data. For a library game that was not just selected this is
+    /// taken for its Save-Data Backup button, and the frontend shows the game's pop-up menu. (What
+    /// the button does first was not seen on a device yet, hence the log lines.) Any thread.
+    void OpenSaveData(u64 title_id);
 
     /// The applet ID of the page that was opened last by OpenApplet. Emulation thread.
     u32 AppletId() const;
@@ -158,6 +172,7 @@ private:
     State state{State::Menu};
     u32 state_ticks{};
     u32 fast_start_ticks{};
+    u32 quiet_ticks{}; ///< What is left of SAVE_DATA_TICKS
     bool page_closed{};
     bool shut_down{};
     u32 applet_id{};

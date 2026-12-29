@@ -200,7 +200,7 @@ void Module::UpdatePadCallback(std::uintptr_t user_data, s64 cycles_late) {
 
         // Claudhar: press-to-screen timing goes on while Run-Ahead feeds the input
         if ((changed.hex & state.hex) != 0) {
-            Common::InputLatency::NotePress();
+            Common::InputLatency::NotePress(Common::InputLatency::Input::Button);
         }
 
         PadDataEntry& pad_entry = mem->pad.entries[mem->pad.index];
@@ -345,7 +345,7 @@ void Module::UpdatePadCallback(std::uintptr_t user_data, s64 cycles_late) {
 
         // Claudhar: a button newly pressed starts the press-to-screen timing (toward runahead)
         if ((changed.hex & state.hex) != 0) {
-            Common::InputLatency::NotePress();
+            Common::InputLatency::NotePress(Common::InputLatency::Input::Button);
         }
 
         // Get the current Pad entry
@@ -386,6 +386,12 @@ void Module::UpdatePadCallback(std::uintptr_t user_data, s64 cycles_late) {
             touch_entry.y = std::min<u16>(input.touch_y, Core::kScreenBottomHeight - 1);
         }
         touch_entry.valid.Assign(pressed ? 1 : 0);
+
+        // Claudhar: a new touch starts the touch-to-screen timing
+        if (pressed && !was_touched) {
+            Common::InputLatency::NotePress(Common::InputLatency::Input::Touch);
+        }
+        was_touched = pressed;
 
         system.Movie().HandleTouchStatus(touch_entry);
     }

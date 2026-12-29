@@ -88,6 +88,8 @@ object SettingKeys {
     external fun claudhar_home_menu_resolution(): String
     external fun claudhar_home_menu_texture_filter(): String
     external fun claudhar_home_menu_integer_scaling(): String
+    external fun claudhar_home_menu_wide_top(): String
+    external fun claudhar_home_menu_fill_bottom(): String
 
     // Claudhar: Automatic Frame-Rate Mods
     external fun claudhar_auto_fps_mods(): String

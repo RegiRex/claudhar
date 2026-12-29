@@ -194,6 +194,18 @@ enum class BooleanSetting(
     // Claudhar: 3DS HOME Menu, read as the app opens; on by default with two screens
     HOME_MENU(SettingKeys.claudhar_home_menu(), CitraSettings.SECTION_MISC, DualScreen.isPresent),
 
+    // Claudhar: the 3DS HOME Menu's own screens
+    HOME_MENU_WIDE_TOP(
+        SettingKeys.claudhar_home_menu_wide_top(),
+        CitraSettings.SECTION_RENDERER,
+        false
+    ),
+    HOME_MENU_FILL_BOTTOM(
+        SettingKeys.claudhar_home_menu_fill_bottom(),
+        CitraSettings.SECTION_RENDERER,
+        false
+    ),
+
     // Claudhar: Automatic Frame-Rate Mods, globally or for a game; read when a game starts
     AUTO_FPS_MODS(SettingKeys.claudhar_auto_fps_mods(), CitraSettings.SECTION_MODS, true),
     SCREEN_UPSCALING_BOTTOM(

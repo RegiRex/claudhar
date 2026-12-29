@@ -66,6 +66,7 @@ void Session::Reset() {
     state = State::Menu;
     state_ticks = 0;
     fast_start_ticks = FAST_START_TICKS;
+    quiet_ticks = 0;
     page_closed = false;
     shut_down = false;
     waking = false;
@@ -203,6 +204,36 @@ void Session::SetBrightness(u32 level) {
     }
 }
 
+void Session::NoteRead(u64 title_id) {
+    if (!FindTitle(title_id)) {
+        return;
+    }
+    std::scoped_lock lock{mutex};
+    quiet_ticks = SAVE_DATA_TICKS;
+}
+
+void Session::OpenSaveData(u64 title_id) {
+    const auto path = FindTitle(title_id);
+    if (!path) {
+        return;
+    }
+    OpenCallback callback;
+    {
+        std::scoped_lock lock{mutex};
+        const bool taken = state == State::Menu && fast_start_ticks == 0 && quiet_ticks == 0;
+        LOG_INFO(Frontend, "Claudhar: HOME Menu opens the save data of library game {:016X}{}",
+                 title_id, taken ? ", its pop-up menu is shown" : "");
+        if (!taken) {
+            return;
+        }
+        quiet_ticks = SAVE_DATA_TICKS;
+        callback = open;
+    }
+    if (callback) {
+        callback(Page::GameOptions, title_id, *path);
+    }
+}
+
 u32 Session::AppletId() const {
     std::scoped_lock lock{mutex};
     return applet_id;
@@ -222,10 +253,18 @@ Action Session::Tick() {
     if (!IsActive()) {
         return Action::None;
     }
-    std::scoped_lock lock{mutex};
+    std::unique_lock lock{mutex};
     if (fast_start_ticks != 0 && --fast_start_ticks == 0) {
         Settings::claudhar_fast_start = false;
         LOG_INFO(Frontend, "Claudhar: HOME Menu back at the normal speed");
+        if (const OpenCallback callback = open; callback && state == State::Menu) {
+            lock.unlock();
+            callback(Page::Ready, 0, {});
+            lock.lock();
+        }
+    }
+    if (quiet_ticks != 0) {
+        --quiet_ticks;
     }
     if (std::exchange(shut_down, false)) {
         return Action::ShutDown;

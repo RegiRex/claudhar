@@ -47,6 +47,7 @@ struct Frame {
     std::chrono::steady_clock::time_point submitted{};
     /// Identifies the image in what the display reports, zero for none
     u32 present_id{};
+    u32 touch_id{}; ///< Claudhar: the second window's count, for the touch-to-screen timing
     /// When the image should be displayed (steady clock, nanoseconds), zero for at once
     u64 desired_time{};
     /// The render passes to draw it with: one that clears all of it first and one that does not
@@ -184,6 +185,9 @@ private:
 
     void CopyToSwapchain(Frame* frame);
 
+    /// Claudhar: for the press-to-screen timing
+    void NoteHandedOver(const Frame* frame) const;
+
     // With frames that are images of the swapchain:
     void DirectPresentThread(std::stop_token token);
     /// Hands the frame to the display
@@ -254,6 +258,7 @@ private:
     /// Whether the swapchain shows every image and tells when, which pacing needs
     std::atomic_bool can_pace{};
     u32 next_present_id{};
+    u32 next_touch_id{}; ///< Claudhar: see Frame::touch_id
     void* last_render_surface{};
     GpuSpanMeter copy_meter;
 

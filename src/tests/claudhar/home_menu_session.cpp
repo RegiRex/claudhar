@@ -206,8 +206,13 @@ TEST_CASE("HOME Menu: only the emulated console's version of an application", "[
 
 TEST_CASE("HOME Menu tells the brightness that is set, but not as it starts", "[core][home_menu]") {
     std::vector<u64> levels;
+    u32 ready = 0;
     Session session;
-    const auto on_open = [&levels](Page page, u64 level, const std::string&) {
+    const auto on_open = [&](Page page, u64 level, const std::string&) {
+        if (page == Page::Ready) {
+            ++ready;
+            return;
+        }
         REQUIRE(page == Page::Brightness);
         levels.push_back(level);
     };
@@ -218,6 +223,7 @@ TEST_CASE("HOME Menu tells the brightness that is set, but not as it starts", "[
     for (u32 i = 0; i < Session::FAST_START_TICKS; ++i) {
         session.Tick();
     }
+    REQUIRE(ready == 1);
     session.SetBrightness(5);
     session.SetBrightness(5); // The same level again counts too
     REQUIRE(levels == std::vector<u64>{5, 5});
@@ -225,5 +231,34 @@ TEST_CASE("HOME Menu tells the brightness that is set, but not as it starts", "[
     session.BeginProgram(GAME, "");
     session.SetBrightness(3);
     REQUIRE(levels.size() == 2);
+    session.Stop();
+}
+
+TEST_CASE("HOME Menu: a game's save data opened by its button shows its pop-up menu",
+          "[core][home_menu]") {
+    std::vector<Opened> opened;
+    Session session;
+    session.Start({{GAME, "/games/game.cci"}}, [&](Page page, u64 title, const std::string& path) {
+        if (page != Page::Ready) {
+            opened.push_back({page, title, path});
+        }
+    });
+    const auto tick = [&session](u32 ticks) {
+        for (u32 i = 0; i < ticks; ++i) {
+            session.Tick();
+        }
+    };
+    session.OpenSaveData(GAME); // As the menu starts
+    tick(Session::FAST_START_TICKS);
+    session.NoteRead(GAME); // As the game is selected
+    session.OpenSaveData(GAME);
+    REQUIRE(opened.empty());
+
+    tick(Session::SAVE_DATA_TICKS);
+    session.OpenSaveData(GAME + 0x100); // Not of the library
+    REQUIRE(opened.empty());
+    session.OpenSaveData(GAME);
+    session.OpenSaveData(GAME); // The menu may open it more than once
+    REQUIRE(opened == std::vector<Opened>{{Page::GameOptions, GAME, "/games/game.cci"}});
     session.Stop();
 }

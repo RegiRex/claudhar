@@ -71,7 +71,6 @@ import org.citra.citra_emu.utils.CitraDirectoryUtils
 import org.citra.citra_emu.utils.DirectoryInitialization
 import org.citra.citra_emu.utils.FileBrowserHelper
 import org.citra.citra_emu.utils.HomeMenu
-import org.citra.citra_emu.utils.Homebrew
 import org.citra.citra_emu.utils.InsetsHelper
 import org.citra.citra_emu.utils.PermissionsHandler
 import org.citra.citra_emu.utils.RefreshRateUtil
@@ -271,9 +270,7 @@ class MainActivity :
                 }
             }
             if (menu != null) {
-                Homebrew.offerOnce(this@MainActivity) {
-                    startActivity(HomeMenu.launchIntent(this@MainActivity, menu))
-                }
+                startActivity(HomeMenu.launchIntent(this@MainActivity, menu))
             }
         }
     }
@@ -289,10 +286,12 @@ class MainActivity :
         val destination = when (page) {
             HomeMenu.Page.GPU_DRIVERS.name -> R.id.driverManagerFragment
             HomeMenu.Page.ADD_GAMES.name -> R.id.homeSettingsFragment
+            HomeMenu.Page.GAME_OPTIONS.name -> R.id.modsFragment
             else -> return
         }
         homeMenuPage = destination
-        navController.navigate(destination)
+        // (The mods page takes the game's title ID and name from the intent)
+        navController.navigate(destination, intent.extras)
     }
 
     /** Claudhar: this screen is there already, behind the 3DS HOME Menu. UI thread. */

@@ -1,9 +1,11 @@
 // Copyright 2016-2026 Citra Emulator Project / Azahar Emulator Project
 // Licensed under GPLv3 or any later version
 // Refer to the LICENSE.txt file included.
+// Modified by the Claudhar Project in 2026; changes are marked "Claudhar:".
 
 #include <cmath>
 
+#include "claudhar/home_menu/bottom_spread.h"
 #include "common/assert.h"
 #include "common/settings.h"
 #include "core/3ds.h"
@@ -210,6 +212,14 @@ FramebufferLayout SingleFrameLayout(u32 width, u32 height, bool swapped, bool up
                          .TranslateY((height - top_screen.GetHeight()) / 2);
         bot_screen = bot_screen.TranslateX((width - bot_screen.GetWidth()) / 2)
                          .TranslateY((height - bot_screen.GetHeight()) / 2);
+    }
+
+    // Claudhar: the HOME Menu's bottom screen fills a display higher than 4:3, with its bars at the
+    // edges, instead of leaving black above and below. Integer scaling has no say there.
+    if (swapped && !upright && Settings::claudhar_spread_bottom &&
+        Claudhar::HomeMenu::BottomSpread::Fits(width, height)) {
+        bot_screen = {0, 0, width, height};
+        res.bottom_spread = true;
     }
 
     res.top_screen = top_screen;

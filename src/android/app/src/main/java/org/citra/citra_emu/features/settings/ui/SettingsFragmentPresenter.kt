@@ -406,6 +406,26 @@ class SettingsFragmentPresenter(
                 IntSetting.HOME_MENU_INTEGER_SCALING.defaultValue
             )
         )
+        sl.add(
+            SwitchSetting(
+                editingSettings,
+                BooleanSetting.HOME_MENU_WIDE_TOP,
+                R.string.claudhar_home_menu_wide_top,
+                R.string.claudhar_home_menu_wide_top_description,
+                BooleanSetting.HOME_MENU_WIDE_TOP.key,
+                BooleanSetting.HOME_MENU_WIDE_TOP.defaultValue
+            )
+        )
+        sl.add(
+            SwitchSetting(
+                editingSettings,
+                BooleanSetting.HOME_MENU_FILL_BOTTOM,
+                R.string.claudhar_home_menu_fill_bottom,
+                R.string.claudhar_home_menu_fill_bottom_description,
+                BooleanSetting.HOME_MENU_FILL_BOTTOM.key,
+                BooleanSetting.HOME_MENU_FILL_BOTTOM.defaultValue
+            )
+        )
     }
 
     private fun addGeneralSettings(sl: ArrayList<SettingsItem>) {

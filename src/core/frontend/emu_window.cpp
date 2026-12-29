@@ -1,9 +1,11 @@
 // Copyright 2014-2026 Citra Emulator Project / Azahar Emulator Project
 // Licensed under GPLv3 or any later version
 // Refer to the LICENSE.txt file included.
+// Modified by the Claudhar Project in 2026; changes are marked "Claudhar:".
 
 #include <cmath>
 #include <mutex>
+#include "claudhar/home_menu/bottom_spread.h"
 #include "common/settings.h"
 #include "core/3ds.h"
 #include "core/frontend/emu_window.h"
@@ -153,6 +155,13 @@ bool EmuWindow::TouchPressed(unsigned framebuffer_x, unsigned framebuffer_y) {
     touch_state->touch_y =
         static_cast<float>(framebuffer_y - framebuffer_layout.bottom_screen.top) /
         (framebuffer_layout.bottom_screen.bottom - framebuffer_layout.bottom_screen.top);
+
+    // Claudhar: the HOME Menu's bottom screen can be shown in parts, spread over a higher display
+    if (framebuffer_layout.bottom_spread) {
+        touch_state->touch_y = Claudhar::HomeMenu::BottomSpread::SourceOf(
+            touch_state->touch_y, static_cast<float>(framebuffer_layout.bottom_screen.GetWidth()),
+            static_cast<float>(framebuffer_layout.bottom_screen.GetHeight()));
+    }
 
     if (!framebuffer_layout.is_rotated) {
         std::swap(touch_state->touch_x, touch_state->touch_y);

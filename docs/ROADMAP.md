@@ -174,12 +174,20 @@ needs to list it: the first device test showed none of the 4 games it was given.
 Since 0.2.9 the menu's brightness levels set the device's brightness, only one console's version
 of an application is shown, and Nimbus and Anemone3DS can be installed into it from their
 projects' releases. Since 0.2.10 the console's own applications are put into a "Default Apps" folder once, in the
-menu's own layout file, and the last played game fills the emulated cartridge slot. To come: true
-widescreen and other shapes for its screens; the icons of Claudhar's pages are put off by the
-owner.
+menu's own layout file, and the last played game fills the emulated cartridge slot. Since 0.2.11 the
+menu runs in Low Latency mode and its touch lag is logged, the Save-Data Backup button is meant
+to open the game's pop-up menu, and two switches of the menu's own give its top screen 16:9 and
+spread its bottom screen over a higher display (`bottom_spread.h`). The icons of Claudhar's pages
+are put off by the owner.
 While it loads, the speed limit is off, which also shortens the 2.6 s wait for the system
-modules without cutting it. Next, in a build of its own: Resume and Start Fresh, with a save
-state of their own.
+modules without cutting it.
+
+Next, 0.2.12 (approved by the owner on 2026-12-29, in place of Resume and Start Fresh): HOME
+pauses the game and opens the menu beside it in the same session, as on the console, with the
+menu's own way back into the game; starting another game closes the paused one. Each HOME press
+also saves a state in a slot of its own, never the user's, which is offered at the next start if
+the game was closed or crashed. If games do not stand the pause, freezing both as states is the
+way back.
 
 ## Goals set by the owner
 

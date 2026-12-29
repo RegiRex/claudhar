@@ -27,22 +27,33 @@ u64 NowNs() {
                                 .count());
 }
 
-// The press followed: when the game got it (0 while none is followed), the image awaited for it
-// (0 until one is queued), when that image was queued and when it was handed to the display
-std::atomic<u64> press_ns{};
-std::atomic<u32> awaited_id{};
-std::atomic<u64> composed_ns{};
-std::atomic<u64> handed_ns{};
+/// One followed press at a time of one kind of input
+struct Tracker {
+    // The press followed: when the game got it (0 while none is followed), the image awaited for
+    // it (0 until one is queued), when that image was queued and when it was handed to the display
+    std::atomic<u64> press_ns{};
+    std::atomic<u32> awaited_id{};
+    std::atomic<u64> composed_ns{};
+    std::atomic<u64> handed_ns{};
 
-// Of the present thread: the presses ended since the last log line, in milliseconds
-std::array<double, SAMPLES> to_image_ms{};
-std::array<double, SAMPLES> to_display_ms{};
-std::size_t count{};
-bool shown_times{};
+    // Of the window's present thread: the presses ended since the last log line, in milliseconds
+    std::array<double, SAMPLES> to_image_ms{};
+    std::array<double, SAMPLES> to_display_ms{};
+    std::size_t count{};
+    bool shown_times{};
+};
+
+std::array<Tracker, 2> trackers;
+
+Tracker& Of(Input input) {
+    return trackers[static_cast<std::size_t>(input)];
+}
 
 /// Present thread: one press ended, the display having had the image at `display_ns`
 /// (`reported`: by its own report, otherwise when it was handed over). Logs every SAMPLES.
-void End(u64 display_ns, bool reported) {
+void End(Input input, u64 display_ns, bool reported) {
+    auto& [press_ns, awaited_id, composed_ns, handed_ns, to_image_ms, to_display_ms, count,
+           shown_times] = Of(input);
     const u64 start = press_ns.load(std::memory_order_acquire);
     const u64 composed = composed_ns.load(std::memory_order_relaxed);
     if (start != 0 && composed >= start && display_ns >= composed) {
@@ -64,62 +75,66 @@ void End(u64 display_ns, bool reported) {
     const auto [image_mid, image_max] = middle_and_most(to_image_ms);
     const auto [display_mid, display_max] = middle_and_most(to_display_ms);
     LOG_INFO(Frontend,
-             "Claudhar input, the last {} presses: from the game getting a press to the next image "
+             "Claudhar input, the last {} {}: from the game getting a press to the next image "
              "queued {:.1f} ms (at most {:.1f}), to that image {} {:.1f} ms (at most {:.1f}); the "
              "game's own frames of lag come on top",
-             SAMPLES, image_mid, image_max,
+             SAMPLES, input == Input::Touch ? "touches" : "presses", image_mid, image_max,
              shown_times ? "shown by the display" : "handed to the display", display_mid,
              display_max);
 }
 
 } // Anonymous namespace
 
-void NotePress() {
+void NotePress(Input input) {
+    Tracker& t = Of(input);
     // (A press whose image never reached the display, as when the window went away, is let go
     // after a second, so the next can be followed)
     const u64 now = NowNs();
-    const u64 followed = press_ns.load(std::memory_order_relaxed);
+    const u64 followed = t.press_ns.load(std::memory_order_relaxed);
     if (followed != 0 && now - followed < STALE_NS) {
         return;
     }
-    composed_ns.store(0, std::memory_order_relaxed);
-    handed_ns.store(0, std::memory_order_relaxed);
-    awaited_id.store(0, std::memory_order_relaxed);
-    press_ns.store(now, std::memory_order_release);
+    t.composed_ns.store(0, std::memory_order_relaxed);
+    t.handed_ns.store(0, std::memory_order_relaxed);
+    t.awaited_id.store(0, std::memory_order_relaxed);
+    t.press_ns.store(now, std::memory_order_release);
 }
 
-void NoteComposed(u32 present_id) {
-    if (present_id == 0 || press_ns.load(std::memory_order_acquire) == 0 ||
-        awaited_id.load(std::memory_order_relaxed) != 0) {
+void NoteComposed(Input input, u32 present_id) {
+    Tracker& t = Of(input);
+    if (present_id == 0 || t.press_ns.load(std::memory_order_acquire) == 0 ||
+        t.awaited_id.load(std::memory_order_relaxed) != 0) {
         return;
     }
-    composed_ns.store(NowNs(), std::memory_order_relaxed);
-    awaited_id.store(present_id, std::memory_order_release);
+    t.composed_ns.store(NowNs(), std::memory_order_relaxed);
+    t.awaited_id.store(present_id, std::memory_order_release);
 }
 
-void NoteHandedOver(u32 present_id, bool timed) {
-    const u32 awaited = awaited_id.load(std::memory_order_acquire);
+void NoteHandedOver(Input input, u32 present_id, bool timed) {
+    Tracker& t = Of(input);
+    const u32 awaited = t.awaited_id.load(std::memory_order_acquire);
     if (awaited == 0 || present_id != awaited) {
         return;
     }
     const u64 now = NowNs();
-    handed_ns.store(now, std::memory_order_relaxed);
+    t.handed_ns.store(now, std::memory_order_relaxed);
     if (!timed) {
-        End(now, false);
+        End(input, now, false);
     }
 }
 
 void NoteShown(u32 present_id, u64 display_time_ns) {
-    const u32 awaited = awaited_id.load(std::memory_order_acquire);
+    Tracker& t = Of(Input::Button);
+    const u32 awaited = t.awaited_id.load(std::memory_order_acquire);
     if (awaited == 0 || static_cast<s32>(present_id - awaited) < 0) {
         return;
     }
-    const u64 handed = handed_ns.load(std::memory_order_relaxed);
+    const u64 handed = t.handed_ns.load(std::memory_order_relaxed);
     if (present_id == awaited) {
-        End(display_time_ns, true);
+        End(Input::Button, display_time_ns, true);
     } else if (handed != 0) {
         // (Replaced before it was shown, as in mailbox mode)
-        End(handed, false);
+        End(Input::Button, handed, false);
     }
 }
 

@@ -175,6 +175,9 @@ private:
                         bool flipped);
 
     void DrawScreens(Frame* frame, const Layout::FramebufferLayout& layout, bool flipped);
+    /// Claudhar: the HOME Menu's bottom screen in parts over a higher display
+    void DrawBottomSpread(const Common::Rectangle<u32>& bottom_screen,
+                          Layout::DisplayOrientation orientation);
     void DrawBottomScreen(const Layout::FramebufferLayout& layout,
                           const Common::Rectangle<u32>& bottom_screen);
 

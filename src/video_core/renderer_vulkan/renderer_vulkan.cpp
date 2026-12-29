@@ -6,6 +6,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
+#include "claudhar/home_menu/bottom_spread.h"
 #include "common/assert.h"
 #include "common/diagnostics.h"
 #include "common/hash.h"
@@ -1559,6 +1560,27 @@ void RendererVulkan::DrawTopScreen(const Layout::FramebufferLayout& layout,
     }
 }
 
+/// Claudhar: draws the HOME Menu's bottom screen in the parts of BottomSpread, over a display that
+/// is higher than the picture. For a layout made with bottom_spread. Thread that composes.
+void RendererVulkan::DrawBottomSpread(const Common::Rectangle<u32>& bottom_screen,
+                                      Layout::DisplayOrientation orientation) {
+    ScreenInfo& screen_info = screen_infos[2];
+    const Common::Rectangle<f32> whole = screen_info.texcoords;
+    const float width = static_cast<float>(bottom_screen.GetWidth());
+    const float height = static_cast<float>(bottom_screen.GetHeight());
+    for (const auto& part : Claudhar::HomeMenu::BottomSpread::Parts(width, height)) {
+        // (The console's image lies on its side: down the screen is from `bottom` to `top` in it,
+        // see ScreenVertices for Landscape)
+        const f32 across = whole.top - whole.bottom;
+        screen_info.texcoords.bottom = whole.bottom + across * part.source_top;
+        screen_info.texcoords.top = whole.bottom + across * part.source_bottom;
+        DrawSingleScreen(2, static_cast<float>(bottom_screen.left),
+                         static_cast<float>(bottom_screen.top) + part.top * height, width,
+                         (part.bottom - part.top) * height, orientation);
+    }
+    screen_info.texcoords = whole;
+}
+
 void RendererVulkan::DrawBottomScreen(const Layout::FramebufferLayout& layout,
                                       const Common::Rectangle<u32>& bottom_screen) {
     if (!layout.bottom_screen_enabled) {
@@ -1574,6 +1596,12 @@ void RendererVulkan::DrawBottomScreen(const Layout::FramebufferLayout& layout,
                                                : Layout::DisplayOrientation::Portrait;
 
     draw_info.layer = 0;
+    // Claudhar: (a shader preset's picture is of the whole screen already, and stays whole)
+    if (layout.bottom_spread && layout.is_rotated && !screen_infos[2].upright &&
+        layout.render_3d_mode == Settings::StereoRenderOption::Off) {
+        DrawBottomSpread(bottom_screen, orientation);
+        return;
+    }
     switch (layout.render_3d_mode) {
     case Settings::StereoRenderOption::Off: {
         DrawSingleScreen(2, bottom_screen_left, bottom_screen_top, bottom_screen_width,

@@ -192,6 +192,7 @@ ResultVal<std::unique_ptr<FileBackend>> NCCHArchive::OpenFile(const Path& path, 
 
     // Claudhar: whether the 3DS HOME Menu could read a library game's name and picture
     if (Claudhar::HomeMenu::GetSession().FindTitle(title_id)) {
+        Claudhar::HomeMenu::GetSession().NoteRead(title_id);
         const std::string_view name{openfile_path.exefs_filepath.data(),
                                     openfile_path.exefs_filepath.size()};
         LOG_INFO(Service_FS, "Claudhar: HOME Menu reads \"{}\" of library game {:016X}, result={}",

@@ -23,6 +23,8 @@ constexpr std::array android_config_omitted_keys = {
     Settings::Keys::claudhar_home_menu_resolution,
     Settings::Keys::claudhar_home_menu_texture_filter,
     Settings::Keys::claudhar_home_menu_integer_scaling,
+    Settings::Keys::claudhar_home_menu_wide_top,
+    Settings::Keys::claudhar_home_menu_fill_bottom,
     // Claudhar: Fastest Refresh Rate in Turbo, read by the app
     Settings::Keys::claudhar_turbo_refresh,
     Settings::Keys::enable_gamemode,
