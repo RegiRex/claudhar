@@ -183,3 +183,47 @@ TEST_CASE("AM shows a library game as an installed title", "[core][home_menu]") 
     session.Stop();
     REQUIRE(Service::AM::GetTitleContentPath(MediaType::SDMC, GAME) != "/games/game.cci");
 }
+
+TEST_CASE("HOME Menu: only the emulated console's version of an application", "[core][home_menu]") {
+    constexpr u64 FACE_RAIDERS = 0x0004001000021D00;
+    constexpr u64 NEW_FACE_RAIDERS = 0x0004001020021D00;
+    constexpr u64 ONLY_OLD = 0x0004001000021300;
+    constexpr u64 SETTINGS = 0x0004001000021000;
+    // Not a system application, so left alone though its new version is there
+    constexpr u64 APPLET = 0x0004003000008802;
+    constexpr u64 NEW_APPLET = 0x0004003020008802;
+    const std::vector<u64> all{FACE_RAIDERS, NEW_FACE_RAIDERS, ONLY_OLD,
+                               SETTINGS,     APPLET,           NEW_APPLET};
+
+    std::vector<u64> titles = all;
+    HideOtherConsole(titles, true);
+    REQUIRE(titles == std::vector<u64>{NEW_FACE_RAIDERS, ONLY_OLD, SETTINGS, APPLET, NEW_APPLET});
+
+    titles = all;
+    HideOtherConsole(titles, false);
+    REQUIRE(titles == std::vector<u64>{FACE_RAIDERS, ONLY_OLD, SETTINGS, APPLET, NEW_APPLET});
+}
+
+TEST_CASE("HOME Menu tells the brightness that is set, but not as it starts", "[core][home_menu]") {
+    std::vector<u64> levels;
+    Session session;
+    const auto on_open = [&levels](Page page, u64 level, const std::string&) {
+        REQUIRE(page == Page::Brightness);
+        levels.push_back(level);
+    };
+    session.SetBrightness(1); // Not running: a game's or nobody's
+    session.Start({}, on_open);
+    session.SetBrightness(2);
+    REQUIRE(levels.empty());
+    for (u32 i = 0; i < Session::FAST_START_TICKS; ++i) {
+        session.Tick();
+    }
+    session.SetBrightness(5);
+    session.SetBrightness(5); // The same level again counts too
+    REQUIRE(levels == std::vector<u64>{5, 5});
+    // Behind a page the menu is not in use
+    session.BeginProgram(GAME, "");
+    session.SetBrightness(3);
+    REQUIRE(levels.size() == 2);
+    session.Stop();
+}

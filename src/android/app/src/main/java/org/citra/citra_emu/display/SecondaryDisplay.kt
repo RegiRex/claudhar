@@ -1,6 +1,7 @@
 // Copyright 2025-2026 Citra Emulator Project / Azahar Emulator Project
 // Licensed under GPLv3 or any later version
 // Refer to the LICENSE.txt file included.
+// Modified by the Claudhar Project in 2026; changes are marked "Claudhar:".
 
 package org.citra.citra_emu.display
 
@@ -148,6 +149,19 @@ class SecondaryDisplay(val context: Context) : DisplayManager.DisplayListener {
                 updateDisplay()
             }
         }
+    }
+
+    /**
+     * Claudhar: asks for [value] (0 to 1) as the second screen's brightness while Claudhar shows
+     * a picture there, or for the device's own (-1). False where there is none. UI thread.
+     */
+    fun setBrightness(value: Float): Boolean {
+        val window = pres?.window
+        if (window == null || currentDisplayId == -1) {
+            return false
+        }
+        window.attributes = window.attributes.apply { screenBrightness = value }
+        return true
     }
 
     fun releasePresentation() {

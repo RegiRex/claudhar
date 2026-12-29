@@ -1,6 +1,7 @@
 // Copyright 2014-2026 Citra Emulator Project / Azahar Emulator Project
 // Licensed under GPLv2 or any later version
 // Refer to the misc/licenses/gplv2.txt file included.
+// Modified by the Claudhar Project in 2026; changes are marked "Claudhar:".
 
 #include <algorithm>
 #include <array>
@@ -10,6 +11,7 @@
 #include <cryptopp/osrng.h>
 #include <cryptopp/sha.h>
 #include <fmt/ranges.h>
+#include "claudhar/home_menu/home_menu_session.h"
 #include "common/archives.h"
 #include "common/file_util.h"
 #include "common/hacks/hack_manager.h"
@@ -18,7 +20,6 @@
 #include "common/string_util.h"
 #include "common/swap.h"
 #include "core/core.h"
-#include "core/run_ahead_checkpoint_context.h"
 #include "core/file_sys/archive_systemsavedata.h"
 #include "core/file_sys/errors.h"
 #include "core/file_sys/file_backend.h"
@@ -33,6 +34,7 @@
 #include "core/hle/service/cfg/cfg_u.h"
 #include "core/hw/unique_data.h"
 #include "core/loader/loader.h"
+#include "core/run_ahead_checkpoint_context.h"
 #ifdef HAVE_LIBRETRO
 #include "citra_libretro/core_settings.h"
 #endif
@@ -684,6 +686,13 @@ void Module::Interface::SetSystemConfig(Kernel::HLERequestContext& ctx) {
 
     std::vector<u8> data(size);
     buffer.Read(data.data(), 0, data.size());
+
+    // Claudhar: the HOME Menu keeps the brightness the user picks here; the frontend is told
+    if (block_id == BacklightControlsBlockID && size == sizeof(BacklightControls)) {
+        BacklightControls backlight;
+        std::memcpy(&backlight, data.data(), sizeof(backlight));
+        Claudhar::HomeMenu::GetSession().SetBrightness(backlight.brightness_level);
+    }
 
     IPC::RequestBuilder rb = rp.MakeBuilder(1, 2);
     rb.Push(cfg->SetConfigBlock(block_id, size, AccessFlag::SystemWrite, data.data()));

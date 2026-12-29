@@ -42,6 +42,7 @@ import org.citra.citra_emu.contracts.OpenFileResultContract
 import org.citra.citra_emu.databinding.ActivityEmulationBinding
 import org.citra.citra_emu.dialogs.NetPlayDialog
 import org.citra.citra_emu.display.ScreenAdjustmentUtil
+import org.citra.citra_emu.display.ScreenBrightness
 import org.citra.citra_emu.display.SecondaryDisplay
 import org.citra.citra_emu.features.input.GamepadEventHandler
 import org.citra.citra_emu.features.input.GamepadHelper
@@ -352,6 +353,7 @@ class EmulationActivity : AppCompatActivity() {
         }
         super.onResume()
         onHomeMenuPageLeft() // Claudhar
+        ScreenBrightness.onResume(this) // Claudhar
     }
 
     /** Claudhar: whether the game was started in the 3DS HOME Menu, which it then returns to. */
@@ -402,6 +404,10 @@ class EmulationActivity : AppCompatActivity() {
             runOnUiThread { startGameFromHomeMenu(game) }
             return
         }
+        if (page == HomeMenu.Page.BRIGHTNESS) {
+            runOnUiThread { ScreenBrightness.set(this, titleId.toInt()) }
+            return
+        }
         runOnUiThread {
             Log.info("[EmulationActivity] HOME Menu opens $page")
             when (page) {
@@ -424,7 +430,7 @@ class EmulationActivity : AppCompatActivity() {
 
                 HomeMenu.Page.UPDATES -> checkForUpdates()
 
-                HomeMenu.Page.GAME -> {}
+                HomeMenu.Page.GAME, HomeMenu.Page.BRIGHTNESS -> {}
             }
         }
     }
@@ -564,6 +570,7 @@ class EmulationActivity : AppCompatActivity() {
         NativeLibrary.playTimeManagerStop()
         isEmulationRunning = false
         instance = null
+        ScreenBrightness.dropOverride(this) // Claudhar
         secondaryDisplayManager.releasePresentation()
         secondaryDisplayManager.releaseVD()
 

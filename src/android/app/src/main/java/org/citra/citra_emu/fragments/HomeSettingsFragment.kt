@@ -1,6 +1,7 @@
 // Copyright 2023-2026 Citra Emulator Project / Azahar Emulator Project
 // Licensed under GPLv3 or any later version
 // Refer to the LICENSE.txt file included.
+// Modified by the Claudhar Project in 2026; changes are marked "Claudhar:".
 
 package org.citra.citra_emu.fragments
 
@@ -48,6 +49,7 @@ import org.citra.citra_emu.model.HomeSetting
 import org.citra.citra_emu.ui.main.MainActivity
 import org.citra.citra_emu.utils.BuildUtil
 import org.citra.citra_emu.utils.GpuDriverHelper
+import org.citra.citra_emu.utils.Homebrew
 import org.citra.citra_emu.utils.Log
 import org.citra.citra_emu.utils.PermissionsHandler
 import org.citra.citra_emu.viewmodel.DriverViewModel
@@ -148,6 +150,13 @@ class HomeSettingsFragment : Fragment() {
                 R.string.install_game_content_description,
                 R.drawable.ic_install,
                 { mainActivity.ciaFileInstaller.launch(true) }
+            ),
+            // Claudhar: Nimbus and Anemone3DS, for the 3DS HOME Menu
+            HomeSetting(
+                R.string.claudhar_homebrew,
+                R.string.claudhar_homebrew_description,
+                R.drawable.ic_install,
+                { Homebrew.choose(mainActivity) }
             ),
             HomeSetting(
                 R.string.setup_system_files,

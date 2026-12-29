@@ -186,6 +186,12 @@ object NativeLibrary {
     /** Claudhar: tells the 3DS HOME Menu that the console shuts down, so that it saves. */
     external fun homeMenuShutDown()
 
+    /** Claudhar: copies [source] to [target], a path on the emulated SD card. IO thread. */
+    external fun homebrewCopyToSd(source: String, target: String): Boolean
+
+    /** Claudhar: installs the .cia at [path]; 0 or the InstallStatus of the failure. IO thread. */
+    external fun homebrewInstall(path: String): Int
+
     /**
      * Begins emulation.
      */

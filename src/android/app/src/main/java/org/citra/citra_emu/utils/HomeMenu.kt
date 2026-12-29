@@ -32,7 +32,10 @@ object HomeMenu {
         UPDATES(5),
         GPU_DRIVERS(6),
         GAME_LIST(7),
-        ADD_GAMES(8);
+        ADD_GAMES(8),
+
+        /** Not a page: the brightness was set, to the level given in the title ID's place */
+        BRIGHTNESS(9);
 
         companion object {
             fun fromInt(value: Int): Page? = entries.find { it.value == value }

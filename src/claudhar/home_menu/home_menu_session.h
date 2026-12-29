@@ -34,6 +34,7 @@ enum class Page : int {
     GpuDrivers = 6,
     GameList = 7,
     AddGames = 8,
+    Brightness = 9, ///< No page: the brightness was set, to the level in the title ID's place
 };
 
 /// Returns the page a system application's title ID opens: System Settings opens Claudhar's
@@ -44,6 +45,11 @@ Page PageForTitle(u64 title_id);
 /// Returns the page a system applet opens, by its APT applet ID (0x112 is the Friends List). None
 /// for an applet the menu starts itself. Pure; any thread.
 Page PageForApplet(u32 applet_id);
+
+/// Takes the system applications of the other console out of a title list, where the list has the
+/// emulated console's version of them too: with New 3DS emulated, Face Raiders and Health and
+/// Safety Information of the old 3DS. Pure; any thread.
+void HideOtherConsole(std::vector<u64>& titles, bool is_new_3ds);
 
 /// What the applet manager does next, told once per tick (16.7 ms of emulated time).
 enum class Action {
@@ -107,6 +113,10 @@ public:
     /// The menu starts a system applet. Returns false for one it starts itself; otherwise its
     /// page is opened in the frontend. Emulation thread.
     bool OpenApplet(u32 applet_id);
+
+    /// The menu set the screens' brightness, to a level from 1 to 5: the frontend is told, except
+    /// while the menu starts, when it only restores what was set before. Emulation thread.
+    void SetBrightness(u32 level);
 
     /// The applet ID of the page that was opened last by OpenApplet. Emulation thread.
     u32 AppletId() const;

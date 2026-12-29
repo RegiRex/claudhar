@@ -2123,6 +2123,14 @@ void Module::ScanForTitlesImpl(Service::FS::MediaType media_type) {
             }
         }
 
+        // Claudhar: some of Nintendo's applications have a version for the old 3DS and one for the
+        // new. A console has its own only, but the system files of both can be set up here, and
+        // the HOME Menu then showed both. It is told of the version of the emulated console.
+        if (media_type == FS::MediaType::NAND && Claudhar::HomeMenu::GetSession().IsActive()) {
+            Claudhar::HomeMenu::HideOtherConsole(am_title_list[static_cast<u32>(media_type)],
+                                                 Settings::values.is_new_3ds.GetValue());
+        }
+
         // Scan the bundle if it exists
         auto am = GetModule(Core::Global<Core::System>());
         if (am) {

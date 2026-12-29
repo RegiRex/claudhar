@@ -829,6 +829,26 @@ void Java_org_citra_citra_1emu_NativeLibrary_homeMenuShutDown([[maybe_unused]] J
     Claudhar::HomeMenu::GetSession().RequestShutDown();
 }
 
+// Claudhar: puts a file of a homebrew release where it belongs on the emulated SD card. Called on
+// an IO thread of the app, with no program running.
+jboolean Java_org_citra_citra_1emu_NativeLibrary_homebrewCopyToSd(JNIEnv* env,
+                                                                  [[maybe_unused]] jobject obj,
+                                                                  jstring j_source,
+                                                                  jstring j_target) {
+    const std::string target =
+        FileUtil::GetUserPath(FileUtil::UserPath::SDMCDir) + GetJString(env, j_target);
+    return static_cast<jboolean>(FileUtil::CreateFullPath(target) &&
+                                 FileUtil::Copy(GetJString(env, j_source), target));
+}
+
+// Claudhar: installs a homebrew release's program, as Install Game Content does with a file the
+// user picks. Called on an IO thread of the app, with no program running.
+jint Java_org_citra_citra_1emu_NativeLibrary_homebrewInstall(JNIEnv* env,
+                                                             [[maybe_unused]] jobject obj,
+                                                             jstring j_path) {
+    return static_cast<jint>(Service::AM::InstallCIA(GetJString(env, j_path)));
+}
+
 jint Java_org_citra_citra_1emu_NativeLibrary_compressFileNative(JNIEnv* env, jobject obj,
                                                                 jstring j_input_path,
                                                                 jstring j_output_path) {

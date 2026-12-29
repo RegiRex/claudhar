@@ -50,6 +50,18 @@ Page PageForApplet(u32 applet_id) {
     }
 }
 
+void HideOtherConsole(std::vector<u64>& titles, bool is_new_3ds) {
+    constexpr u64 SYSTEM_APPLICATION = 0x00040010;
+    // Set in the title ID of a version for the new 3DS, which is otherwise the old one's
+    constexpr u64 NEW_3DS = 0x20000000;
+    const std::vector<u64> all = titles;
+    std::erase_if(titles, [&](u64 title) {
+        const bool for_new_3ds = (title & NEW_3DS) != 0;
+        return (title >> 32) == SYSTEM_APPLICATION && for_new_3ds != is_new_3ds &&
+               std::ranges::find(all, title ^ NEW_3DS) != all.end();
+    });
+}
+
 void Session::Reset() {
     state = State::Menu;
     state_ticks = 0;
@@ -170,6 +182,25 @@ bool Session::OpenApplet(u32 applet_id_) {
         callback(page, 0, {});
     }
     return true;
+}
+
+void Session::SetBrightness(u32 level) {
+    if (!IsActive()) {
+        return;
+    }
+    OpenCallback callback;
+    {
+        std::scoped_lock lock{mutex};
+        LOG_INFO(Frontend, "Claudhar: HOME Menu sets brightness level {}{}", level,
+                 fast_start_ticks != 0 ? ", as it starts" : "");
+        if (fast_start_ticks != 0 || state != State::Menu) {
+            return;
+        }
+        callback = open;
+    }
+    if (callback) {
+        callback(Page::Brightness, level, {});
+    }
 }
 
 u32 Session::AppletId() const {

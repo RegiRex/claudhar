@@ -171,6 +171,10 @@ pages. It is woken when a dialog is closed, or started again if it stays asleep;
 starts anew after the settings, and the main screen's pages end it, with B leading back.
 Since 0.2.8 each library game is also given a ticket in memory, which the menu most likely
 needs to list it: the first device test showed none of the 4 games it was given.
+Since 0.2.9 the menu's brightness levels set the device's brightness, only one console's version
+of an application is shown, and Nimbus and Anemone3DS can be installed into it from their
+projects' releases. To come: true widescreen and other shapes for its screens, and a folder for
+the console's own applications; the icons of Claudhar's pages are put off by the owner.
 While it loads, the speed limit is off, which also shortens the 2.6 s wait for the system
 modules without cutting it. Next, in a build of its own: Resume and Start Fresh, with a save
 state of their own.

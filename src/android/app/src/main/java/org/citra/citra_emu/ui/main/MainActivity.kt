@@ -71,6 +71,7 @@ import org.citra.citra_emu.utils.CitraDirectoryUtils
 import org.citra.citra_emu.utils.DirectoryInitialization
 import org.citra.citra_emu.utils.FileBrowserHelper
 import org.citra.citra_emu.utils.HomeMenu
+import org.citra.citra_emu.utils.Homebrew
 import org.citra.citra_emu.utils.InsetsHelper
 import org.citra.citra_emu.utils.PermissionsHandler
 import org.citra.citra_emu.utils.RefreshRateUtil
@@ -270,7 +271,9 @@ class MainActivity :
                 }
             }
             if (menu != null) {
-                startActivity(HomeMenu.launchIntent(this@MainActivity, menu))
+                Homebrew.offerOnce(this@MainActivity) {
+                    startActivity(HomeMenu.launchIntent(this@MainActivity, menu))
+                }
             }
         }
     }
