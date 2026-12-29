@@ -19,6 +19,7 @@
 #include <core/hle/service/cfg/cfg.h>
 #include "audio_core/dsp_interface.h"
 #include "claudhar/home_menu/home_menu_session.h" // Claudhar
+#include "claudhar/home_menu/launcher_layout.h"   // Claudhar
 #include "common/arch.h"
 #include "common/checked.h"
 
@@ -45,10 +46,11 @@
 #include "common/thread.h"
 #include "common/trace_markers.h"
 #include "core/core.h"
+#include "core/file_sys/archive_systemsavedata.h"
 #include "core/file_sys/bundled_mods.h"
-#include "core/heuristics/run_ahead_policy.h"
 #include "core/frontend/applets/default_applets.h"
 #include "core/frontend/camera/factory.h"
+#include "core/heuristics/run_ahead_policy.h"
 #include "core/hle/service/am/am.h"
 #include "core/hle/service/fs/archive.h"
 #include "core/hle/service/nfc/nfc.h"
@@ -809,6 +811,23 @@ void Java_org_citra_citra_1emu_NativeLibrary_homeMenuStart(JNIEnv* env,
                                       static_cast<jlong>(title_id), j_path);
             env->DeleteLocalRef(j_path);
         });
+}
+
+// Claudhar: adds a folder with these applications to the 3DS HOME Menu's layout, in the system
+// save with this ID. Returns a FolderResult. Called on the app's emulation thread before run().
+jint Java_org_citra_citra_1emu_NativeLibrary_homeMenuAddFolder(JNIEnv* env,
+                                                               [[maybe_unused]] jobject obj,
+                                                               jint save_id, jstring j_name,
+                                                               jlongArray j_title_ids) {
+    std::vector<jlong> title_ids(env->GetArrayLength(j_title_ids));
+    env->GetLongArrayRegion(j_title_ids, 0, static_cast<jsize>(title_ids.size()), title_ids.data());
+    const std::vector<u64> titles(title_ids.begin(), title_ids.end());
+    const std::string path = fmt::format(
+        "{}{:08X}/00000000/Launcher.dat",
+        FileSys::GetSystemSaveDataContainerPath(FileUtil::GetUserPath(FileUtil::UserPath::NANDDir)),
+        static_cast<u32>(save_id));
+    return static_cast<jint>(Claudhar::HomeMenu::AddFolderToFile(
+        path, Common::UTF8ToUTF16(GetJString(env, j_name)), titles));
 }
 
 // Claudhar: another program runs next. Called on the app's emulation thread before run().

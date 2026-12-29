@@ -52,6 +52,36 @@ object HomeMenu {
     const val EXTRA_PAGE = "claudharHomeMenuPage"
 
     private const val REGIONS = 7
+
+    // The path of the cartridge in the emulated slot, Azahar's own, and of the last one that
+    // Claudhar put there itself
+    private const val PREF_CARTRIDGE = "insertedCartridge"
+    const val PREF_AUTO_CARTRIDGE = "ClaudharAutoCartridge"
+
+    private const val PREF_DEFAULT_APPS = "ClaudharDefaultAppsFolder_"
+    private const val FOLDER_NOT_YET = 1
+
+    // The menu's system save is 0002xxxx, after the middle of its title ID
+    private const val SAVE_ID = 0x00020000
+    private const val TITLE_HIGH_SYSTEM = 0x00040010L shl 32
+    private val MENU_TITLE = Regex("/00040030/([0-9a-fA-F]{8})/")
+
+    // The menu's title ID in each region, with the first ID of the region's applications
+    private val MENU_REGIONS = mapOf(
+        0x00008202 to 0x20000L, // Japan
+        0x00008F02 to 0x21000L, // Americas
+        0x00009802 to 0x22000L, // Europe and Australia
+        0x0000A102 to 0x26000L, // China
+        0x0000A902 to 0x27000L, // Korea
+        0x0000B102 to 0x28000L // Taiwan
+    )
+
+    // The folder's applications in its order, by their place in a region: Nintendo 3DS Camera and
+    // Sound, AR Games, Face Raiders, Download Play, Nintendo Zone, Health and Safety Information,
+    // eShop; last the old 3DS's versions of two, which would leave a gap where they are hidden
+    private val DEFAULT_APPS = longArrayOf(
+        0x400, 0x500, 0xE00, 0x20000D00, 0x100, 0xB00, 0x20000300, 0x900, 0xD00, 0x300
+    )
     private const val PREF_FILES_NOTICE = "ClaudharHomeMenuFilesNotice"
 
     // The kinds of title the menu lists as games: applications and demos
@@ -135,6 +165,7 @@ object HomeMenu {
             NativeLibrary.homeMenuStop()
             return
         }
+        addDefaultApps(path)
         if (scanFirst) {
             scanFirst = false
             GameHelper.getGames()
@@ -148,6 +179,54 @@ object HomeMenu {
             games.map { it.titleId }.toLongArray(),
             games.map { it.path }.toTypedArray()
         )
+    }
+
+    /**
+     * Puts the console's own applications into a "Default Apps" folder, once: the user may rename
+     * it, empty it or take it apart afterwards. It waits until the menu has saved a layout with
+     * them in it, which is after its first run.
+     */
+    private fun addDefaultApps(path: String) {
+        val preferences =
+            PreferenceManager.getDefaultSharedPreferences(CitraApplication.appContext)
+        val menu = MENU_TITLE.find(path)?.groupValues?.get(1)?.toInt(16) ?: return
+        val key = PREF_DEFAULT_APPS + menu
+        val region = MENU_REGIONS[menu] ?: return
+        if (preferences.getBoolean(key, false)) {
+            return
+        }
+        val titles = DEFAULT_APPS.map { TITLE_HIGH_SYSTEM or (region + it) }
+        val result = NativeLibrary.homeMenuAddFolder(
+            SAVE_ID or (menu ushr 8),
+            CitraApplication.appContext.getString(R.string.claudhar_default_apps),
+            titles.toLongArray()
+        )
+        Log.info("[HomeMenu] Default Apps folder: $result")
+        if (result != FOLDER_NOT_YET) {
+            preferences.edit().putBoolean(key, true).apply()
+        }
+    }
+
+    /**
+     * [game] starts: it goes into the emulated cartridge slot, where the menu shows it the next
+     * time. A cartridge the user inserted stays until it is ejected, and a game that never was a
+     * cartridge leaves the last one there.
+     */
+    fun insertLastPlayed(context: Context, game: Game) {
+        if (!CitraSettings.activeSettings.getGlobalOrDefault(BooleanSetting.HOME_MENU) ||
+            isMenu(game.path) || !game.isInsertable
+        ) {
+            return
+        }
+        val preferences = PreferenceManager.getDefaultSharedPreferences(context)
+        val inserted = preferences.getString(PREF_CARTRIDGE, "")
+        val ours = preferences.getString(PREF_AUTO_CARTRIDGE, "")
+        if (inserted.isNullOrEmpty() || inserted == ours) {
+            preferences.edit()
+                .putString(PREF_CARTRIDGE, game.path)
+                .putString(PREF_AUTO_CARTRIDGE, game.path)
+                .apply()
+        }
     }
 
     /**

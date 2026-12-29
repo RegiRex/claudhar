@@ -167,6 +167,7 @@ class EmulationFragment :
 
         val insertedCartridge = preferences.getString("insertedCartridge", "")
         NativeLibrary.setInsertedCartridge(insertedCartridge ?: "")
+        HomeMenu.insertLastPlayed(requireContext(), game) // Claudhar: for the menu's next start
 
         Log.info("[EmulationFragment] Starting application " + launchPath)
 

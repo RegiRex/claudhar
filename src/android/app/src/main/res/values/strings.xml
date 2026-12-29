@@ -423,6 +423,7 @@
     <string name="claudhar_home_menu_files_missing">The 3DS HOME Menu needs its system files, which come from your own 3DS. Set them up under Options, System Files. Until then Claudhar opens this games list.</string>
     <string name="claudhar_home_menu_game_missing">This game\'s file could not be opened.</string>
     <string name="claudhar_home_menu_return">Return to the HOME Menu?</string>
+    <string name="claudhar_default_apps">Default Apps</string>
     <string name="claudhar_brightness">Screen Brightness</string>
     <string name="claudhar_brightness_permission">The HOME Menu\'s brightness levels can set your device\'s brightness, from 20% to 100%. Android asks you to allow Claudhar to modify system settings for that. Your own brightness slider keeps working.</string>
     <string name="claudhar_homebrew">HOME Menu Homebrew</string>

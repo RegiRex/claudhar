@@ -177,6 +177,13 @@ object NativeLibrary {
      */
     external fun homeMenuStart(titleIds: LongArray, paths: Array<String>)
 
+    /**
+     * Claudhar: puts the applications [titleIds] of the 3DS HOME Menu into a new folder [name], in
+     * its system save [saveId]. Returns 0 when done, 1 when the menu has no layout with them yet,
+     * else an error. Called on run()'s thread before the menu starts.
+     */
+    external fun homeMenuAddFolder(saveId: Int, name: String, titleIds: LongArray): Int
+
     /** Claudhar: the next run() is any other program. Called on run()'s thread. */
     external fun homeMenuStop()
 

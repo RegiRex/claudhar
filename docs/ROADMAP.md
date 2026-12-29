@@ -173,8 +173,10 @@ Since 0.2.8 each library game is also given a ticket in memory, which the menu m
 needs to list it: the first device test showed none of the 4 games it was given.
 Since 0.2.9 the menu's brightness levels set the device's brightness, only one console's version
 of an application is shown, and Nimbus and Anemone3DS can be installed into it from their
-projects' releases. To come: true widescreen and other shapes for its screens, and a folder for
-the console's own applications; the icons of Claudhar's pages are put off by the owner.
+projects' releases. Since 0.2.10 the console's own applications are put into a "Default Apps" folder once, in the
+menu's own layout file, and the last played game fills the emulated cartridge slot. To come: true
+widescreen and other shapes for its screens; the icons of Claudhar's pages are put off by the
+owner.
 While it loads, the speed limit is off, which also shortens the 2.6 s wait for the system
 modules without cutting it. Next, in a build of its own: Resume and Start Fresh, with a save
 state of their own.

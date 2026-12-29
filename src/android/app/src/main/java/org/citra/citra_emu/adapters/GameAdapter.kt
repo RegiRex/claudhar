@@ -1,6 +1,7 @@
 // Copyright 2023-2026 Citra Emulator Project / Azahar Emulator Project
 // Licensed under GPLv3 or any later version
 // Refer to the LICENSE.txt file included.
+// Modified by the Claudhar Project in 2026; changes are marked "Claudhar:".
 
 package org.citra.citra_emu.adapters
 
@@ -62,6 +63,7 @@ import org.citra.citra_emu.utils.BuildUtil
 import org.citra.citra_emu.utils.BundledMods
 import org.citra.citra_emu.utils.FileUtil
 import org.citra.citra_emu.utils.GameIconUtils
+import org.citra.citra_emu.utils.HomeMenu
 import org.citra.citra_emu.utils.Log
 import org.citra.citra_emu.viewmodel.GamesViewModel
 
@@ -538,7 +540,9 @@ class GameAdapter(
             if (inserted) {
                 preferences.edit().putString("insertedCartridge", "").apply()
             } else {
-                preferences.edit().putString("insertedCartridge", game.path).apply()
+                // Claudhar: the user's own choice, which the last played game does not replace
+                preferences.edit().putString("insertedCartridge", game.path)
+                    .remove(HomeMenu.PREF_AUTO_CARTRIDGE).apply()
             }
             bottomSheetDialog.dismiss()
             notifyItemRangeChanged(0, currentList.size)
