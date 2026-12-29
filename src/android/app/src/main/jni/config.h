@@ -1,6 +1,7 @@
 // Copyright 2014-2026 Citra Emulator Project / Azahar Emulator Project
 // Licensed under GPLv3 or any later version
 // Refer to the LICENSE.txt file included.
+// Modified by the Claudhar Project in 2026; changes are marked "Claudhar:".
 
 #pragma once
 
@@ -30,6 +31,8 @@ public:
     void Reload();
     // Load a per-game config overlay by title id. Does not create files.
     void LoadPerGameConfig(u64 title_id);
+    /// Claudhar: puts the 3DS HOME Menu's own picture settings in place of the general ones.
+    void ApplyHomeMenuSettings();
 
 private:
     /**

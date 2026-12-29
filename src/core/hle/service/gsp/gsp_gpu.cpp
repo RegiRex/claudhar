@@ -1,6 +1,7 @@
 // Copyright 2014-2026 Citra Emulator Project / Azahar Emulator Project
 // Licensed under GPLv3 or any later version
 // Refer to the LICENSE.txt file included.
+// Modified by the Claudhar Project in 2026; changes are marked "Claudhar:".
 
 #include <span>
 #include <vector>
@@ -8,6 +9,7 @@
 #include <boost/serialization/deque.hpp>
 #include <boost/serialization/optional.hpp>
 #include <boost/serialization/shared_ptr.hpp>
+#include "claudhar/home_menu/home_menu_session.h" // Claudhar
 #include "common/archives.h"
 #include "common/bit_field.h"
 #include "common/hacks/hack_manager.h"
@@ -834,6 +836,11 @@ void GSP_GPU::SetLcdForceBlack(Kernel::HLERequestContext& ctx) {
         return;
     }
 
+    // Claudhar: names what turns the screens black, for the flashes seen in the HOME Menu
+    if (Claudhar::HomeMenu::GetSession().IsActive()) {
+        LOG_INFO(Service_GSP, "Claudhar: screens forced black: {}", enable_black);
+    }
+
     Pica::ColorFill data{};
     data.is_enabled.Assign(enable_black);
     system.GPU().SetColorFill(data);
@@ -843,6 +850,8 @@ void GSP_GPU::SetLcdForceBlack(Kernel::HLERequestContext& ctx) {
 }
 
 void GSP_GPU::TriggerCmdReqQueue(Kernel::HLERequestContext& ctx) {
+    Claudhar::HomeMenu::GetSession().NoteDrawing(); // Claudhar: the HOME Menu is awake
+
     IPC::RequestParser rp(ctx);
 
     if (thread_id_with_rights == std::numeric_limits<u32>::max()) {
@@ -1176,6 +1185,10 @@ bool GSP_GPU::GrantGpuRight(u32 thread_id, u32 client_thread_id, const Kernel::P
     ApplyPerProgramSettings(process);
 
     const u64 program_id = process.codeset->program_id;
+    // Claudhar: the GPU changing hands, for the flashes seen in the HOME Menu
+    if (Claudhar::HomeMenu::GetSession().IsActive()) {
+        LOG_INFO(Service_GSP, "Claudhar: GPU given to title {:016X}", program_id);
+    }
     auto* const rasterizer = system.GPU().Renderer().Rasterizer();
     const bool load_crashed = rasterizer->DiskResourcesLoadCrashed(program_id);
     if (load_crashed) {
@@ -1248,6 +1261,11 @@ Result GSP_GPU::AcquireGpuRight(const Kernel::HLERequestContext& ctx,
 }
 
 void GSP_GPU::DoResetGpuCore() {
+    // Claudhar: turns the screens black, for the flashes seen in the HOME Menu
+    if (Claudhar::HomeMenu::GetSession().IsActive()) {
+        LOG_INFO(Service_GSP, "Claudhar: GPU core reset, screens black");
+    }
+
     // The GSP module turns on the LCD force black of both screens, resets and reinitialises the
     // GPU and applies the framebuffers again. The screens stay black until SetLcdForceBlack(0)
     // is called. TODO(PabloMK7): Emulate the low level details of a GPU reset.

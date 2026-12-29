@@ -26,9 +26,15 @@ import androidx.core.net.toUri
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
+import androidx.fragment.app.Fragment
+import androidx.fragment.app.FragmentManager
+import androidx.lifecycle.lifecycleScope
 import androidx.navigation.NavOptions
 import androidx.navigation.fragment.NavHostFragment
+import androidx.preference.PreferenceManager
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.launch
 import org.citra.citra_emu.NativeLibrary
 import org.citra.citra_emu.R
 import org.citra.citra_emu.camera.StillImageCameraHelper.onFilePickerResult
@@ -44,9 +50,13 @@ import org.citra.citra_emu.features.settings.model.CitraSettings
 import org.citra.citra_emu.features.settings.model.IntSetting
 import org.citra.citra_emu.features.settings.model.StringSetting
 import org.citra.citra_emu.features.settings.model.TextureFilter
+import org.citra.citra_emu.features.settings.ui.SettingsActivity
+import org.citra.citra_emu.features.settings.ui.SettingsFragmentPresenter
 import org.citra.citra_emu.features.settings.utils.SettingsFile
+import org.citra.citra_emu.features.updatechecker.UpdateChecker
 import org.citra.citra_emu.fragments.EmulationFragment
 import org.citra.citra_emu.fragments.MessageDialogFragment
+import org.citra.citra_emu.fragments.UpdateDialogFragment
 import org.citra.citra_emu.model.Game
 import org.citra.citra_emu.ui.main.MainActivity
 import org.citra.citra_emu.utils.BuildUtil
@@ -57,6 +67,7 @@ import org.citra.citra_emu.utils.EmulationLifecycleUtil
 import org.citra.citra_emu.utils.EmulationMenuSettings
 import org.citra.citra_emu.utils.FileBrowserHelper
 import org.citra.citra_emu.utils.GameHelper
+import org.citra.citra_emu.utils.HomeMenu
 import org.citra.citra_emu.utils.Log
 import org.citra.citra_emu.utils.NetPlayManager
 import org.citra.citra_emu.utils.PermissionsHandler
@@ -77,7 +88,7 @@ class EmulationActivity : AppCompatActivity() {
         if (intent.getBooleanExtra("launchedFromShortcut", false)) {
             finishAffinity()
         } else {
-            this.finish()
+            leaveGame() // Claudhar: back to the 3DS HOME Menu if the game was started there
         }
     }
 
@@ -184,7 +195,9 @@ class EmulationActivity : AppCompatActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         val launchUri = GameHelper.getLaunchUri(intent)
-        if (launchUri != null && launchUri != Uri.EMPTY &&
+        // Claudhar: the 3DS HOME Menu starts anew after its games or the GPU driver changed
+        if (!intent.getBooleanExtra(HomeMenu.EXTRA_RESTART, false) &&
+            launchUri != null && launchUri != Uri.EMPTY &&
             launchUri == GameHelper.getLaunchUri(this.intent)
         ) {
             val requestedSlot = intent.getIntExtra("loadStateSlot", -1)
@@ -335,7 +348,183 @@ class EmulationActivity : AppCompatActivity() {
             }
         }
         super.onResume()
+        onHomeMenuPageLeft() // Claudhar
     }
+
+    /** Claudhar: whether the game was started in the 3DS HOME Menu, which it then returns to. */
+    val isFromHomeMenu: Boolean
+        get() = intent.getBooleanExtra(HomeMenu.EXTRA_FROM_MENU, false)
+
+    /**
+     * Claudhar: the game has ended or is closed. One started in the 3DS HOME Menu returns there;
+     * any other closes this screen as before. UI thread.
+     */
+    fun leaveGame() {
+        if (!isFromHomeMenu || !startHomeMenu()) {
+            finish()
+        }
+    }
+
+    /** Claudhar: starts the 3DS HOME Menu in place of what runs; false without its files. */
+    private fun startHomeMenu(): Boolean {
+        val menu = HomeMenu.game() ?: return false
+        HomeMenu.openPage = null
+        startActivity(
+            HomeMenu.launchIntent(this, menu).putExtra(HomeMenu.EXTRA_RESTART, true)
+        )
+        return true
+    }
+
+    /**
+     * Claudhar: a press of the HOME button. In a game started in the 3DS HOME Menu it asks before
+     * it goes back there; elsewhere it is the emulated console's, as before (false).
+     */
+    fun onHomeButton(): Boolean {
+        if (!isFromHomeMenu) {
+            return false
+        }
+        emulationFragment.confirmReturnToHomeMenu()
+        return true
+    }
+
+    /**
+     * Claudhar: the 3DS HOME Menu opens [pageValue]. The menu runs on behind a dialog and is
+     * paused behind another screen; either way it sleeps until it is told that the page is
+     * closed. Called on the emulation thread.
+     */
+    fun onHomeMenuOpen(pageValue: Int, titleId: Long, path: String) {
+        val page = HomeMenu.Page.fromInt(pageValue) ?: return
+        if (page == HomeMenu.Page.GAME) {
+            val game = HomeMenu.findGame(titleId, path)
+            runOnUiThread { startGameFromHomeMenu(game) }
+            return
+        }
+        runOnUiThread {
+            Log.info("[EmulationActivity] HOME Menu opens $page")
+            when (page) {
+                HomeMenu.Page.SETTINGS -> {
+                    HomeMenu.openPage = page
+                    SettingsActivity.launch(this, SettingsFile.FILE_NAME_CONFIG)
+                }
+
+                HomeMenu.Page.QUICK_SETTINGS -> {
+                    HomeMenu.openPage = page
+                    SettingsActivity.launch(this, SettingsFragmentPresenter.MENU_QUICK)
+                }
+
+                HomeMenu.Page.GPU_DRIVERS, HomeMenu.Page.ADD_GAMES -> {
+                    HomeMenu.openPage = page
+                    startActivity(
+                        Intent(this, MainActivity::class.java)
+                            .putExtra(HomeMenu.EXTRA_PAGE, page.name)
+                    )
+                }
+
+                HomeMenu.Page.MULTIPLAYER -> NetPlayDialog(this).apply {
+                    setOnDismissListener { NativeLibrary.homeMenuPageClosed() }
+                }.show()
+
+                HomeMenu.Page.UPDATES -> checkForUpdates()
+
+                // The games list lies behind this screen, unless a shortcut opened it
+                HomeMenu.Page.GAME_LIST -> {
+                    if (isTaskRoot) {
+                        startActivity(
+                            Intent(this, MainActivity::class.java)
+                                .putExtra(HomeMenu.EXTRA_PAGE, page.name)
+                        )
+                    }
+                    finish()
+                }
+
+                HomeMenu.Page.GAME -> {}
+            }
+        }
+    }
+
+    /** Claudhar: starts [game] as the games list does, in place of the 3DS HOME Menu. */
+    private fun startGameFromHomeMenu(game: Game?) {
+        if (game == null) {
+            Toast.makeText(this, R.string.claudhar_home_menu_game_missing, Toast.LENGTH_LONG)
+                .show()
+            NativeLibrary.homeMenuPageClosed()
+            return
+        }
+        PreferenceManager.getDefaultSharedPreferences(applicationContext).edit()
+            .putLong(game.keyLastPlayedTime, System.currentTimeMillis())
+            .apply()
+        startActivity(
+            HomeMenu.launchIntent(this, game).putExtra(HomeMenu.EXTRA_FROM_MENU, true)
+        )
+    }
+
+    /**
+     * Claudhar: back from a screen the 3DS HOME Menu opened. The menu is woken, or started anew
+     * where it must read the games or load the GPU driver again.
+     */
+    private fun onHomeMenuPageLeft() {
+        val page = HomeMenu.openPage ?: return
+        HomeMenu.openPage = null
+        when (page) {
+            HomeMenu.Page.ADD_GAMES -> {
+                HomeMenu.scanFirst = true
+                startHomeMenu()
+            }
+
+            HomeMenu.Page.GPU_DRIVERS -> startHomeMenu()
+
+            else -> NativeLibrary.homeMenuPageClosed()
+        }
+    }
+
+    /**
+     * Claudhar: the 3DS HOME Menu's Notifications look for a newer Claudhar, as Check For Updates
+     * does; the menu is woken when nothing is found or the dialog is closed.
+     */
+    private fun checkForUpdates() {
+        lifecycleScope.launch {
+            val found = try {
+                UpdateChecker.check(applicationContext) != null
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                showToast(
+                    getString(R.string.update_check_failed, e.message ?: e.javaClass.simpleName)
+                )
+                NativeLibrary.homeMenuPageClosed()
+                return@launch
+            }
+            if (!found || supportFragmentManager.isStateSaved) {
+                if (!found) {
+                    showToast(
+                        getString(
+                            R.string.update_none,
+                            getString(R.string.app_name),
+                            UpdateChecker.installedVersion
+                        )
+                    )
+                }
+                NativeLibrary.homeMenuPageClosed()
+                return@launch
+            }
+            supportFragmentManager.registerFragmentLifecycleCallbacks(
+                object : FragmentManager.FragmentLifecycleCallbacks() {
+                    override fun onFragmentDestroyed(manager: FragmentManager, closed: Fragment) {
+                        if (closed is UpdateDialogFragment) {
+                            manager.unregisterFragmentLifecycleCallbacks(this)
+                            NativeLibrary.homeMenuPageClosed()
+                        }
+                    }
+                },
+                false
+            )
+            UpdateDialogFragment.showIfNotShown(supportFragmentManager)
+        }
+    }
+
+    // Claudhar: for checkForUpdates
+    private fun showToast(text: String) =
+        Toast.makeText(applicationContext, text, Toast.LENGTH_LONG).show()
 
     override fun onStop() {
         secondaryDisplayManager.releasePresentation()

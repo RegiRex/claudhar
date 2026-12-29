@@ -871,7 +871,15 @@ static inline void ResetTemporaryFrameLimit() {
     is_temporary_frame_limit = false;
     temporary_frame_limit = 0;
 }
+/// Claudhar: the 3DS HOME Menu is loading as Claudhar's main menu, so nothing waits for real time
+/// (src/claudhar/home_menu). Set and cleared by its session, read wherever the speed limit is.
+extern std::atomic_bool claudhar_fast_start;
 static inline double GetFrameLimit() {
+    // Claudhar: the highest turbo speed there is, in place of no limit, so that the display is
+    // sent no more pictures than it can take, as in turbo
+    if (claudhar_fast_start.load(std::memory_order_relaxed)) {
+        return 1000.0;
+    }
     return is_temporary_frame_limit ? temporary_frame_limit : values.frame_limit.GetValue();
 }
 

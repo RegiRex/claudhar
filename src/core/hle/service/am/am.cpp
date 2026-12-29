@@ -1,6 +1,7 @@
 // Copyright 2015-2026 Citra Emulator Project / Azahar Emulator Project
 // Licensed under GPLv3 or any later version
 // Refer to the LICENSE.txt file included.
+// Modified by the Claudhar Project in 2026; changes are marked "Claudhar:".
 
 #include <algorithm>
 #include <cstddef>
@@ -10,6 +11,7 @@
 #include <cryptopp/modes.h>
 #include <fmt/format.h>
 #include <openssl/rand.h>
+#include "claudhar/home_menu/home_menu_session.h" // Claudhar
 #include "common/alignment.h"
 #include "common/archives.h"
 #include "common/common_paths.h"
@@ -1779,6 +1781,21 @@ FileSys::TitleMetadata GetTitleMetadata(Service::FS::MediaType media_type, u64 t
         return tmd;
     }
 
+    // Claudhar: a game file of the library, which the 3DS HOME Menu is shown as an installed
+    // title of one content, its program. The title version is only known from a real TMD.
+    if (!update && media_type == FS::MediaType::SDMC &&
+        Claudhar::HomeMenu::GetSession().FindTitle(tid)) {
+        constexpr u32 TITLE_TYPE_CTR = 0x40;
+        FileSys::TitleMetadata::ContentChunk chunk{};
+        chunk.size = 0x100000; // Shown in the console's data management only
+        FileSys::TitleMetadata library_tmd;
+        library_tmd.SetTitleID(tid);
+        library_tmd.SetTitleType(TITLE_TYPE_CTR);
+        library_tmd.AddContentChunk(chunk);
+        library_tmd.SetComplete();
+        return library_tmd;
+    }
+
     auto am = GetModule(Core::Global<Core::System>());
     if (am && !update) {
         auto& bundle_handler = am->GetBundleCIAHandler();
@@ -1909,7 +1926,16 @@ std::string GetTitleContentPath(Service::FS::MediaType media_type, u64 tid, std:
         }
     }
 
-    return fmt::format("{}{:08x}.app", content_path, content_id);
+    // Claudhar: while the 3DS HOME Menu is Claudhar's main menu, a library game that is not
+    // installed is read from its own file, so that nothing is copied.
+    std::string app_path = fmt::format("{}{:08x}.app", content_path, content_id);
+    if (!update && index == 0 && media_type == FS::MediaType::SDMC) {
+        if (auto library_path = Claudhar::HomeMenu::GetSession().FindTitle(tid);
+            library_path && !FileUtil::Exists(app_path)) {
+            return std::move(*library_path);
+        }
+    }
+    return app_path;
 }
 
 std::string GetTitlePath(Service::FS::MediaType media_type, u64 tid) {
@@ -2070,6 +2096,17 @@ void Module::ScanForTitlesImpl(Service::FS::MediaType media_type) {
                             am_title_list[static_cast<u32>(media_type)].push_back(tid);
                         }
                     }
+                }
+            }
+        }
+
+        // Claudhar: the library's games, which have no directory to be found by. The frontend
+        // read their title IDs from the files, so the files are not opened again here.
+        if (media_type == FS::MediaType::SDMC) {
+            auto& titles = am_title_list[static_cast<u32>(media_type)];
+            for (const u64 tid : Claudhar::HomeMenu::GetSession().ListTitles()) {
+                if (std::find(titles.begin(), titles.end(), tid) == titles.end()) {
+                    titles.push_back(tid);
                 }
             }
         }

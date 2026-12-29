@@ -1,6 +1,7 @@
 // Copyright 2017-2026 Citra Emulator Project / Azahar Emulator Project
 // Licensed under GPLv3 or any later version
 // Refer to the LICENSE.txt file included.
+// Modified by the Claudhar Project in 2026; changes are marked "Claudhar:".
 
 #pragma once
 
@@ -132,6 +133,9 @@ public:
     void Print() const;
     /// Result of the last Load, Error if nothing was loaded.
     Loader::ResultStatus LoadResult() const;
+    /// Claudhar: marks one built with the setters as complete, for a game file that is shown as
+    /// an installed title and so has no TMD of its own (src/claudhar/home_menu).
+    void SetComplete();
 
 private:
     Body tmd_body;

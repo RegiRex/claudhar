@@ -172,6 +172,21 @@ object NativeLibrary {
     external fun setInsertedCartridge(path: String)
 
     /**
+     * Claudhar: the next run() is the 3DS HOME Menu as Claudhar's main menu, which shows these
+     * library games ([titleIds] and their [paths]) as installed. Called on run()'s thread.
+     */
+    external fun homeMenuStart(titleIds: LongArray, paths: Array<String>)
+
+    /** Claudhar: the next run() is any other program. Called on run()'s thread. */
+    external fun homeMenuStop()
+
+    /** Claudhar: the page the 3DS HOME Menu opened is closed; the menu is woken. */
+    external fun homeMenuPageClosed()
+
+    /** Claudhar: tells the 3DS HOME Menu that the console shuts down, so that it saves. */
+    external fun homeMenuShutDown()
+
+    /**
      * Begins emulation.
      */
     external fun run(path: String)
@@ -576,7 +591,8 @@ object NativeLibrary {
         }
 
         if (resultCode == CoreError.ShutdownRequested.value) {
-            emulationActivity.finish()
+            // Claudhar: back to the 3DS HOME Menu if the game was started there
+            emulationActivity.runOnUiThread { emulationActivity.leaveGame() }
             return
         }
 
@@ -586,6 +602,21 @@ object NativeLibrary {
                 EmulationErrorDialogFragment.TAG
             )
         }
+    }
+
+    /**
+     * Claudhar: the 3DS HOME Menu opens [page] (HomeMenu.Page), for a game with its title ID and
+     * file. Called by the core on the emulation thread.
+     */
+    @Keep
+    @JvmStatic
+    fun onHomeMenuOpen(page: Int, titleId: Long, path: String) {
+        val emulationActivity = sEmulationActivity.get()
+        if (emulationActivity == null) {
+            Log.warning("[NativeLibrary] EmulationActivity is null, can't open page $page.")
+            return
+        }
+        emulationActivity.onHomeMenuOpen(page, titleId, path)
     }
 
     class EmulationErrorDialogFragment : DialogFragment() {
@@ -649,7 +680,8 @@ object NativeLibrary {
                     )
                 )
                 .setPositiveButton(android.R.string.ok) { _: DialogInterface?, _: Int ->
-                    emulationActivity.finish()
+                    // Claudhar: back to the 3DS HOME Menu if the game was started there
+                    emulationActivity.leaveGame()
                 }
                 .create()
             alert.show()

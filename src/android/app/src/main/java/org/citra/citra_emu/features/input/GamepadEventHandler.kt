@@ -1,6 +1,7 @@
 // Copyright 2023-2026 Citra Emulator Project / Azahar Emulator Project
 // Licensed under GPLv3 or any later version
 // Refer to the LICENSE.txt file included.
+// Modified by the Claudhar Project in 2026; changes are marked "Claudhar:".
 
 package org.citra.citra_emu.features.input
 
@@ -11,6 +12,7 @@ import android.widget.Toast
 import kotlin.math.abs
 import org.citra.citra_emu.NativeLibrary
 import org.citra.citra_emu.R
+import org.citra.citra_emu.activities.EmulationActivity
 import org.citra.citra_emu.display.ScreenAdjustmentUtil
 import org.citra.citra_emu.features.settings.model.BooleanSetting
 import org.citra.citra_emu.features.settings.model.CitraSettings
@@ -74,7 +76,12 @@ class GamepadEventHandler(
                     handled = handleHotkey(button, firstPress) || handled
                 }
             } else {
-                if (!thisKeyIsHotkey || !hotkeyIsEnabled) {
+                // Claudhar: HOME goes back to the 3DS HOME Menu from a game started there
+                if (button == NativeLibrary.ButtonType.BUTTON_HOME && firstPress &&
+                    (context as? EmulationActivity)?.onHomeButton() == true
+                ) {
+                    handled = true
+                } else if (!thisKeyIsHotkey || !hotkeyIsEnabled) {
                     handled = stickDpadSwap.onButton(
                         descriptor,
                         button,

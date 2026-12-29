@@ -17,6 +17,12 @@ constexpr std::array android_config_omitted_keys = {
     Settings::Keys::external_mods, // Per game only, written by the Mods screen
     // Claudhar: Automatic Frame-Rate Mods, read by the app, which tells the core its pick
     Settings::Keys::claudhar_auto_fps_mods,
+    // Claudhar: 3DS HOME Menu, whose default depends on the device's screens, and the menu's own
+    // picture settings, whose defaults the app tells
+    Settings::Keys::claudhar_home_menu,
+    Settings::Keys::claudhar_home_menu_resolution,
+    Settings::Keys::claudhar_home_menu_texture_filter,
+    Settings::Keys::claudhar_home_menu_integer_scaling,
     // Claudhar: Fastest Refresh Rate in Turbo, read by the app
     Settings::Keys::claudhar_turbo_refresh,
     Settings::Keys::enable_gamemode,

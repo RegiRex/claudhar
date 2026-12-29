@@ -1,0 +1,185 @@
+// Copyright 2026 Claudhar Project
+// Licensed under GPLv3 or any later version
+// Refer to the LICENSE.txt file included.
+
+// The session of the 3DS HOME Menu as Claudhar's main menu: what the menu opens reaches the
+// frontend once, the menu is woken when the page is closed, and it is started again if it does
+// not come back. The HOME Menu itself cannot run here, as its files belong to a console.
+
+#include <vector>
+#include <catch2/catch_test_macros.hpp>
+#include "claudhar/home_menu/home_menu_session.h"
+#include "common/settings.h"
+#include "core/file_sys/title_metadata.h"
+#include "core/hle/service/am/am.h"
+#include "core/hle/service/fs/archive.h"
+
+using namespace Claudhar::HomeMenu;
+
+namespace {
+
+/// One page opened in the frontend
+struct Opened {
+    Page page;
+    u64 title_id;
+    std::string path;
+    bool operator==(const Opened&) const = default;
+};
+
+/// Ticks until something is due, at most `limit` times; returns it and counts the ticks.
+Action TickUntilDue(Session& session, u32 limit, u32& ticks) {
+    for (ticks = 1; ticks <= limit; ++ticks) {
+        if (const Action action = session.Tick(); action != Action::None) {
+            return action;
+        }
+    }
+    return Action::None;
+}
+
+constexpr u64 GAME = 0x0004000000055D00;
+
+} // Anonymous namespace
+
+TEST_CASE("HOME Menu session hands a game to the frontend once", "[core][home_menu]") {
+    Session session;
+    std::vector<Opened> opened;
+    REQUIRE_FALSE(session.HasProgram());
+    REQUIRE_FALSE(session.HandOver());
+
+    session.Start({{GAME, "/games/game.cci"}},
+                  [&](Page page, u64 title, const std::string& path) {
+                      opened.push_back({page, title, path});
+                  });
+    REQUIRE(session.FindTitle(GAME) == "/games/game.cci");
+    REQUIRE_FALSE(session.FindTitle(GAME + 0x100));
+    REQUIRE(session.ListTitles() == std::vector<u64>{GAME});
+
+    // The menu starts the game, sees it registered, and wakes it
+    session.BeginProgram(GAME, "/games/game.cci");
+    REQUIRE(session.HasProgram());
+    REQUIRE(opened.empty());
+    REQUIRE(session.HandOver());
+    REQUIRE(session.HandOver());
+    REQUIRE(opened == std::vector<Opened>{{Page::Game, GAME, "/games/game.cci"}});
+
+    session.Stop();
+    REQUIRE_FALSE(session.IsActive());
+    REQUIRE_FALSE(session.FindTitle(GAME));
+    REQUIRE_FALSE(session.HasProgram());
+}
+
+TEST_CASE("HOME Menu session hands over a program the menu never wakes", "[core][home_menu]") {
+    Session session;
+    session.Start({}, {});
+    session.BeginProgram(GAME, "");
+    u32 ticks{};
+    REQUIRE(TickUntilDue(session, 1000, ticks) == Action::HandOver);
+    REQUIRE(ticks == Session::HAND_OVER_TICKS);
+    session.Stop();
+}
+
+TEST_CASE("HOME Menu session wakes the menu when a page is closed", "[core][home_menu]") {
+    Session session;
+    std::vector<Opened> opened;
+    session.Start({}, [&](Page page, u64 title, const std::string& path) {
+        opened.push_back({page, title, path});
+    });
+    u32 ticks{};
+
+    SECTION("an applet's page") {
+        REQUIRE_FALSE(session.OpenApplet(0x110)); // The camera is the menu's own
+        REQUIRE(session.OpenApplet(0x112));
+        REQUIRE(opened == std::vector<Opened>{{Page::Multiplayer, 0, ""}});
+        REQUIRE_FALSE(session.HasProgram());
+        REQUIRE(TickUntilDue(session, 1000, ticks) == Action::None);
+        session.PageClosed();
+        REQUIRE(session.Tick() == Action::WakeFromApplet);
+        REQUIRE(session.AppletId() == 0x112);
+    }
+    SECTION("System Settings, closed at once") {
+        session.BeginProgram(0x0004001000021000, "");
+        REQUIRE(session.HandOver());
+        REQUIRE(opened == std::vector<Opened>{{Page::Settings, 0x0004001000021000, ""}});
+        session.PageClosed();
+        REQUIRE(TickUntilDue(session, 1000, ticks) == Action::WakeFromApplication);
+        REQUIRE(ticks == Session::SLEEP_TICKS);
+        REQUIRE_FALSE(session.HasProgram());
+    }
+
+    // It draws again: all is well
+    SECTION("the menu comes back") {
+        REQUIRE(session.OpenApplet(0x113));
+        session.PageClosed();
+        REQUIRE(TickUntilDue(session, 1000, ticks) == Action::WakeFromApplet);
+        session.NoteDrawing();
+        REQUIRE(TickUntilDue(session, 1000, ticks) == Action::None);
+    }
+    SECTION("the menu does not come back") {
+        REQUIRE(session.OpenApplet(0x113));
+        session.PageClosed();
+        REQUIRE(TickUntilDue(session, 1000, ticks) == Action::WakeFromApplet);
+        REQUIRE(TickUntilDue(session, 1000, ticks) == Action::Restart);
+        REQUIRE(ticks == Session::WAKE_TICKS);
+        REQUIRE(TickUntilDue(session, 1000, ticks) == Action::None);
+    }
+    session.Stop();
+}
+
+TEST_CASE("HOME Menu session lifts the speed limit only while loading", "[core][home_menu]") {
+    Session session;
+    Settings::ResetTemporaryFrameLimit();
+    const double normal = Settings::GetFrameLimit();
+    session.Start({}, {});
+    REQUIRE(Settings::GetFrameLimit() == 1000.0);
+    for (u32 i = 0; i < Session::FAST_START_TICKS; ++i) {
+        session.Tick();
+    }
+    REQUIRE(Settings::GetFrameLimit() == normal);
+
+    session.RequestShutDown();
+    REQUIRE(session.Tick() == Action::ShutDown);
+    REQUIRE(session.Tick() == Action::None);
+
+    // Stopped while still loading: the next program must not run without the limit
+    session.Start({}, {});
+    session.Stop();
+    REQUIRE(Settings::GetFrameLimit() == normal);
+}
+
+TEST_CASE("HOME Menu buttons map to Claudhar's pages in every region", "[core][home_menu]") {
+    for (const u64 title : {0x0004001000020000, 0x0004001000021000, 0x0004001000022000,
+                            0x0004001000026000, 0x0004001000027000, 0x0004001000028000}) {
+        REQUIRE(PageForTitle(title) == Page::Settings);
+    }
+    REQUIRE(PageForTitle(0x0004001000021900) == Page::AddGames);
+    REQUIRE(PageForTitle(GAME) == Page::None);
+    REQUIRE(PageForApplet(0x114) == Page::GpuDrivers);
+    REQUIRE(PageForApplet(0x116) == Page::Updates);
+    REQUIRE(PageForApplet(0x117) == Page::GameList);
+    REQUIRE(PageForApplet(0x101) == Page::None);
+}
+
+TEST_CASE("HOME Menu session caps the titles it lists", "[core][home_menu]") {
+    std::map<u64, std::string> titles;
+    for (u64 i = 0; i < Session::MAX_TITLES + 20; ++i) {
+        titles.emplace(GAME + i * 0x100, "");
+    }
+    Session session;
+    session.Start(std::move(titles), {});
+    REQUIRE(session.ListTitles().size() == Session::MAX_TITLES);
+    session.Stop();
+}
+
+TEST_CASE("AM shows a library game as an installed title", "[core][home_menu]") {
+    using Service::FS::MediaType;
+    auto& session = GetSession();
+    session.Start({{GAME, "/games/game.cci"}}, {});
+    REQUIRE(Service::AM::GetTitleContentPath(MediaType::SDMC, GAME) == "/games/game.cci");
+    REQUIRE(Service::AM::GetTitleContentPath(MediaType::NAND, GAME) != "/games/game.cci");
+    const auto tmd = Service::AM::GetTitleMetadata(MediaType::SDMC, GAME);
+    REQUIRE(tmd.LoadResult() == Loader::ResultStatus::Success);
+    REQUIRE(tmd.GetTitleID() == GAME);
+    REQUIRE(tmd.GetContentCount() == 1);
+    session.Stop();
+    REQUIRE(Service::AM::GetTitleContentPath(MediaType::SDMC, GAME) != "/games/game.cci");
+}

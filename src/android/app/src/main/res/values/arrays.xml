@@ -707,6 +707,11 @@
         <item>9</item>
     </integer-array>
 
+    <string-array name="claudharFollowOffOn">
+        <item>@string/claudhar_home_menu_follow</item>
+        <item>@string/claudhar_home_menu_off</item>
+        <item>@string/claudhar_home_menu_on</item>
+    </string-array>
     <string-array name="updateCheckChannels">
         <item>@string/update_check_channel_stable</item>
         <item>@string/update_check_channel_prerelease</item>

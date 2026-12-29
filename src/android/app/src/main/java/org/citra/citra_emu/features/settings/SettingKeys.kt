@@ -81,6 +81,14 @@ object SettingKeys {
     external fun texture_sampling(): String
     external fun fps_mod(): String
 
+    // Claudhar: 3DS HOME Menu, read by the app only
+    external fun claudhar_home_menu(): String
+
+    // Claudhar: the HOME Menu's own picture settings, read by the core (jni/config.cpp)
+    external fun claudhar_home_menu_resolution(): String
+    external fun claudhar_home_menu_texture_filter(): String
+    external fun claudhar_home_menu_integer_scaling(): String
+
     // Claudhar: Automatic Frame-Rate Mods
     external fun claudhar_auto_fps_mods(): String
     external fun external_mods(): String

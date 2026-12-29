@@ -1,6 +1,7 @@
 // Copyright 2023-2026 Citra Emulator Project / Azahar Emulator Project
 // Licensed under GPLv3 or any later version
 // Refer to the LICENSE.txt file included.
+// Modified by the Claudhar Project in 2026; changes are marked "Claudhar:".
 
 package org.citra.citra_emu.overlay
 
@@ -30,6 +31,7 @@ import kotlin.math.min
 import org.citra.citra_emu.CitraApplication
 import org.citra.citra_emu.NativeLibrary
 import org.citra.citra_emu.R
+import org.citra.citra_emu.activities.EmulationActivity
 import org.citra.citra_emu.features.input.Hotkey
 import org.citra.citra_emu.features.settings.model.BooleanSetting
 import org.citra.citra_emu.features.settings.model.CitraSettings
@@ -251,6 +253,12 @@ class InputOverlay(context: Context?, attrs: AttributeSet?) :
                         TurboHelper.toggleTurbo(true)
                     } else if (button.id == Hotkey.COMBO_BUTTON.button) {
                         ComboHelper.comboActivate(button.status)
+                    } else if (button.id == NativeLibrary.ButtonType.BUTTON_HOME &&
+                        button.status == NativeLibrary.ButtonState.PRESSED
+                    ) {
+                        // Claudhar: back to the 3DS HOME Menu from a game started there. The
+                        // console's own HOME button does nothing in such a game.
+                        (context as? EmulationActivity)?.onHomeButton()
                     }
 
                     NativeLibrary.onGamePadEvent(

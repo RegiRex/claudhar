@@ -1,6 +1,7 @@
 // Copyright 2023-2026 Citra Emulator Project / Azahar Emulator Project
 // Licensed under GPLv3 or any later version
 // Refer to the LICENSE.txt file included.
+// Modified by the Claudhar Project in 2026; changes are marked "Claudhar:".
 
 package org.citra.citra_emu.fragments
 
@@ -41,6 +42,7 @@ import org.citra.citra_emu.databinding.FragmentSystemFilesBinding
 import org.citra.citra_emu.features.settings.SettingKeys
 import org.citra.citra_emu.features.settings.model.CitraSettings
 import org.citra.citra_emu.model.Game
+import org.citra.citra_emu.utils.HomeMenu
 import org.citra.citra_emu.utils.SystemSaveGame
 import org.citra.citra_emu.viewmodel.GamesViewModel
 import org.citra.citra_emu.viewmodel.HomeViewModel
@@ -92,6 +94,10 @@ class SystemFilesFragment : Fragment() {
     override fun onResume() {
         super.onResume()
         SystemSaveGame.load()
+        // Claudhar: the files may have been set up since the page was made, which left the
+        // region list and Start grey until the app was started again
+        setupStateCached = null
+        populateHomeMenuOptions()
     }
 
     override fun onPause() {
@@ -328,11 +334,8 @@ class SystemFilesFragment : Fragment() {
         populateHomeMenuOptions()
         binding.buttonStartHomeMenu.setOnClickListener {
             val menuPath = homeMenuMap[binding.dropdownSystemRegionStart.text.toString()]!!
-            val menu = Game(
-                title = getString(R.string.home_menu),
-                path = menuPath,
-                filename = ""
-            )
+            // Claudhar: with its title ID, for its Per-Application Settings and GPU driver
+            val menu = HomeMenu.game(menuPath) ?: return@setOnClickListener
             val action = HomeNavigationDirections.actionGlobalEmulationActivity(menu)
             binding.root.findNavController().navigate(action)
         }
@@ -359,7 +362,10 @@ class SystemFilesFragment : Fragment() {
                     availableMenus.keys.toList()
                 )
             )
-            binding.dropdownSystemRegionStart.setText(availableMenus.keys.first(), false)
+            // Claudhar: a region already picked stays, as this runs whenever the page is shown
+            if (binding.dropdownSystemRegionStart.text.toString() !in availableMenus) {
+                binding.dropdownSystemRegionStart.setText(availableMenus.keys.first(), false)
+            }
         }
     }
 }

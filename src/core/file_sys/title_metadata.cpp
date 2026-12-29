@@ -1,6 +1,7 @@
 // Copyright 2017-2026 Citra Emulator Project / Azahar Emulator Project
 // Licensed under GPLv3 or any later version
 // Refer to the LICENSE.txt file included.
+// Modified by the Claudhar Project in 2026; changes are marked "Claudhar:".
 
 #include <algorithm>
 #include <cryptopp/sha.h>
@@ -37,6 +38,12 @@ Loader::ResultStatus TitleMetadata::Load(const std::string& file_path) {
 
 Loader::ResultStatus TitleMetadata::LoadResult() const {
     return load_result.value_or(Loader::ResultStatus::Error);
+}
+
+// Claudhar: see the header. Any thread; touches this object only.
+void TitleMetadata::SetComplete() {
+    tmd_body.content_count = static_cast<u16>(tmd_chunks.size());
+    load_result = Loader::ResultStatus::Success;
 }
 
 Loader::ResultStatus TitleMetadata::Load(std::span<const u8> file_data, std::size_t offset) {

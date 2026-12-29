@@ -70,6 +70,10 @@ foreach(KEY IN ITEMS
     "texture_filter"
     "texture_sampling"
     "fps_mod"
+    "claudhar_home_menu" # Claudhar: 3DS HOME Menu as the main menu, read by the Android app
+    "claudhar_home_menu_resolution" # Claudhar: the HOME Menu's own internal resolution, Android
+    "claudhar_home_menu_texture_filter" # Claudhar: the HOME Menu's own texture filter, Android
+    "claudhar_home_menu_integer_scaling" # Claudhar: the HOME Menu's own integer scaling, Android
     "claudhar_auto_fps_mods" # Claudhar: Automatic Frame-Rate Mods, read by the Android app
     "external_mods"
     "delay_game_render_thread_us"

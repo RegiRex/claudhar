@@ -349,8 +349,72 @@ class SettingsFragmentPresenter(
         }
     }
 
+    /** Claudhar: the 3DS HOME Menu's switch, and its own picture settings. */
+    private fun addHomeMenuSettings(sl: ArrayList<SettingsItem>) {
+        sl.add(HeaderSetting(R.string.claudhar_home_menu))
+        sl.add(
+            SwitchSetting(
+                editingSettings,
+                BooleanSetting.HOME_MENU,
+                R.string.claudhar_home_menu,
+                R.string.claudhar_home_menu_description,
+                BooleanSetting.HOME_MENU.key,
+                BooleanSetting.HOME_MENU.defaultValue
+            )
+        )
+        sl.add(
+            SingleChoiceSetting(
+                editingSettings,
+                IntSetting.HOME_MENU_RESOLUTION,
+                R.string.claudhar_home_menu_resolution,
+                R.string.claudhar_home_menu_resolution_description,
+                0,
+                0,
+                IntSetting.HOME_MENU_RESOLUTION.key,
+                IntSetting.HOME_MENU_RESOLUTION.defaultValue,
+                ownChoices = RESOLUTION_FACTORS.map {
+                    if (it == 0) {
+                        settingsActivity.getString(R.string.claudhar_home_menu_follow)
+                    } else {
+                        resolutionName(it)
+                    }
+                }.toTypedArray(),
+                ownValues = RESOLUTION_FACTORS
+            )
+        )
+        sl.add(
+            SingleChoiceSetting(
+                editingSettings,
+                IntSetting.HOME_MENU_TEXTURE_FILTER,
+                R.string.claudhar_home_menu_filter,
+                R.string.claudhar_home_menu_filter_description,
+                R.array.textureFilterNames,
+                R.array.textureFilterValues,
+                IntSetting.HOME_MENU_TEXTURE_FILTER.key,
+                IntSetting.HOME_MENU_TEXTURE_FILTER.defaultValue
+            )
+        )
+        sl.add(
+            SingleChoiceSetting(
+                editingSettings,
+                IntSetting.HOME_MENU_INTEGER_SCALING,
+                R.string.claudhar_home_menu_scaling,
+                R.string.claudhar_home_menu_scaling_description,
+                R.array.claudharFollowOffOn,
+                0,
+                IntSetting.HOME_MENU_INTEGER_SCALING.key,
+                IntSetting.HOME_MENU_INTEGER_SCALING.defaultValue
+            )
+        )
+    }
+
     private fun addGeneralSettings(sl: ArrayList<SettingsItem>) {
         setSectionTitle(R.string.preferences_general)
+        // Claudhar: for the whole app, so not among one game's settings
+        if (!isPerApp) {
+            addHomeMenuSettings(sl)
+            sl.add(HeaderSetting(R.string.preferences_general))
+        }
         sl.apply {
             add(
                 SwitchSetting(
@@ -2652,7 +2716,7 @@ class SettingsFragmentPresenter(
 
     companion object {
         // Claudhar: the menu tag of the Quick Settings page.
-        private const val MENU_QUICK = "Claudhar Quick Settings"
+        const val MENU_QUICK = "Claudhar Quick Settings"
 
         // In quarters, as IntSetting.RESOLUTION_FACTOR: by the screen, and from the console's
         // own resolution up to 18 times that

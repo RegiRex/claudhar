@@ -7,6 +7,7 @@ package org.citra.citra_emu.fragments
 
 import android.annotation.SuppressLint
 import android.app.ActivityManager
+import android.app.Dialog
 import android.content.Context
 import android.content.DialogInterface
 import android.content.Intent
@@ -86,6 +87,7 @@ import org.citra.citra_emu.utils.EmulationMenuSettings
 import org.citra.citra_emu.utils.GameDrivers
 import org.citra.citra_emu.utils.GameHelper
 import org.citra.citra_emu.utils.GameIconUtils
+import org.citra.citra_emu.utils.HomeMenu
 import org.citra.citra_emu.utils.Log
 import org.citra.citra_emu.utils.TurboHelper
 import org.citra.citra_emu.utils.ViewUtils
@@ -450,7 +452,12 @@ class EmulationFragment :
                         .setTitle(R.string.emulation_close_game)
                         .setMessage(R.string.emulation_close_game_message)
                         .setPositiveButton(android.R.string.ok) { _: DialogInterface?, _: Int ->
-                            EmulationLifecycleUtil.closeGame()
+                            // Claudhar: the 3DS HOME Menu gets the time to save first
+                            if (HomeMenu.isMenu(game.path)) {
+                                shutDownHomeMenu()
+                            } else {
+                                EmulationLifecycleUtil.closeGame()
+                            }
                         }
                         .setNegativeButton(android.R.string.cancel) { _: DialogInterface?, _: Int ->
                             emulationState.unpause()
@@ -554,6 +561,41 @@ class EmulationFragment :
 
         setInsets()
     }
+
+    /**
+     * Claudhar: tells the 3DS HOME Menu that the console shuts down, which is when it saves what
+     * was changed in it, and closes it a moment later. UI thread.
+     */
+    private fun shutDownHomeMenu() {
+        emulationState.unpause()
+        NativeLibrary.homeMenuShutDown()
+        Handler(Looper.getMainLooper()).postDelayed(
+            { EmulationLifecycleUtil.closeGame() },
+            HOME_MENU_SHUT_DOWN_MS
+        )
+    }
+
+    /** Claudhar: asks whether to close the game and go back to the 3DS HOME Menu. UI thread. */
+    fun confirmReturnToHomeMenu() {
+        if (returnDialog?.isShowing == true) {
+            return
+        }
+        emulationState.pause()
+        returnDialog = MaterialAlertDialogBuilder(requireContext())
+            .setTitle(R.string.claudhar_home_menu_return)
+            .setMessage(R.string.claudhar_home_menu_return_message)
+            .setPositiveButton(android.R.string.ok) { _: DialogInterface?, _: Int ->
+                EmulationLifecycleUtil.closeGame()
+            }
+            .setNegativeButton(android.R.string.cancel) { _: DialogInterface?, _: Int ->
+                emulationState.unpause()
+            }
+            .setOnCancelListener { emulationState.unpause() }
+            .show()
+    }
+
+    // Claudhar: confirmReturnToHomeMenu's, so that a second press does not ask twice
+    private var returnDialog: Dialog? = null
 
     fun isDrawerOpen(): Boolean = binding.drawerLayout.isOpen
 
@@ -2151,6 +2193,8 @@ class EmulationFragment :
                         NativeLibrary.setStartupLoadStateSlot(slotToLoad)
                         // Claudhar: load the GPU driver this game uses before it boots.
                         GameDrivers.prepare(gameId)
+                        // Claudhar: the library's games, if this is the 3DS HOME Menu
+                        HomeMenu.prepareRun(gamePath)
                         NativeLibrary.run(gamePath)
                     }, "NativeEmulation").start()
                 }
@@ -2177,6 +2221,9 @@ class EmulationFragment :
     }
 
     companion object {
+        // Claudhar: how long the 3DS HOME Menu gets to save when it is closed
+        private const val HOME_MENU_SHUT_DOWN_MS = 1500L
+
         private val perfStatsUpdateHandler = Handler(Looper.myLooper()!!)
     }
 }

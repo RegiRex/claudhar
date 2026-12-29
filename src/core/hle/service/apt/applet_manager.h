@@ -1,6 +1,7 @@
 // Copyright 2018-2026 Citra Emulator Project / Azahar Emulator Project
 // Licensed under GPLv2 or any later version
 // Refer to the misc/licenses/gplv2.txt file included.
+// Modified by the Claudhar Project in 2026; changes are marked "Claudhar:".
 
 #pragma once
 
@@ -589,6 +590,11 @@ private:
 
     void LoadInputDevices();
     void ButtonUpdateEvent(std::uintptr_t user_data, s64 cycles_late);
+
+    /// Claudhar: the 3DS HOME Menu as Claudhar's main menu (src/claudhar/home_menu). Carries out
+    /// what its session has due, with every ButtonUpdateEvent: wakes the menu when one of
+    /// Claudhar's pages is closed, or tells it to shut down. Emulation thread.
+    void UpdateHomeMenuSession();
 
     template <class Archive>
     void serialize(Archive& ar, const unsigned int file_version) {

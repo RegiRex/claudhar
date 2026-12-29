@@ -80,6 +80,7 @@ Values values = {};
 static bool configuring_global = true;
 bool is_temporary_frame_limit;
 double temporary_frame_limit;
+std::atomic_bool claudhar_fast_start{}; // Claudhar: see GetFrameLimit
 
 void LogSettings() {
     const auto log_setting = [](std::string_view name, const auto& value) {

@@ -28,6 +28,28 @@ enum class IntSetting(
     // In quarters: 4 for the console's own resolution, 0 for one that goes by the screen
     RESOLUTION_FACTOR(SettingKeys.resolution_factor(), CitraSettings.SECTION_RENDERER, 4, 4),
 
+    // Claudhar: the 3DS HOME Menu's own, in quarters: 0 for the general resolution
+    HOME_MENU_RESOLUTION(
+        SettingKeys.claudhar_home_menu_resolution(),
+        CitraSettings.SECTION_RENDERER,
+        0,
+        4
+    ),
+
+    // Claudhar: the 3DS HOME Menu's own TextureFilter, xBRZ unless another or none is chosen
+    HOME_MENU_TEXTURE_FILTER(
+        SettingKeys.claudhar_home_menu_texture_filter(),
+        CitraSettings.SECTION_RENDERER,
+        4
+    ),
+
+    // Claudhar: the 3DS HOME Menu's own: 0 for the general setting, 1 off, 2 on
+    HOME_MENU_INTEGER_SCALING(
+        SettingKeys.claudhar_home_menu_integer_scaling(),
+        CitraSettings.SECTION_RENDERER,
+        0
+    ),
+
     // In quarters as well: 0 for the top screen's (RESOLUTION_FACTOR)
     BOTTOM_RESOLUTION_FACTOR(
         SettingKeys.bottom_resolution_factor(),

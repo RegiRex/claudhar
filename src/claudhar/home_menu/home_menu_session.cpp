@@ -1,0 +1,239 @@
+// Copyright 2026 Claudhar Project
+// Licensed under GPLv3 or any later version
+// Refer to the LICENSE.txt file included.
+
+// The state of the 3DS HOME Menu while it is Claudhar's main menu; see the header.
+
+#include <algorithm>
+#include <array>
+#include <iterator>
+#include <utility>
+#include "claudhar/home_menu/home_menu_session.h"
+#include "common/logging/log.h"
+#include "common/settings.h"
+
+namespace Claudhar::HomeMenu {
+
+Page PageForTitle(u64 title_id) {
+    // In the order Japan, USA, Europe, China, Korea, Taiwan; the Chinese console has no eShop
+    static constexpr std::array<u64, 6> system_settings{
+        0x0004001000020000, 0x0004001000021000, 0x0004001000022000,
+        0x0004001000026000, 0x0004001000027000, 0x0004001000028000,
+    };
+    static constexpr std::array<u64, 5> eshop{
+        0x0004001000020900, 0x0004001000021900, 0x0004001000022900,
+        0x0004001000027900, 0x0004001000028900,
+    };
+    if (std::ranges::find(system_settings, title_id) != system_settings.end()) {
+        return Page::Settings;
+    }
+    if (std::ranges::find(eshop, title_id) != eshop.end()) {
+        return Page::AddGames;
+    }
+    return Page::None;
+}
+
+Page PageForApplet(u32 applet_id) {
+    switch (applet_id) {
+    case 0x112: // Friends List
+        return Page::Multiplayer;
+    case 0x113: // Game Notes
+        return Page::QuickSettings;
+    case 0x114: // Internet Browser
+        return Page::GpuDrivers;
+    case 0x116: // Notifications
+        return Page::Updates;
+    case 0x117: // Miiverse
+        return Page::GameList;
+    default:
+        return Page::None;
+    }
+}
+
+void Session::Reset() {
+    state = State::Menu;
+    state_ticks = 0;
+    fast_start_ticks = FAST_START_TICKS;
+    page_closed = false;
+    shut_down = false;
+    waking = false;
+    Settings::claudhar_fast_start = true;
+}
+
+void Session::Start(std::map<u64, std::string> titles, OpenCallback callback) {
+    std::scoped_lock lock{mutex};
+    library = std::move(titles);
+    if (library.size() > MAX_TITLES) {
+        LOG_WARNING(Frontend, "Claudhar: HOME Menu shows {} of the library's {} games", MAX_TITLES,
+                    library.size());
+        library.erase(std::next(library.begin(), MAX_TITLES), library.end());
+    }
+    open = std::move(callback);
+    Reset();
+    active.store(true, std::memory_order_release);
+    LOG_INFO(Frontend, "Claudhar: HOME Menu started with {} library games", library.size());
+}
+
+void Session::Stop() {
+    std::scoped_lock lock{mutex};
+    active = false;
+    waking = false;
+    library.clear();
+    open = nullptr;
+    state = State::Menu;
+    Settings::claudhar_fast_start = false;
+}
+
+std::optional<std::string> Session::FindTitle(u64 title_id) const {
+    if (!IsActive()) {
+        return std::nullopt;
+    }
+    std::scoped_lock lock{mutex};
+    const auto it = library.find(title_id);
+    return it == library.end() ? std::nullopt : std::make_optional(it->second);
+}
+
+std::vector<u64> Session::ListTitles() const {
+    std::vector<u64> titles;
+    if (IsActive()) {
+        std::scoped_lock lock{mutex};
+        titles.reserve(library.size());
+        for (const auto& entry : library) {
+            titles.push_back(entry.first);
+        }
+    }
+    return titles;
+}
+
+void Session::BeginProgram(u64 title_id, std::string path) {
+    std::scoped_lock lock{mutex};
+    state = State::Starting;
+    state_ticks = 0;
+    page_closed = false;
+    program_title = title_id;
+    program_path = std::move(path);
+}
+
+bool Session::HasProgram() const {
+    if (!IsActive()) {
+        return false;
+    }
+    std::scoped_lock lock{mutex};
+    return state == State::Starting || state == State::Program;
+}
+
+bool Session::HandOver() {
+    if (!IsActive()) {
+        return false;
+    }
+    OpenCallback callback;
+    {
+        std::scoped_lock lock{mutex};
+        if (state != State::Starting) {
+            // Already with the frontend: the menu's second call for it has nothing to do
+            return state == State::Program;
+        }
+        state = State::Program;
+        state_ticks = 0;
+        callback = open;
+    }
+    // (Only the emulation thread changes the program, so it is read without the lock here)
+    Page page = PageForTitle(program_title);
+    if (page == Page::None) {
+        page = Page::Game;
+    }
+    LOG_INFO(Frontend, "Claudhar: HOME Menu opens title {:016X} as page {}", program_title,
+             static_cast<int>(page));
+    if (callback) {
+        callback(page, program_title, program_path);
+    }
+    return true;
+}
+
+bool Session::OpenApplet(u32 applet_id_) {
+    const Page page = PageForApplet(applet_id_);
+    if (!IsActive() || page == Page::None) {
+        return false;
+    }
+    OpenCallback callback;
+    {
+        std::scoped_lock lock{mutex};
+        state = State::Applet;
+        state_ticks = 0;
+        page_closed = false;
+        applet_id = applet_id_;
+        callback = open;
+    }
+    LOG_INFO(Frontend, "Claudhar: HOME Menu opens applet {:03X} as page {}", applet_id_,
+             static_cast<int>(page));
+    if (callback) {
+        callback(page, 0, {});
+    }
+    return true;
+}
+
+u32 Session::AppletId() const {
+    std::scoped_lock lock{mutex};
+    return applet_id;
+}
+
+void Session::PageClosed() {
+    std::scoped_lock lock{mutex};
+    page_closed = true;
+}
+
+void Session::RequestShutDown() {
+    std::scoped_lock lock{mutex};
+    shut_down = true;
+}
+
+Action Session::Tick() {
+    if (!IsActive()) {
+        return Action::None;
+    }
+    std::scoped_lock lock{mutex};
+    if (fast_start_ticks != 0 && --fast_start_ticks == 0) {
+        Settings::claudhar_fast_start = false;
+        LOG_INFO(Frontend, "Claudhar: HOME Menu back at the normal speed");
+    }
+    if (std::exchange(shut_down, false)) {
+        return Action::ShutDown;
+    }
+    ++state_ticks;
+    switch (state) {
+    case State::Starting:
+        return state_ticks == HAND_OVER_TICKS ? Action::HandOver : Action::None;
+    case State::Program:
+    case State::Applet: {
+        if (!page_closed || state_ticks < SLEEP_TICKS) {
+            return Action::None;
+        }
+        const Action action =
+            state == State::Program ? Action::WakeFromApplication : Action::WakeFromApplet;
+        page_closed = false;
+        state = State::Waking;
+        state_ticks = 0;
+        waking = true;
+        return action;
+    }
+    case State::Waking:
+        if (!waking) {
+            state = State::Menu;
+        } else if (state_ticks == WAKE_TICKS) {
+            LOG_WARNING(Frontend, "Claudhar: HOME Menu did not come back, starting it again");
+            Reset();
+            return Action::Restart;
+        }
+        return Action::None;
+    case State::Menu:
+        return Action::None;
+    }
+    return Action::None;
+}
+
+Session& GetSession() {
+    static Session session;
+    return session;
+}
+
+} // namespace Claudhar::HomeMenu

@@ -5,6 +5,7 @@
 
 package org.citra.citra_emu.features.settings.model
 
+import org.citra.citra_emu.display.DualScreen
 import org.citra.citra_emu.features.settings.SettingKeys
 
 enum class BooleanSetting(
@@ -189,6 +190,9 @@ enum class BooleanSetting(
         false
     ),
     WIDE_TOP_SCREEN(SettingKeys.wide_top_screen(), CitraSettings.SECTION_LAYOUT, false),
+
+    // Claudhar: 3DS HOME Menu, read as the app opens; on by default with two screens
+    HOME_MENU(SettingKeys.claudhar_home_menu(), CitraSettings.SECTION_MISC, DualScreen.isPresent),
 
     // Claudhar: Automatic Frame-Rate Mods, globally or for a game; read when a game starts
     AUTO_FPS_MODS(SettingKeys.claudhar_auto_fps_mods(), CitraSettings.SECTION_MODS, true),

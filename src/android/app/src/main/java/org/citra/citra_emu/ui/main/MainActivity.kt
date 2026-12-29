@@ -1,6 +1,7 @@
 // Copyright 2023-2026 Citra Emulator Project / Azahar Emulator Project
 // Licensed under GPLv3 or any later version
 // Refer to the LICENSE.txt file included.
+// Modified by the Claudhar Project in 2026; changes are marked "Claudhar:".
 
 package org.citra.citra_emu.ui.main
 
@@ -38,13 +39,17 @@ import androidx.work.OneTimeWorkRequest
 import androidx.work.OutOfQuotaPolicy
 import androidx.work.WorkManager
 import com.google.android.material.color.MaterialColors
+import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.google.android.material.navigation.NavigationBarView
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.TimeSource
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import org.citra.citra_emu.BuildConfig
 import org.citra.citra_emu.NativeLibrary
 import org.citra.citra_emu.R
+import org.citra.citra_emu.activities.EmulationActivity
 import org.citra.citra_emu.contracts.OpenFileResultContract
 import org.citra.citra_emu.databinding.ActivityMainBinding
 import org.citra.citra_emu.dialogs.NetPlayDialog
@@ -62,6 +67,7 @@ import org.citra.citra_emu.utils.CitraDirectoryHelper
 import org.citra.citra_emu.utils.CitraDirectoryUtils
 import org.citra.citra_emu.utils.DirectoryInitialization
 import org.citra.citra_emu.utils.FileBrowserHelper
+import org.citra.citra_emu.utils.HomeMenu
 import org.citra.citra_emu.utils.InsetsHelper
 import org.citra.citra_emu.utils.PermissionsHandler
 import org.citra.citra_emu.utils.RefreshRateUtil
@@ -81,6 +87,10 @@ class MainActivity :
 
     companion object {
         const val KEY_SETUP_CURRENT_PAGE = "SetupCurrentPage"
+
+        // Claudhar: openHomeMenu's wait for the app's folders
+        private const val FOLDERS_TIMEOUT_MS = 10_000L
+        private const val FOLDERS_CHECK_MS = 20L
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -152,6 +162,10 @@ class MainActivity :
         val navHostFragment =
             supportFragmentManager.findFragmentById(R.id.fragment_container) as NavHostFragment
         setUpNavigation(savedInstanceState, navHostFragment.navController)
+        showHomeMenuPage(savedInstanceState, navHostFragment.navController) // Claudhar
+        if (savedInstanceState == null) {
+            openHomeMenu() // Claudhar
+        }
         (binding.navigationView as NavigationBarView).setOnItemReselectedListener {
             when (it.itemId) {
                 R.id.gamesFragment -> {
@@ -204,6 +218,69 @@ class MainActivity :
         }
 
         setInsets()
+    }
+
+    /**
+     * Claudhar: with 3DS HOME Menu on, the app opens into that menu, with this screen's games
+     * list behind it; without the system files the list stays and says what is needed. Waits
+     * for the app's folders, which another thread may still be reading. UI thread.
+     */
+    private fun openHomeMenu() {
+        val firstTimeSetup = PreferenceManager.getDefaultSharedPreferences(applicationContext)
+            .getBoolean(CitraSettings.PREF_FIRST_APP_LAUNCH, true)
+        if (firstTimeSetup || intent.hasExtra(HomeMenu.EXTRA_PAGE) ||
+            EmulationActivity.isRunning()
+        ) {
+            return
+        }
+        lifecycleScope.launch {
+            withTimeoutOrNull(FOLDERS_TIMEOUT_MS) {
+                while (!DirectoryInitialization.areCitraDirectoriesReady()) {
+                    delay(FOLDERS_CHECK_MS)
+                }
+            } ?: return@launch
+            if (CitraSettings.activeSettings.getAllGlobal().isEmpty()) {
+                SettingsFile.loadGlobalSettings(CitraSettings.activeSettings)
+            }
+            val menu = HomeMenu.gameAtStart(this@MainActivity) { first ->
+                if (first) {
+                    MaterialAlertDialogBuilder(this@MainActivity)
+                        .setTitle(R.string.claudhar_home_menu)
+                        .setMessage(R.string.claudhar_home_menu_files_missing)
+                        .setPositiveButton(android.R.string.ok, null)
+                        .show()
+                } else {
+                    Toast.makeText(
+                        applicationContext,
+                        R.string.claudhar_home_menu_files_missing,
+                        Toast.LENGTH_LONG
+                    ).show()
+                }
+            }
+            if (menu != null) {
+                startActivity(HomeMenu.launchIntent(this@MainActivity, menu))
+            }
+        }
+    }
+
+    /**
+     * Claudhar: this screen was opened by a button of the 3DS HOME Menu: shows that page, and
+     * closes, which leads back to the menu, once the page is left. UI thread.
+     */
+    private fun showHomeMenuPage(savedInstanceState: Bundle?, navController: NavController) {
+        val destination = when (intent.getStringExtra(HomeMenu.EXTRA_PAGE)) {
+            HomeMenu.Page.GPU_DRIVERS.name -> R.id.driverManagerFragment
+            HomeMenu.Page.ADD_GAMES.name -> R.id.homeSettingsFragment
+            else -> return
+        }
+        if (savedInstanceState == null) {
+            navController.navigate(destination)
+        }
+        navController.addOnDestinationChangedListener { _, shown, _ ->
+            if (shown.id == R.id.gamesFragment) {
+                finish()
+            }
+        }
     }
 
     override fun onSaveInstanceState(outState: Bundle) {

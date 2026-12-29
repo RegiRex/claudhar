@@ -159,6 +159,19 @@ save state fixes (3), the frame-rate and 16:9 mods without the per-game automati
 pipeline libraries on Turnip as its stand-in (8), dynamic resolution (9), and the cheaper
 emulation thread and shader building (10). The first build of the new line is 0.2.0.
 
+## The 3DS HOME Menu as the main menu (0.2.7, approved by the owner on 2026-12-29)
+
+On devices with two screens Claudhar opens into the console's own HOME Menu, run from the
+owner's system files. `src/claudhar/home_menu` holds the session: the library's games, which
+AM shows the menu as installed titles read from their own files, and what the menu has opened.
+The applet manager does not load a game the menu starts; the app starts it as from the games
+list, with its settings, GPU driver and mods. HOME in such a game asks, closes it and starts
+the menu again. System Settings, the eShop and five of the small buttons open Claudhar's
+pages, and the menu is woken when the page is closed, or started again if it stays asleep.
+While it loads, the speed limit is off, which also shortens the 2.6 s wait for the system
+modules without cutting it. Next, in a build of its own: Resume and Start Fresh, with a save
+state of their own.
+
 ## Goals set by the owner
 
 - Android first. The desktop (Qt) build should keep working and get the same settings;

@@ -1,7 +1,9 @@
 // Copyright 2018-2026 Citra Emulator Project / Azahar Emulator Project
 // Licensed under GPLv3 or any later version
 // Refer to the LICENSE.txt file included.
+// Modified by the Claudhar Project in 2026; changes are marked "Claudhar:".
 
+#include "claudhar/home_menu/home_menu_session.h" // Claudhar
 #include "common/archives.h"
 #include "common/file_util.h"
 #include "common/settings.h"
@@ -502,6 +504,11 @@ u32 AppletManager::CountRegisteredApplet() {
 }
 
 bool AppletManager::IsRegistered(AppletId app_id) {
+    // Claudhar: the HOME Menu waits until the program it started has registered itself. One that
+    // the frontend takes over never does here, so it counts as registered at once.
+    if (app_id == AppletId::Application && Claudhar::HomeMenu::GetSession().HasProgram()) {
+        return true;
+    }
     auto slot = GetAppletSlotFromId(app_id);
     return slot != AppletSlot::Error && GetAppletSlot(slot)->registered;
 }
@@ -874,6 +881,13 @@ Result AppletManager::StartSystemApplet(AppletId applet_id, std::shared_ptr<Kern
         system.NoteRunAheadSpeculationAbort();
         return ResultSuccess;
     }
+    // Claudhar: one of the HOME Menu's buttons that opens a page of Claudhar's. The menu stays
+    // the active applet and is woken when the page is closed (UpdateHomeMenuSession).
+    if (last_system_launcher_slot == AppletSlot::HomeMenu &&
+        Claudhar::HomeMenu::GetSession().OpenApplet(static_cast<u32>(applet_id))) {
+        return ResultSuccess;
+    }
+
     auto source_applet_id = AppletId::Application;
     if (last_system_launcher_slot != AppletSlot::Error) {
         const auto launcher_slot_data = GetAppletSlot(last_system_launcher_slot);
@@ -1427,6 +1441,14 @@ Result AppletManager::DoApplicationJump(const DeliverArg& arg) {
     }
 }
 
+/// Claudhar: whether the frontend opens this title in place of the HOME Menu: every game, and the
+/// system programs that Claudhar's own pages stand in for. Emulation thread.
+static bool TakenOverByFrontend(u64 title_id, FS::MediaType media_type) {
+    return Claudhar::HomeMenu::GetSession().IsActive() &&
+           (media_type != FS::MediaType::NAND ||
+            Claudhar::HomeMenu::PageForTitle(title_id) != Claudhar::HomeMenu::Page::None);
+}
+
 Result AppletManager::PrepareToStartApplication(u64 title_id, FS::MediaType media_type) {
     if (system.IsRunAheadSpeculating()) {
         system.NoteRunAheadSpeculationAbort();
@@ -1446,6 +1468,17 @@ Result AppletManager::PrepareToStartApplication(u64 title_id, FS::MediaType medi
     }
 
     title_id = ConvertTitleID(system, title_id);
+
+    // Claudhar: a program the frontend takes over is not loaded into the HOME Menu's session, so
+    // neither its file nor the memory mode it needs matters here.
+    if (TakenOverByFrontend(title_id, media_type)) {
+        app_start_parameters.emplace();
+        app_start_parameters->next_title_id = title_id;
+        app_start_parameters->next_media_type = media_type;
+        capture_info.reset();
+        app_jump_parameters.Invalidate();
+        return ResultSuccess;
+    }
 
     std::string path;
     if (media_type == FS::MediaType::GameCard) {
@@ -1537,6 +1570,20 @@ Result AppletManager::StartApplication(const std::vector<u8>& parameter,
 
     active_slot = AppletSlot::Application;
 
+    // Claudhar: a game started in the HOME Menu runs in a session of its own, with its settings
+    // and GPU driver. The frontend starts it once the menu wakes it (WakeupApplication), after
+    // the menu's closing animation and after it has saved.
+    if (const u64 title_id = app_start_parameters->next_title_id;
+        TakenOverByFrontend(title_id, app_start_parameters->next_media_type)) {
+        Claudhar::HomeMenu::GetSession().BeginProgram(
+            title_id, app_start_parameters->next_media_type == FS::MediaType::GameCard
+                          ? system.GetCartridge()
+                          : AM::GetTitleContentPath(app_start_parameters->next_media_type,
+                                                    title_id));
+        app_start_parameters.reset();
+        return paused ? ResultSuccess : WakeupApplication(nullptr, {});
+    }
+
     // Launch the title directly.
     auto process = NS::LaunchTitle(system, app_start_parameters->next_media_type,
                                    app_start_parameters->next_title_id);
@@ -1556,6 +1603,11 @@ Result AppletManager::StartApplication(const std::vector<u8>& parameter,
 
 Result AppletManager::WakeupApplication(std::shared_ptr<Kernel::Object> object,
                                         const std::vector<u8>& buffer) {
+    // Claudhar: the program waits in the frontend, which opens it now
+    if (Claudhar::HomeMenu::GetSession().HandOver()) {
+        return ResultSuccess;
+    }
+
     // Send a Wakeup signal via the apt parameter to the application once it registers itself.
     // The real APT service does this by spin waiting on another thread until the application is
     // registered.
@@ -1803,9 +1855,47 @@ void AppletManager::ButtonUpdateEvent(std::uintptr_t user_data, s64 cycles_late)
         last_power_button_state = power_state;
     }
 
+    UpdateHomeMenuSession(); // Claudhar
+
     // Reschedule recurrent event
     system.CoreTiming().ScheduleEvent(usToCycles(button_update_interval_us) - cycles_late,
                                       button_update_event);
+}
+
+void AppletManager::UpdateHomeMenuSession() {
+    auto& session = Claudhar::HomeMenu::GetSession();
+    // (Run-Ahead runs a hidden frame again, and what the frontend was told cannot be undone)
+    if (!session.IsActive() || system.IsRunAheadSpeculating()) {
+        return;
+    }
+    const auto wake_menu = [this](AppletId sender) {
+        active_slot = AppletSlot::HomeMenu;
+        CancelAndSendParameter({
+            .sender_id = sender,
+            .destination_id = AppletId::HomeMenu,
+            .signal = SignalType::WakeupByExit,
+        });
+    };
+    using Claudhar::HomeMenu::Action;
+    switch (session.Tick()) {
+    case Action::None:
+        break;
+    case Action::HandOver:
+        session.HandOver();
+        break;
+    case Action::WakeFromApplication:
+        wake_menu(AppletId::Application);
+        break;
+    case Action::WakeFromApplet:
+        wake_menu(static_cast<AppletId>(session.AppletId()));
+        break;
+    case Action::Restart:
+        system.RequestReset();
+        break;
+    case Action::ShutDown:
+        SendNotificationToAll(Notification::Shutdown);
+        break;
+    }
 }
 
 AppletManager::AppletManager(Core::System& system) : system(system) {

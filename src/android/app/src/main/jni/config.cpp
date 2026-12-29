@@ -20,6 +20,7 @@
 #include "core/core.h"
 #include "core/hle/service/cfg/cfg.h"
 #include "core/hle/service/service.h"
+#include "core/system_titles.h" // Claudhar: GetHomeMenuTitleId
 #include "input_common/main.h"
 #include "input_common/udp/client.h"
 #include "jni/camera/ndk_camera.h"
@@ -470,4 +471,41 @@ void Config::LoadPerGameConfig(u64 title_id) {
 
     // Re-apply values so that per-game overrides (if any) take effect immediately.
     ReadValues();
+
+    // Claudhar: the 3DS HOME Menu has picture settings of its own, beside its switch
+    for (u32 region = 0; region < 7; ++region) {
+        if (Core::GetHomeMenuTitleId(region) == title_id) {
+            ApplyHomeMenuSettings();
+            break;
+        }
+    }
+}
+
+/// Claudhar: the 3DS HOME Menu's internal resolution, texture filter and integer scaling, apart
+/// from those of games. 0 follows the general setting for the resolution (in x) and the scaling
+/// (1 is off, 2 on). The filter is always the menu's own, None included, so that a general None
+/// does not undo its default. A choice in the menu's Per-Application Settings wins over all.
+/// Called wherever settings are read, on the emulation thread or the app's.
+void Config::ApplyHomeMenuSettings() {
+    const auto has_own = [this](const char* key) {
+        return per_game_config && per_game_config->HasValue("Renderer", key);
+    };
+    if (const float resolution = GetSettingFromKey<float>(
+            "Renderer", Settings::Keys::claudhar_home_menu_resolution, 0.f);
+        resolution > 0.f && !has_own(Settings::Keys::resolution_factor)) {
+        Settings::values.resolution_factor = resolution;
+        if (!has_own(Settings::Keys::bottom_resolution_factor)) {
+            Settings::values.bottom_resolution_factor = 0.f; // The same as the top screen's
+        }
+    }
+    if (!has_own(Settings::Keys::texture_filter)) {
+        Settings::values.texture_filter = static_cast<Settings::TextureFilter>(
+            GetSettingFromKey<int>("Renderer", Settings::Keys::claudhar_home_menu_texture_filter,
+                                   static_cast<int>(Settings::TextureFilter::xBRZ)));
+    }
+    if (const int scaling = GetSettingFromKey<int>(
+            "Renderer", Settings::Keys::claudhar_home_menu_integer_scaling, 0);
+        scaling != 0 && !has_own(Settings::Keys::use_integer_scaling)) {
+        Settings::values.use_integer_scaling = scaling == 2;
+    }
 }

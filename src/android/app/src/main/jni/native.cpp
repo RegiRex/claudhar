@@ -6,6 +6,7 @@
 #include <algorithm>
 #include <chrono>
 #include <codecvt>
+#include <map>
 #include <thread>
 #include <dlfcn.h>
 
@@ -17,6 +18,7 @@
 
 #include <core/hle/service/cfg/cfg.h>
 #include "audio_core/dsp_interface.h"
+#include "claudhar/home_menu/home_menu_session.h" // Claudhar
 #include "common/arch.h"
 #include "common/checked.h"
 
@@ -780,6 +782,51 @@ jstring Java_org_citra_citra_1emu_NativeLibrary_getHomeMenuPath(JNIEnv* env,
         return ToJString(env, path);
     }
     return ToJString(env, "");
+}
+
+// Claudhar: the 3DS HOME Menu runs next as Claudhar's main menu, with these games of the library
+// shown in it as installed titles. Called on the app's emulation thread before run().
+void Java_org_citra_citra_1emu_NativeLibrary_homeMenuStart(JNIEnv* env,
+                                                           [[maybe_unused]] jobject obj,
+                                                           jlongArray j_title_ids,
+                                                           jobjectArray j_paths) {
+    std::map<u64, std::string> titles;
+    const jsize count = env->GetArrayLength(j_title_ids);
+    std::vector<jlong> title_ids(count);
+    env->GetLongArrayRegion(j_title_ids, 0, count, title_ids.data());
+    for (jsize i = 0; i < count; ++i) {
+        const auto j_path = static_cast<jstring>(env->GetObjectArrayElement(j_paths, i));
+        titles.emplace(static_cast<u64>(title_ids[i]), GetJString(env, j_path));
+        env->DeleteLocalRef(j_path);
+    }
+    Claudhar::HomeMenu::GetSession().Start(
+        std::move(titles),
+        [](Claudhar::HomeMenu::Page page, u64 title_id, const std::string& path) {
+            JNIEnv* env = IDCache::GetEnvForThread();
+            const jstring j_path = ToJString(env, path);
+            env->CallStaticVoidMethod(IDCache::GetNativeLibraryClass(),
+                                      IDCache::GetOnHomeMenuOpen(), static_cast<jint>(page),
+                                      static_cast<jlong>(title_id), j_path);
+            env->DeleteLocalRef(j_path);
+        });
+}
+
+// Claudhar: another program runs next. Called on the app's emulation thread before run().
+void Java_org_citra_citra_1emu_NativeLibrary_homeMenuStop([[maybe_unused]] JNIEnv* env,
+                                                          [[maybe_unused]] jobject obj) {
+    Claudhar::HomeMenu::GetSession().Stop();
+}
+
+// Claudhar: the page the 3DS HOME Menu opened is closed, so the menu is woken. UI thread.
+void Java_org_citra_citra_1emu_NativeLibrary_homeMenuPageClosed([[maybe_unused]] JNIEnv* env,
+                                                                [[maybe_unused]] jobject obj) {
+    Claudhar::HomeMenu::GetSession().PageClosed();
+}
+
+// Claudhar: tells the 3DS HOME Menu that the console shuts down, so that it saves. UI thread.
+void Java_org_citra_citra_1emu_NativeLibrary_homeMenuShutDown([[maybe_unused]] JNIEnv* env,
+                                                              [[maybe_unused]] jobject obj) {
+    Claudhar::HomeMenu::GetSession().RequestShutDown();
 }
 
 jint Java_org_citra_citra_1emu_NativeLibrary_compressFileNative(JNIEnv* env, jobject obj,
