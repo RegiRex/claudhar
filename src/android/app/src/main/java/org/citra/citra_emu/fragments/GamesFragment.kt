@@ -29,17 +29,15 @@ import com.google.android.material.transition.MaterialFadeThrough
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
-import org.citra.citra_emu.BuildConfig
 import org.citra.citra_emu.CitraApplication
 import org.citra.citra_emu.NativeLibrary
 import org.citra.citra_emu.R
 import org.citra.citra_emu.adapters.GameAdapter
 import org.citra.citra_emu.databinding.FragmentGamesBinding
-import org.citra.citra_emu.features.settings.model.BooleanSetting
 import org.citra.citra_emu.features.settings.model.CitraSettings
-import org.citra.citra_emu.features.updatechecker.UpdateChecker
 import org.citra.citra_emu.model.Game
 import org.citra.citra_emu.utils.BuildUtil
+import org.citra.citra_emu.utils.HomeMenu
 import org.citra.citra_emu.viewmodel.CompressProgressDialogViewModel
 import org.citra.citra_emu.viewmodel.GamesViewModel
 import org.citra.citra_emu.viewmodel.HomeViewModel
@@ -241,17 +239,13 @@ class GamesFragment : Fragment() {
 
         // A newer release on GitHub, looked for once a process: one found is shown at once, and
         // the home list's Check For Updates shows it again
-        @Suppress("SimplifyBooleanWithConstants", "RedundantSuppression")
-        if (!BuildConfig.DEBUG &&
-            !BuildUtil.isGooglePlayBuild &&
-            CitraSettings.activeSettings.get(BooleanSetting.CHECK_FOR_UPDATES) &&
-            !homeViewModel.updatePromptShown
-        ) {
+        if (!homeViewModel.updatePromptShown) {
             homeViewModel.updatePromptShown = true
-            val context = requireContext().applicationContext
+            val activity = requireActivity()
             lifecycleScope.launch {
-                if (UpdateChecker.checkAtStart(context) != null) {
-                    UpdateDialogFragment.showIfNotShown(requireActivity().supportFragmentManager)
+                // Claudhar: with the 3DS HOME Menu as the main menu, once that is on screen
+                if (!HomeMenu.isMainMenu()) {
+                    UpdateDialogFragment.checkAtStart(activity)
                 }
             }
         }

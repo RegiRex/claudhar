@@ -332,9 +332,11 @@ TEST_CASE("HOME Menu opens beside a game that HOME pauses", "[core][home_menu]")
     SECTION("the menu's screenshots reach the frontend when they are finished") {
         session.GameLeft(true);
         session.NoteDrawing();
-        session.NoteWritten("/sdmc/Nintendo 3DS/a");
+        session.NoteWritten("/sdmc/Nintendo 3DS/a.JPG");
+        session.NoteWritten("/sdmc/DCIM/100NIN03/HNI_0001.MPO");
         session.NoteWritten("/sdmc/DCIM/100NIN03/HNI_0001.JPG");
         session.NoteWritten("/sdmc/DCIM/100NIN03/HNI_0001.JPG");
+        session.NoteWritten("/sdmc/DCIM/100NIN03/HNI_0001.BIN");
         REQUIRE(last() == Page::GamePaused);
         session.NoteWritten("/sdmc/DCIM/100NIN03/HNI_0002.JPG");
         REQUIRE(opened.back() == Opened{Page::Picture, 0, "/sdmc/DCIM/100NIN03/HNI_0001.JPG"});

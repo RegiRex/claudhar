@@ -200,7 +200,9 @@ void Session::NoteWritten(const std::string& path) {
         return;
     }
     LOG_INFO(Frontend, "Claudhar: HOME Menu writes \"{}\"", path);
-    if (path.find("/DCIM/") == std::string::npos) {
+    // Beside each JPEG the menu writes 32 bytes of its own as .BIN, and for both screens at once
+    // an .MPO with the same picture in 3D
+    if (path.find("/DCIM/") == std::string::npos || !path.ends_with(".JPG")) {
         return;
     }
     std::unique_lock lock{mutex};

@@ -1030,11 +1030,13 @@ Result AppletManager::PrepareToJumpToHomeMenu() {
 
     if (last_jump_to_home_slot == AppletSlot::Application) {
         // Claudhar: loading the menu sets the CPU's clock for the menu, but the game it is loaded
-        // beside goes on later; and AM lists the library's games only from here on.
+        // beside goes on later; and AM lists the library's games only from here on. A menu that
+        // came with a save state asks for them as soon as it wakes, so it waits for them: without
+        // them it dropped every game and hung.
         home_menu_loaded_now = !GetAppletSlot(AppletSlot::HomeMenu)->registered;
-        if (home_menu_loaded_now && Claudhar::HomeMenu::GetSession().IsActive()) {
+        if (Claudhar::HomeMenu::GetSession().IsActive()) {
             if (const auto am = AM::GetModule(system)) {
-                am->ScanForAllTitles();
+                am->ListLibrary(!home_menu_loaded_now);
             }
         }
         const bool fast_clock = system.Kernel().GetRunning804MHz();

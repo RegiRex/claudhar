@@ -1274,6 +1274,12 @@ public:
      */
     void ScanForAllTitles();
 
+    /// Claudhar: before the 3DS HOME Menu opens beside a game: scans anew if the library's games
+    /// are missing from the lists, and then waits for the scan if `wait` is set. They are missing
+    /// where the lists were made while the game ran alone. Emulation thread; the wait takes as
+    /// long as reading the directories of the installed titles does.
+    void ListLibrary(bool wait);
+
     /// Transfers cached title/ticket lists and bundle handler from a previous AM instance so
     /// Run-Ahead rollbacks do not re-scan host storage or spawn background scan threads.
     void CopyTitleCachesFrom(Module& other);

@@ -135,8 +135,8 @@ public:
     /// game again. Returns false for the core to do so. Emulation thread.
     bool ConsoleReset();
 
-    /// The menu opened this file on the SD card for writing; one of its pictures is shown to the
-    /// frontend once it is finished. Emulation thread.
+    /// The menu opened this file on the SD card for writing; one of its pictures, a .JPG in
+    /// DCIM, is shown to the frontend once it is finished. Emulation thread.
     void NoteWritten(const std::string& path);
 
     /// Ends the session, before any other program is loaded. Any thread.

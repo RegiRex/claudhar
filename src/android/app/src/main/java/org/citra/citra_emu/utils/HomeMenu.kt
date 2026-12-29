@@ -8,6 +8,8 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import androidx.preference.PreferenceManager
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.withTimeoutOrNull
 import org.citra.citra_emu.CitraApplication
 import org.citra.citra_emu.NativeLibrary
 import org.citra.citra_emu.R
@@ -71,6 +73,10 @@ object HomeMenu {
     const val EXTRA_PAGE = "claudharHomeMenuPage"
 
     private const val REGIONS = 7
+
+    // isMainMenu's wait for the app's folders and settings
+    private const val FOLDERS_TIMEOUT_MS = 10_000L
+    private const val FOLDERS_CHECK_MS = 20L
 
     // The path of the cartridge in the emulated slot, Azahar's own, and of the last one that
     // Claudhar put there itself
@@ -174,6 +180,22 @@ object HomeMenu {
             mediaType = Game.MediaType.NAND,
             filename = ""
         )
+    }
+
+    /**
+     * Whether the app opens into the menu: it is on and has its system files. Waits for the app's
+     * folders and settings, which another thread may still be reading. UI thread.
+     */
+    suspend fun isMainMenu(): Boolean {
+        withTimeoutOrNull(FOLDERS_TIMEOUT_MS) {
+            while (!DirectoryInitialization.areCitraDirectoriesReady() ||
+                CitraSettings.activeSettings.getAllGlobal().isEmpty()
+            ) {
+                delay(FOLDERS_CHECK_MS)
+            }
+        } ?: return false
+        return CitraSettings.activeSettings.getGlobalOrDefault(BooleanSetting.HOME_MENU) &&
+            game() != null
     }
 
     /** Whether [path] is the menu of any region. */

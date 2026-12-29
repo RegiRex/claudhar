@@ -465,8 +465,13 @@ class EmulationActivity : AppCompatActivity() {
             return
         }
         if (page == HomeMenu.Page.READY) {
-            // Nimbus and Anemone3DS: the menu lists what was installed when it starts anew
-            runOnUiThread { Homebrew.offerOnce(this) { startHomeMenu() } }
+            // Nimbus and Anemone3DS: the menu lists what was installed when it starts anew. With
+            // nothing to offer, the check for a newer Claudhar that the games list does elsewhere.
+            runOnUiThread {
+                if (!Homebrew.offerOnce(this) { startHomeMenu() }) {
+                    UpdateDialogFragment.checkAtStart(this)
+                }
+            }
             return
         }
         if (page == HomeMenu.Page.BRIGHTNESS) {

@@ -4,6 +4,7 @@
 // Modified by the Claudhar Project in 2026; changes are marked "Claudhar:".
 
 #include <algorithm>
+#include <chrono>
 #include <cstddef>
 #include <cstring>
 #include <optional>
@@ -2170,6 +2171,29 @@ void Module::ScanForAllTitles() {
                 ScanForTitlesImpl(Service::FS::MediaType::GameCard);
             }
         });
+    }
+}
+
+void Module::ListLibrary(bool wait) {
+    {
+        std::scoped_lock lock(am_lists_mutex);
+        const auto& titles = am_title_list[static_cast<u32>(FS::MediaType::SDMC)];
+        const std::vector<u64> library = Claudhar::HomeMenu::GetSession().ListTitles();
+        if (std::ranges::all_of(library, [&](u64 tid) {
+                return std::ranges::find(titles, tid) != titles.end() &&
+                       am_ticket_list.contains(tid);
+            })) {
+            return;
+        }
+    }
+    const auto start = std::chrono::steady_clock::now();
+    ScanForAllTitles();
+    if (wait && scan_all_future.valid()) {
+        scan_all_future.wait();
+        LOG_INFO(Service_AM, "Claudhar: the library's games listed again in {} ms",
+                 std::chrono::duration_cast<std::chrono::milliseconds>(
+                     std::chrono::steady_clock::now() - start)
+                     .count());
     }
 }
 

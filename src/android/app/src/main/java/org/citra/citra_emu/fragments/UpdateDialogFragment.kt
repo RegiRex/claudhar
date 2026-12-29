@@ -16,14 +16,18 @@ import android.text.style.StyleSpan
 import android.view.View
 import androidx.appcompat.app.AlertDialog
 import androidx.fragment.app.DialogFragment
+import androidx.fragment.app.FragmentActivity
 import androidx.fragment.app.FragmentManager
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import kotlinx.coroutines.launch
+import org.citra.citra_emu.BuildConfig
 import org.citra.citra_emu.R
 import org.citra.citra_emu.databinding.DialogUpdateBinding
+import org.citra.citra_emu.features.settings.model.BooleanSetting
+import org.citra.citra_emu.features.settings.model.CitraSettings
 import org.citra.citra_emu.features.updatechecker.UpdateChecker
 import org.citra.citra_emu.features.updatechecker.UpdateChecker.Download
 import org.citra.citra_emu.utils.BuildUtil
@@ -177,6 +181,24 @@ class UpdateDialogFragment : DialogFragment() {
 
     companion object {
         const val TAG = "UpdateDialogFragment"
+
+        /**
+         * Claudhar: looks for a newer release, once in a run of the app, and shows it over
+         * [activity], which is the games list or the 3DS HOME Menu. UI thread.
+         */
+        fun checkAtStart(activity: FragmentActivity) {
+            @Suppress("SimplifyBooleanWithConstants", "RedundantSuppression")
+            if (BuildConfig.DEBUG || BuildUtil.isGooglePlayBuild ||
+                !CitraSettings.activeSettings.getGlobalOrDefault(BooleanSetting.CHECK_FOR_UPDATES)
+            ) {
+                return
+            }
+            activity.lifecycleScope.launch {
+                if (UpdateChecker.checkAtStart(activity.applicationContext) != null) {
+                    showIfNotShown(activity.supportFragmentManager)
+                }
+            }
+        }
 
         /** Shows the release UpdateChecker found, unless the dialog is open already. */
         fun showIfNotShown(manager: FragmentManager) {
