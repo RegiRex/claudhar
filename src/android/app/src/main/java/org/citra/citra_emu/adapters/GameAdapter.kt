@@ -541,7 +541,7 @@ class GameAdapter(
         context: Context,
         game: Game,
         actions: GameActions
-    ) {
+    ): BottomSheetDialog {
         val bottomSheetView = inflater.inflate(R.layout.dialog_about_game, null)
 
         val bottomSheetDialog = BottomSheetDialog(context)
@@ -858,6 +858,7 @@ class GameAdapter(
 
         bottomSheetDialog.setOnDismissListener { actions.closed() } // Claudhar
         bottomSheetDialog.show()
+        return bottomSheetDialog
     }
 
     private fun refreshShortcutDialogIcon() {

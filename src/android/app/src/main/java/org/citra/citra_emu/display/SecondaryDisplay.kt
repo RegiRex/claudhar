@@ -20,6 +20,7 @@ import org.citra.citra_emu.NativeLibrary
 import org.citra.citra_emu.features.settings.model.BooleanSetting
 import org.citra.citra_emu.features.settings.model.CitraSettings
 import org.citra.citra_emu.features.settings.model.IntSetting
+import org.citra.citra_emu.utils.HomeMenu
 import org.citra.citra_emu.utils.Log
 
 class SecondaryDisplay(val context: Context) : DisplayManager.DisplayListener {
@@ -266,6 +267,12 @@ class SecondaryDisplayPresentation(
                             event.getY(pointerIndex),
                             true
                         )
+                        // Claudhar: the 3DS HOME Menu's Back also closes what lies over its page
+                        if (event.getY(pointerIndex) >
+                            view.height * (1 - HomeMenu.BACK_BUTTON_SHARE)
+                        ) {
+                            HomeMenu.closeGameOptions?.invoke()
+                        }
                     }
                 }
 

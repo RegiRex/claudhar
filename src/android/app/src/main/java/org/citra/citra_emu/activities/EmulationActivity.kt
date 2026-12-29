@@ -567,7 +567,10 @@ class EmulationActivity : AppCompatActivity() {
     /**
      * Claudhar: the 3DS HOME Menu's Save-Data Backup shows the pop-up menu that a long press in the
      * games list does, over the menu. The menu starts anew where another cartridge was inserted,
-     * which it only looks at then. UI thread.
+     * which it only looks at then.
+     *
+     * The menu has opened its own page for that button as well, which nothing is known to prevent:
+     * the page closes with the pop-up, by a press of B, and its Back closes the pop-up. UI thread.
      */
     private fun showGameOptions(game: Game) {
         if (gameOptionsShown || isFinishing) {
@@ -576,7 +579,8 @@ class EmulationActivity : AppCompatActivity() {
         gameOptionsShown = true
         val cartridge = HomeMenu.cartridge(this)
         var leaves = false
-        GameAdapter(this, layoutInflater, null).showGameOptions(
+        var pageClosed = false
+        val dialog = GameAdapter(this, layoutInflater, null).showGameOptions(
             game,
             GameAdapter.GameActions(
                 start = { picked, slot ->
@@ -594,15 +598,38 @@ class EmulationActivity : AppCompatActivity() {
                 },
                 closed = {
                     gameOptionsShown = false
+                    HomeMenu.closeGameOptions = null
                     if (HomeMenu.cartridge(this) != cartridge && !leaves && !isFinishing) {
                         startHomeMenu()
+                    } else if (!leaves && !pageClosed && !isFinishing) {
+                        pressB()
                     }
                 }
             )
         )
+        HomeMenu.closeGameOptions = {
+            pageClosed = true
+            dialog.dismiss()
+        }
     }
 
     private var gameOptionsShown = false
+
+    /** Claudhar: presses the emulated console's B for a few of its frames. UI thread. */
+    private fun pressB() {
+        val press = { state: Int ->
+            NativeLibrary.onGamePadEvent(
+                NativeLibrary.TOUCHSCREEN_DEVICE,
+                NativeLibrary.ButtonType.BUTTON_B,
+                state
+            )
+        }
+        press(NativeLibrary.ButtonState.PRESSED)
+        Handler(Looper.getMainLooper()).postDelayed(
+            { press(NativeLibrary.ButtonState.RELEASED) },
+            B_PRESS_MS
+        )
+    }
 
     /**
      * Claudhar: ends the 3DS HOME Menu and shows [page] on the main screen, where B starts the
@@ -934,6 +961,9 @@ class EmulationActivity : AppCompatActivity() {
 
         // Claudhar: how long a press of HOME may take, with saving the state and pausing the game
         private const val HOME_AGAIN_MS = 6000L
+
+        // Long enough for the menu, at 60 frames a second or fewer, to see the button held
+        private const val B_PRESS_MS = 100L
 
         // Claudhar: turbo went on or off (TurboHelper, on any thread): the display's rate follows
         fun onTurboChanged() {

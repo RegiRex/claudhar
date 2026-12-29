@@ -72,6 +72,15 @@ object HomeMenu {
     /** On MainActivity's intent: the name of the menu's page to show, which ends the menu */
     const val EXTRA_PAGE = "claudharHomeMenuPage"
 
+    /**
+     * Closes the pop-up menu of a game that lies over the menu's Save-Data Backup page, while it
+     * does. For a tap on the page's own Back button. UI thread.
+     */
+    var closeGameOptions: (() -> Unit)? = null
+
+    /** The part of the bottom display, from its lower edge, in which the menu's Back button is */
+    const val BACK_BUTTON_SHARE = 0.28f
+
     private const val REGIONS = 7
 
     // isMainMenu's wait for the app's folders and settings
