@@ -16,11 +16,14 @@ import kotlin.math.abs
 import kotlin.math.roundToInt
 import org.citra.citra_emu.R
 import org.citra.citra_emu.activities.EmulationActivity
+import org.citra.citra_emu.features.settings.model.CitraSettings
+import org.citra.citra_emu.features.settings.model.IntSetting
 import org.citra.citra_emu.utils.Log
 
 /**
  * The 3DS HOME Menu's five brightness levels, as the device's own brightness: 20% to 100% of
- * Android's brightness value, on both screens. It is Android's setting that changes, and only when
+ * Android's brightness value, or the minimum and then 25% to 100% (HOME Menu Brightness Levels),
+ * on both screens. It is Android's setting that changes, and only when
  * a level is tapped, so the user's slider keeps working and has the last word. Android wants the
  * user's permission for it once. All of it runs on the UI thread.
  *
@@ -86,7 +89,16 @@ object ScreenBrightness {
     }
 
     private fun apply(activity: EmulationActivity, level: Int) {
-        val value = MAX * level / LEVELS
+        val value = if (
+            CitraSettings.activeSettings.getGlobalOrDefault(
+                IntSetting.HOME_MENU_BRIGHTNESS_STEPS
+            ) == 1
+        ) {
+            // (Android takes no 0, and holds the device to its own minimum above that)
+            (MAX * (level - 1) / (LEVELS - 1)).coerceAtLeast(1)
+        } else {
+            MAX * level / LEVELS
+        }
         val light = value.toFloat() / MAX
         changedAt = SystemClock.elapsedRealtime()
         val resolver = activity.contentResolver

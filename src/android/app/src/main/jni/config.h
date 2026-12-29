@@ -19,6 +19,7 @@ private:
     std::string android_config_loc;
     std::unique_ptr<INIReader> per_game_config;
     std::string per_game_config_loc;
+    bool for_home_menu{}; ///< Claudhar: these are the settings of the 3DS HOME Menu
     inline static std::map<std::string, std::string> default_android_values;
 
     bool LoadINI(const std::string& default_contents = "", bool retry = true);
@@ -33,6 +34,24 @@ public:
     void LoadPerGameConfig(u64 title_id);
     /// Claudhar: puts the 3DS HOME Menu's own picture settings in place of the general ones.
     void ApplyHomeMenuSettings();
+
+    /// Claudhar: the settings that differ between the 3DS HOME Menu and the game paused beside
+    /// it, which are exchanged while both run. The rest stays the game's.
+    struct Picture {
+        float resolution;
+        float bottom_resolution;
+        Settings::TextureFilter filter;
+        bool integer_scaling;
+        bool wide_top;
+        bool spread_bottom;
+        Settings::LatencyMode latency_mode;
+        int run_ahead_frames;
+
+        /// Those in use now. Any thread.
+        static Picture Current();
+        /// Puts these in use. Any thread; the renderer reads them with its next frame.
+        void Use() const;
+    };
 
 private:
     /**

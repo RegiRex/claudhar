@@ -411,6 +411,12 @@
     <!-- Claudhar: Automatic Frame-Rate Mods (BooleanSetting.AUTO_FPS_MODS) -->
     <string name="claudhar_home_menu">3DS HOME Menu</string>
     <string name="claudhar_home_menu_description">Claudhar opens into the 3DS\'s own HOME Menu, with your games in it. Needs the HOME Menu from Options, System Files. The menu\'s Miiverse button opens the normal games list, and B there leads back to the menu. Closing the menu closes Claudhar. On by default on devices with two screens. Takes effect the next time Claudhar opens.</string>
+    <string name="claudhar_home_menu_settings">HOME Menu Settings</string>
+    <string name="claudhar_home_menu_settings_description">Picture, brightness and the HOME button in the 3DS HOME Menu</string>
+    <string name="claudhar_home_menu_brightness">HOME Menu Brightness Levels</string>
+    <string name="claudhar_home_menu_brightness_description">What the five levels in the menu\'s own settings set this device\'s screens to.</string>
+    <string name="claudhar_home_menu_brightness_20">20, 40, 60, 80, 100%</string>
+    <string name="claudhar_home_menu_brightness_25">Minimum, 25, 50, 75, 100%</string>
     <string name="claudhar_home_menu_resolution">HOME Menu Internal Resolution</string>
     <string name="claudhar_home_menu_resolution_description">The resolution the 3DS HOME Menu is drawn at. Games keep theirs.</string>
     <string name="claudhar_home_menu_filter">HOME Menu Texture Filter</string>
@@ -419,6 +425,18 @@
     <string name="claudhar_home_menu_scaling_description">Whether the 3DS HOME Menu is shown at a whole multiple of the 3DS\'s size. Off, it fills more of the screen. Games keep theirs.</string>
     <string name="claudhar_home_menu_wide_top">HOME Menu 16:9 Top Screen</string>
     <string name="claudhar_home_menu_wide_top_description">Fills a 16:9 display with the 3DS HOME Menu\'s top screen, without stretching what is on it. Turns integer scaling off for the menu, unless HOME Menu Integer Scaling is On. Games keep their shape.</string>
+    <string name="claudhar_home_menu_pause">HOME Pauses the Game</string>
+    <string name="claudhar_home_menu_pause_description">In a game started from the 3DS HOME Menu, the HOME button pauses the game and opens the menu beside it, as on a 3DS. Off, it closes the game and starts the menu.</string>
+    <string name="claudhar_home_menu_auto_state">Save State on HOME</string>
+    <string name="claudhar_home_menu_auto_state_description">Saves a state each time HOME pauses a game, in a slot of its own. If the game closes or crashes, its next start offers to go on from there. Your own save states are not touched.</string>
+    <string name="claudhar_home_menu_kept">This game can\'t be paused right now.</string>
+    <string name="claudhar_home_menu_failed">The HOME Menu did not open beside the game, so it starts on its own.</string>
+    <string name="claudhar_home_menu_picture">Screenshot saved to Pictures/Claudhar</string>
+    <string name="claudhar_home_menu_picture_failed">The screenshot could not be saved to this device.</string>
+    <string name="claudhar_home_state_title">Go on where you left off?</string>
+    <string name="claudhar_home_state_message">HOME was pressed in %1$s on %2$s, and Claudhar saved a state then. Anything done in the game after that is not in it.</string>
+    <string name="claudhar_home_state_resume">Resume</string>
+    <string name="claudhar_home_state_fresh">Start fresh</string>
     <string name="claudhar_home_menu_fill_bottom">HOME Menu Fills the Bottom Display (Experimental)</string>
     <string name="claudhar_home_menu_fill_bottom_description">On a bottom display that is higher than the 3DS\'s, such as the AYN Thor\'s, the menu\'s upper and lower bars go to the display\'s edges, with the icons in the middle. Touch follows. Games keep their shape.</string>
     <string name="claudhar_home_menu_follow">Same as the general setting</string>

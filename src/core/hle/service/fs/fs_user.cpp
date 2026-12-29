@@ -1238,11 +1238,25 @@ void FS_USER::UnknownSaveData0x870(Kernel::HLERequestContext& ctx) {
     if (u64 title_id{}; archive_id == ArchiveIdCode::OtherSaveDataGeneral &&
                         path.size() == sizeof(u32) + sizeof(title_id)) {
         std::memcpy(&title_id, path.data() + sizeof(u32), sizeof(title_id));
-        Claudhar::HomeMenu::GetSession().NoteSaveDataCommand(title_id);
+        Claudhar::HomeMenu::GetSession().NoteSaveData(title_id);
     }
 
     IPC::RequestBuilder rb = rp.MakeBuilder(1, 0);
     rb.Push(ResultSuccess);
+}
+
+void FS_USER::GetSdmcCtrRootPath(Kernel::HLERequestContext& ctx) {
+    IPC::RequestParser rp(ctx);
+    [[maybe_unused]] const u32 size = rp.Pop<u32>();
+    auto& buffer = rp.PopMappedBuffer();
+
+    Claudhar::HomeMenu::GetSession().OpenSaveData();
+
+    // The path is left as it is, as when the command was not known: the menu then finds no backups
+    LOG_WARNING(Service_FS, "(STUBBED) called");
+    IPC::RequestBuilder rb = rp.MakeBuilder(1, 2);
+    rb.Push(ResultSuccess);
+    rb.PushMappedBuffer(buffer);
 }
 
 void FS_USER::GetProductInfo(Kernel::HLERequestContext& ctx) {
@@ -1905,7 +1919,7 @@ FS_USER::FS_USER(Core::System& system)
         {0x0845, &FS_USER::GetFormatInfo, "GetFormatInfo"},
         {0x0846, nullptr, "GetLegacyRomHeader2"},
         {0x0847, nullptr, "FormatCtrCardUserSaveData"},
-        {0x0848, nullptr, "GetSdmcCtrRootPath"},
+        {0x0848, &FS_USER::GetSdmcCtrRootPath, "GetSdmcCtrRootPath"}, // Claudhar
         {0x0849, &FS_USER::GetArchiveResource, "GetArchiveResource"},
         {0x084A, &FS_USER::ExportIntegrityVerificationSeed, "ExportIntegrityVerificationSeed"},
         {0x084B, nullptr, "ImportIntegrityVerificationSeed"},

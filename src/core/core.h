@@ -1,6 +1,7 @@
 // Copyright 2014-2026 Citra Emulator Project / Azahar Emulator Project
 // Licensed under GPLv3 or any later version
 // Refer to the LICENSE.txt file included.
+// Modified by the Claudhar Project in 2026; changes are marked "Claudhar:".
 
 #pragma once
 
@@ -423,6 +424,9 @@ public:
     }
     /// Looks for the custom textures of the title, if they are in use
     void FindCustomTextures();
+    /// Claudhar: notes in the console's play history that this program starts. Called by Load on
+    /// the emulation thread; writes a small file.
+    void NotePlayStart(u64 program_id);
 
     [[nodiscard]] bool HasMicPermission() {
         return !mic_permission_func || mic_permission_granted ||
@@ -437,6 +441,11 @@ public:
 
     SaveStateStatus GetSaveStateStatus() {
         return save_state_status;
+    }
+
+    /// Claudhar: whether a state is still to be saved or loaded. Emulation thread.
+    bool IsSaveStatePending() const {
+        return save_state_request_status != SaveStateStatus::NONE || has_pending_signal;
     }
 
     void SaveState(u32 slot) const;

@@ -200,6 +200,17 @@ enum class BooleanSetting(
         CitraSettings.SECTION_RENDERER,
         false
     ),
+    // Claudhar: what HOME does in a game started from the 3DS HOME Menu
+    HOME_MENU_PAUSE(
+        SettingKeys.claudhar_home_menu_pause(),
+        CitraSettings.SECTION_RENDERER,
+        true
+    ),
+    HOME_MENU_AUTO_STATE(
+        SettingKeys.claudhar_home_menu_auto_state(),
+        CitraSettings.SECTION_RENDERER,
+        true
+    ),
     HOME_MENU_FILL_BOTTOM(
         SettingKeys.claudhar_home_menu_fill_bottom(),
         CitraSettings.SECTION_RENDERER,

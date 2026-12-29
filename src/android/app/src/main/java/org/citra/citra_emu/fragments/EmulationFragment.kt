@@ -168,6 +168,7 @@ class EmulationFragment :
         val insertedCartridge = preferences.getString("insertedCartridge", "")
         NativeLibrary.setInsertedCartridge(insertedCartridge ?: "")
         HomeMenu.insertLastPlayed(requireContext(), game) // Claudhar: for the menu's next start
+        HomeMenu.startsFromMenu = (requireActivity() as EmulationActivity).isFromHomeMenu
 
         Log.info("[EmulationFragment] Starting application " + launchPath)
 
@@ -454,7 +455,9 @@ class EmulationFragment :
                         .setMessage(R.string.emulation_close_game_message)
                         .setPositiveButton(android.R.string.ok) { _: DialogInterface?, _: Int ->
                             // Claudhar: the 3DS HOME Menu gets the time to save first
-                            if (HomeMenu.isMenu(game.path)) {
+                            if (HomeMenu.isMenu(game.path) ||
+                                HomeMenu.beside == HomeMenu.Beside.GAME_CLOSED
+                            ) {
                                 shutDownHomeMenu()
                             } else {
                                 EmulationLifecycleUtil.closeGame()

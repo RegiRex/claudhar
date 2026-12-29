@@ -16,8 +16,11 @@
 #include "audio_core/dsp_interface.h"
 #include "audio_core/hle/hle.h"
 #include "audio_core/lle/lle.h"
+#include "claudhar/home_menu/home_menu_session.h"
+#include "claudhar/play_history/play_history.h"
 #include "common/arch.h"
 #include "common/archives.h"
+#include "common/file_util.h"
 #include "common/hitch_tracker.h"
 #include "common/logging/log.h"
 #include "common/scope_exit.h"
@@ -78,6 +81,7 @@
 #include "core/loader/loader.h"
 #include "core/movie.h"
 #include "core/savestate.h"
+#include "core/system_titles.h"
 #ifdef ENABLE_SCRIPTING
 #include "core/rpc/server.h"
 #endif
@@ -332,6 +336,8 @@ System::ResultStatus System::RunLoop(bool tight_loop) {
         try {
             System::LoadState(slot, allow_risky);
             LOG_INFO(Core, "Load completed");
+            // Claudhar: a state of the game, so the HOME Menu that was open beside it is not
+            Claudhar::HomeMenu::GetSession().ReturnToGame();
         } catch (const std::exception& e) {
             LOG_ERROR(Core, "Error loading: {}", e.what());
             status_details = e.what();
@@ -892,6 +898,9 @@ System::ResultStatus System::Load(Frontend::EmuWindow& emu_window, const std::st
         FindCustomTextures();
     }
 
+    // Claudhar: the console's play history, for the Activity Log
+    NotePlayStart(program_id);
+
     status = ResultStatus::Success;
     m_emu_window = &emu_window;
     m_secondary_window = secondary_window;
@@ -901,6 +910,19 @@ System::ResultStatus System::Load(Frontend::EmuWindow& emu_window, const std::st
     [[maybe_unused]] const PerfStats::Results result = GetAndResetPerfStats();
     perf_stats->BeginSystemFrame();
     return status;
+}
+
+void System::NotePlayStart(u64 program_id) {
+    if (program_id == 0) {
+        return; // Homebrew without a title ID
+    }
+    bool is_home_menu = false;
+    for (u32 region = 0; region < 7; ++region) {
+        is_home_menu |= GetHomeMenuTitleId(region) == program_id;
+    }
+    auto& history = Claudhar::PlayHistory::GetLog();
+    history.Open(FileUtil::GetUserPath(FileUtil::UserPath::ConfigDir) + "play_history.dat");
+    history.Start(program_id, is_home_menu, Claudhar::PlayHistory::MinutesNow());
 }
 
 void System::FindCustomTextures() {
@@ -1326,6 +1348,8 @@ void System::Shutdown(bool is_deserializing) {
     if (!is_deserializing) {
         state_load_incomplete = false;
         savestate_compat_policy.Reset();
+        // Claudhar: nothing where no program was running
+        Claudhar::PlayHistory::GetLog().PowerOff(Claudhar::PlayHistory::MinutesNow());
     }
 
 #ifdef ENABLE_SCRIPTING

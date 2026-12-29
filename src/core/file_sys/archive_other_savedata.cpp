@@ -1,11 +1,9 @@
 // Copyright 2016-2024 Citra Emulator Project / Azahar Emulator Project
 // Licensed under GPLv2 or any later version
 // Refer to the misc/licenses/gplv2.txt file included.
-// Modified by the Claudhar Project in 2026; changes are marked "Claudhar:".
 
 #include <tuple>
 #include <utility>
-#include "claudhar/home_menu/home_menu_session.h"
 #include "common/archives.h"
 #include "core/file_sys/archive_other_savedata.h"
 #include "core/file_sys/errors.h"
@@ -72,9 +70,6 @@ ResultVal<std::unique_ptr<ArchiveBackend>> ArchiveFactory_OtherSaveDataPermitted
     u64 program_id;
     CASCADE_RESULT(std::tie(media_type, program_id), ParsePathPermitted(path));
 
-    // Claudhar: maybe the HOME Menu's Save-Data Backup button
-    Claudhar::HomeMenu::GetSession().OpenSaveData(program_id);
-
     if (media_type == MediaType::GameCard) {
         LOG_WARNING(Service_FS, "(stubbed) Unimplemented media type GameCard");
         return ResultGamecardNotInserted;
@@ -117,9 +112,6 @@ ResultVal<std::unique_ptr<ArchiveBackend>> ArchiveFactory_OtherSaveDataGeneral::
     u64 program_id;
     CASCADE_RESULT(std::tie(media_type, program_id), ParsePathGeneral(path));
 
-    // Claudhar: maybe the HOME Menu's Save-Data Backup button
-    Claudhar::HomeMenu::GetSession().OpenSaveData(program_id);
-
     if (media_type == MediaType::GameCard) {
         LOG_WARNING(Service_FS, "(stubbed) Unimplemented media type GameCard");
         return ResultGamecardNotInserted;
@@ -152,9 +144,6 @@ ResultVal<ArchiveFormatInfo> ArchiveFactory_OtherSaveDataGeneral::GetFormatInfo(
     MediaType media_type;
     u64 program_id;
     CASCADE_RESULT(std::tie(media_type, program_id), ParsePathGeneral(path));
-
-    // Claudhar: maybe the HOME Menu's Save-Data Backup button
-    Claudhar::HomeMenu::GetSession().OpenSaveData(program_id);
 
     if (media_type == MediaType::GameCard) {
         LOG_WARNING(Service_FS, "(stubbed) Unimplemented media type GameCard");

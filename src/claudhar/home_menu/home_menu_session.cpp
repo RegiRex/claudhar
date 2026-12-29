@@ -66,7 +66,7 @@ void Session::Reset() {
     state = State::Menu;
     state_ticks = 0;
     fast_start_ticks = FAST_START_TICKS;
-    quiet_ticks = 0;
+    save_ticks = 0;
     page_closed = false;
     shut_down = false;
     waking = false;
@@ -83,14 +83,144 @@ void Session::Start(std::map<u64, std::string> titles, OpenCallback callback) {
     }
     open = std::move(callback);
     Reset();
+    beside_game = false;
+    has_game = false;
+    pause_requested = false;
     active.store(true, std::memory_order_release);
     LOG_INFO(Frontend, "Claudhar: HOME Menu started with {} library games", library.size());
+}
+
+void Session::PrepareForGame(std::map<u64, std::string> titles, OpenCallback callback) {
+    Stop();
+    std::scoped_lock lock{mutex};
+    library = std::move(titles);
+    if (library.size() > MAX_TITLES) {
+        library.erase(std::next(library.begin(), MAX_TITLES), library.end());
+    }
+    open = std::move(callback);
+    beside_game = true;
+    has_game = true;
+}
+
+void Session::RequestPause() {
+    std::scoped_lock lock{mutex};
+    if (has_game && !active) {
+        pause_requested = true;
+    }
+}
+
+void Session::GameLeft(bool loaded_now) {
+    OpenCallback callback;
+    {
+        std::scoped_lock lock{mutex};
+        if (!has_game) {
+            return;
+        }
+        active = true;
+        pause_requested = false;
+        state = State::Opening;
+        state_ticks = 0;
+        waking = true;
+        if (loaded_now) {
+            // As when the menu is started alone, its loading runs without the speed limit
+            fast_start_ticks = FAST_START_TICKS;
+            Settings::claudhar_fast_start = true;
+        }
+        callback = open;
+    }
+    LOG_INFO(Frontend, "Claudhar: game paused, HOME Menu {} beside it",
+             loaded_now ? "loads" : "comes back");
+    if (callback) {
+        callback(Page::GamePaused, 0, {});
+    }
+}
+
+void Session::LeaveToGame(std::unique_lock<std::mutex>& lock, Page page) {
+    active = false;
+    waking = false;
+    page_closed = false;
+    state = State::Menu;
+    fast_start_ticks = 0;
+    Settings::claudhar_fast_start = false;
+    const OpenCallback callback = open;
+    lock.unlock();
+    LOG_INFO(Frontend, "Claudhar: HOME Menu beside the game ends as page {}",
+             static_cast<int>(page));
+    if (callback) {
+        callback(page, 0, {});
+    }
+}
+
+void Session::ReturnToGame() {
+    std::unique_lock lock{mutex};
+    if (has_game && active) {
+        LeaveToGame(lock, Page::GameResumed);
+    }
+}
+
+void Session::GameEnded() {
+    OpenCallback callback;
+    {
+        std::scoped_lock lock{mutex};
+        if (!has_game) {
+            return;
+        }
+        has_game = false;
+        pause_requested = false;
+        if (!active) { // It ended by itself, with the menu asleep since an earlier pause
+            active = true;
+            state = State::Waking;
+            state_ticks = 0;
+            waking = true;
+        }
+        callback = open;
+    }
+    LOG_INFO(Frontend, "Claudhar: the game beside the HOME Menu has ended");
+    if (callback) {
+        callback(Page::GameClosed, 0, {});
+    }
+}
+
+bool Session::ConsoleReset() {
+    OpenCallback callback;
+    {
+        std::scoped_lock lock{mutex};
+        if (!beside_game || !open) {
+            return false;
+        }
+        callback = open;
+    }
+    LOG_INFO(Frontend, "Claudhar: the program restarts the console, back to the HOME Menu");
+    callback(Page::ConsoleReset, 0, {});
+    return true;
+}
+
+void Session::NoteWritten(const std::string& path) {
+    if (!IsActive()) {
+        return;
+    }
+    LOG_INFO(Frontend, "Claudhar: HOME Menu writes \"{}\"", path);
+    if (path.find("/DCIM/") == std::string::npos) {
+        return;
+    }
+    std::unique_lock lock{mutex};
+    // The one before, if the next comes at once: both screens may be saved one by one
+    const std::string before = path == picture ? std::string{} : std::exchange(picture, path);
+    picture_ticks = PICTURE_TICKS;
+    if (const OpenCallback callback = open; callback && !before.empty()) {
+        lock.unlock();
+        callback(Page::Picture, 0, before);
+    }
 }
 
 void Session::Stop() {
     std::scoped_lock lock{mutex};
     active = false;
     waking = false;
+    pause_requested = false;
+    beside_game = false;
+    has_game = false;
+    picture.clear();
     library.clear();
     open = nullptr;
     state = State::Menu;
@@ -204,39 +334,37 @@ void Session::SetBrightness(u32 level) {
     }
 }
 
-void Session::NoteRead(u64 title_id) {
+void Session::NoteSaveData(u64 title_id) {
     if (!FindTitle(title_id)) {
         return;
     }
+    LOG_INFO(Frontend, "Claudhar: HOME Menu sends 0x0870 for library game {:016X}", title_id);
     std::scoped_lock lock{mutex};
-    quiet_ticks = SAVE_DATA_TICKS;
+    save_title = title_id;
+    save_ticks = SAVE_DATA_TICKS;
 }
 
-void Session::OpenSaveData(u64 title_id) {
-    const auto path = FindTitle(title_id);
-    if (!path) {
-        return;
-    }
+void Session::OpenSaveData() {
     OpenCallback callback;
+    u64 title_id{};
+    std::string path;
     {
         std::scoped_lock lock{mutex};
-        const bool taken = state == State::Menu && fast_start_ticks == 0 && quiet_ticks == 0;
-        LOG_INFO(Frontend, "Claudhar: HOME Menu opens the save data of library game {:016X}{}",
-                 title_id, taken ? ", its pop-up menu is shown" : "");
-        if (!taken) {
+        if (!active || state != State::Menu || std::exchange(save_ticks, 0) == 0) {
             return;
         }
-        quiet_ticks = SAVE_DATA_TICKS;
+        title_id = save_title;
+        const auto found = library.find(title_id);
+        if (found == library.end()) {
+            return;
+        }
+        path = found->second;
         callback = open;
     }
+    LOG_INFO(Frontend, "Claudhar: HOME Menu's Save-Data Backup shows the pop-up menu of {:016X}",
+             title_id);
     if (callback) {
-        callback(Page::GameOptions, title_id, *path);
-    }
-}
-
-void Session::NoteSaveDataCommand(u64 title_id) const {
-    if (FindTitle(title_id)) {
-        LOG_INFO(Frontend, "Claudhar: HOME Menu sends 0x0870 for library game {:016X}", title_id);
+        callback(Page::GameOptions, title_id, path);
     }
 }
 
@@ -255,28 +383,60 @@ void Session::RequestShutDown() {
     shut_down = true;
 }
 
-Action Session::Tick() {
-    if (!IsActive()) {
+Action Session::Tick(bool saving) {
+    if (!NeedsTick()) {
         return Action::None;
     }
     std::unique_lock lock{mutex};
+    if (!active) {
+        if (saving || !pause_requested) {
+            return Action::None;
+        }
+        pause_requested = false;
+        active = true;
+        state = State::Pausing;
+        state_ticks = 0;
+        return Action::PauseGame;
+    }
     if (fast_start_ticks != 0 && --fast_start_ticks == 0) {
         Settings::claudhar_fast_start = false;
         LOG_INFO(Frontend, "Claudhar: HOME Menu back at the normal speed");
-        if (const OpenCallback callback = open; callback && state == State::Menu) {
+        if (const OpenCallback callback = open; callback && state == State::Menu && !beside_game) {
             lock.unlock();
             callback(Page::Ready, 0, {});
             lock.lock();
         }
     }
-    if (quiet_ticks != 0) {
-        --quiet_ticks;
+    if (save_ticks != 0) {
+        --save_ticks;
     }
     if (std::exchange(shut_down, false)) {
         return Action::ShutDown;
     }
+    if (!picture.empty() && --picture_ticks == 0) {
+        const std::string path = std::exchange(picture, {});
+        if (const OpenCallback callback = open) {
+            lock.unlock();
+            callback(Page::Picture, 0, path);
+            lock.lock();
+        }
+    }
     ++state_ticks;
     switch (state) {
+    case State::Pausing:
+        if (state_ticks == PAUSE_TICKS) {
+            LOG_WARNING(Frontend, "Claudhar: the game does not let itself be paused");
+            LeaveToGame(lock, Page::GameKept);
+        }
+        return Action::None;
+    case State::Opening:
+        if (!waking) {
+            state = State::Menu;
+        } else if (state_ticks == LOAD_TICKS) {
+            LOG_WARNING(Frontend, "Claudhar: HOME Menu did not open beside the game");
+            LeaveToGame(lock, Page::MenuFailed);
+        }
+        return Action::None;
     case State::Starting:
         return state_ticks == HAND_OVER_TICKS ? Action::HandOver : Action::None;
     case State::Program:
@@ -297,6 +457,10 @@ Action Session::Tick() {
             state = State::Menu;
         } else if (state_ticks == WAKE_TICKS) {
             LOG_WARNING(Frontend, "Claudhar: HOME Menu did not come back, starting it again");
+            if (beside_game) { // The core would start the game again, so the frontend does it
+                LeaveToGame(lock, Page::MenuFailed);
+                return Action::None;
+            }
             Reset();
             return Action::Restart;
         }

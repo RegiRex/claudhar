@@ -591,9 +591,20 @@ private:
     /**
      * Claudhar: command 0x087000C2, which was not implemented and is not documented. The HOME Menu
      * sends it with the path of a title's save data. It answers with success, as the missing
-     * command did, and tells the HOME Menu's session, which logs it. Emulation thread.
+     * command did, and tells the HOME Menu's session. Emulation thread.
      */
     void UnknownSaveData0x870(Kernel::HLERequestContext& ctx);
+
+    /**
+     * Claudhar: FS_User::GetSdmcCtrRootPath, which was not implemented. The HOME Menu asks for it
+     * as its Save-Data Backup button is pressed, and its session is told. Emulation thread.
+     *  Inputs:
+     *      1 : Size of the path's buffer in characters
+     *    2-3 : Buffer for the path, which is left as it is
+     *  Outputs:
+     *      1 : Result of function, 0 on success, otherwise error code
+     */
+    void GetSdmcCtrRootPath(Kernel::HLERequestContext& ctx);
 
     /**
      * FS_User::GetProductInfo service function.

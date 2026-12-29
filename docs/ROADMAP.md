@@ -182,12 +182,16 @@ are put off by the owner.
 While it loads, the speed limit is off, which also shortens the 2.6 s wait for the system
 modules without cutting it.
 
-Next, 0.2.12 (approved by the owner on 2026-12-29, in place of Resume and Start Fresh): HOME
-pauses the game and opens the menu beside it in the same session, as on the console, with the
-menu's own way back into the game; starting another game closes the paused one. Each HOME press
-also saves a state in a slot of its own, never the user's, which is offered at the next start if
-the game was closed or crashed. If games do not stand the pause, freezing both as states is the
-way back.
+In 0.2.12 (approved by the owner on 2026-12-29, in place of Resume and Start Fresh) HOME pauses
+the game and opens the menu beside it in the same emulated system, as on the console, with the
+menu's own way back into the game; starting another game closes the paused one. The applet
+manager already knew how; the session decides when, exchanges the picture settings and gives up
+in a defined way where a game or the menu does not answer. Each HOME press also saves a state in a
+slot of its own, never the user's, which is offered at the next start. The menu's screenshots
+are copied to the device's pictures. Save-Data Backup opens a game's options, a play history is
+kept for the Activity Log (`src/claudhar/play_history/`), and the menu's settings have a page of
+their own. If games do not stand the pause, freezing both as states is
+the way back.
 
 ## Goals set by the owner
 

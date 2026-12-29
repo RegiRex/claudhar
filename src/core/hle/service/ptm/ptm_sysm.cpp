@@ -1,6 +1,7 @@
 // Copyright 2015-2026 Citra Emulator Project / Azahar Emulator Project
 // Licensed under GPLv3 or any later version
 // Refer to the LICENSE.txt file included.
+// Modified by the Claudhar Project in 2026; changes are marked "Claudhar:".
 
 #include "common/archives.h"
 #include "core/hle/service/ptm/ptm_sysm.h"
@@ -47,11 +48,12 @@ PTM_S_Common::PTM_S_Common(std::shared_ptr<Module> ptm, const char* name)
         {0x0804, &PTM_S_Common::SetBatteryEmptyLEDPattern, "SetBatteryEmptyLEDPattern"},
         {0x0805, nullptr, "ClearStepHistory"},
         {0x0806, nullptr, "SetStepHistory"},
-        {0x0807, nullptr, "GetPlayHistory"},
-        {0x0808, nullptr, "GetPlayHistoryStart"},
-        {0x0809, nullptr, "GetPlayHistoryLength"},
-        {0x080A, nullptr, "ClearPlayHistory"},
-        {0x080B, nullptr, "CalcPlayHistoryStart"},
+        // Claudhar: the play history
+        {0x0807, &PTM_S_Common::GetPlayHistory, "GetPlayHistory"},
+        {0x0808, &PTM_S_Common::GetPlayHistoryStart, "GetPlayHistoryStart"},
+        {0x0809, &PTM_S_Common::GetPlayHistoryLength, "GetPlayHistoryLength"},
+        {0x080A, &PTM_S_Common::ClearPlayHistory, "ClearPlayHistory"},
+        {0x080B, &PTM_S_Common::CalcPlayHistoryStart, "CalcPlayHistoryStart"},
         {0x080C, nullptr, "SetUserTime"},
         {0x080D, nullptr, "InvalidateSystemTime"},
         {0x080E, nullptr, "NotifyPlayEvent"},

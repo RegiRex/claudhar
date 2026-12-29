@@ -178,6 +178,24 @@ object NativeLibrary {
     external fun homeMenuStart(titleIds: LongArray, paths: Array<String>)
 
     /**
+     * Claudhar: the next run() is a game started from the 3DS HOME Menu [menuTitleId], which can
+     * open beside it with these library games. Called on run()'s thread.
+     */
+    external fun homeMenuPrepare(titleIds: LongArray, paths: Array<String>, menuTitleId: Long)
+
+    /**
+     * Claudhar: HOME in such a game: saves its state first if [saveState], pauses it and opens the
+     * menu beside it. The outcome comes as a HomeMenu.Page.
+     */
+    external fun homeMenuPauseGame(saveState: Boolean)
+
+    /** Claudhar: the 3DS HOME Menu's picture at [path], or null if it is not whole. IO thread. */
+    external fun homeMenuReadPicture(path: String): ByteArray?
+
+    /** Claudhar: the state saved on HOME in the game [titleId], as an array of one, or null. */
+    external fun getHomeStateInfo(titleId: Long): Array<SaveStateInfo>?
+
+    /**
      * Claudhar: puts the applications [titleIds] of the 3DS HOME Menu into a new folder [name], in
      * its system save [saveId]. Returns 0 when done, 1 when the menu has no layout with them yet,
      * else an error. Called on run()'s thread before the menu starts.

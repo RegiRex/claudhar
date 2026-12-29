@@ -9,6 +9,10 @@
 // of the console's programs. The services (AM, APT, GSP) ask the session and carry out what it
 // answers; the session knows nothing of them. No session is active for any other program, and
 // then every question here is one read of a flag.
+//
+// A game started from the menu has a session too, which waits: once HOME is pressed the game is
+// paused, as on the console, and the menu is loaded beside it into the same emulated system. The
+// session is active from then until the game goes on.
 
 #pragma once
 
@@ -34,9 +38,16 @@ enum class Page : int {
     GpuDrivers = 6,
     GameList = 7,
     AddGames = 8,
-    Brightness = 9,   ///< No page: the brightness was set, to the level in the title ID's place
-    Ready = 10,       ///< No page: the menu has started and is on screen
-    GameOptions = 11, ///< The pop-up menu of a library game, over the menu
+    Brightness = 9,    ///< No page: the brightness was set, to the level in the title ID's place
+    Ready = 10,        ///< No page: the menu has started and is on screen
+    GameOptions = 11,  ///< The pop-up menu of a library game, over the menu
+    GamePaused = 12,   ///< No page: the game is paused and the menu opens beside it
+    GameResumed = 13,  ///< No page: the paused game is in use again
+    GameKept = 14,     ///< No page: the game did not let itself be paused and runs on
+    GameClosed = 15,   ///< No page: the game beside the menu has ended, the menu is in use
+    MenuFailed = 16,   ///< No page: the menu beside the game did not come, or not back
+    Picture = 17,      ///< No page: the menu saved a picture, the file given as the path
+    ConsoleReset = 18, ///< No page: the program restarts the console, which ends in the menu
 };
 
 /// Returns the page a system application's title ID opens: System Settings opens Claudhar's
@@ -61,6 +72,7 @@ enum class Action {
     WakeFromApplet,      ///< Tell the menu that the applet it started has ended
     Restart,             ///< The menu did not come back: start it again
     ShutDown,            ///< Tell the menu that the console shuts down, so that it saves
+    PauseGame,           ///< Tell the running game that HOME was pressed
 };
 
 class Session {
@@ -80,13 +92,52 @@ public:
     /// Ticks the menu loads without the speed limit (5.5 s). On an AYN Thor it was seen to load
     /// for about 6 s of emulated time, 2.6 s of them a wait for the system modules.
     static constexpr u32 FAST_START_TICKS = 330;
-    /// Ticks after a game's picture was read, or its pop-up menu opened, in which its save data
-    /// being opened says nothing (1 s).
-    static constexpr u32 SAVE_DATA_TICKS = 60;
+    /// Ticks in which the Save-Data Backup button's second request follows its first (0.5 s).
+    static constexpr u32 SAVE_DATA_TICKS = 30;
+    /// Ticks a game has to let itself be paused after HOME (3 s).
+    static constexpr u32 PAUSE_TICKS = 180;
+    /// Ticks the menu has to draw something when it is loaded beside a game (20 s).
+    static constexpr u32 LOAD_TICKS = 1200;
+    /// Ticks after the last write to a picture's file in which it is taken for finished (1 s).
+    static constexpr u32 PICTURE_TICKS = 60;
 
     /// Begins a session for the HOME Menu with the library's games, title ID to file. Titles
     /// beyond MAX_TITLES are left out. Called by the frontend before the menu is loaded.
     void Start(std::map<u64, std::string> titles, OpenCallback callback);
+
+    /// Prepares the session of a game that was started from the menu: with these titles and this
+    /// callback the menu opens beside it when RequestPause is called. Until then no session is
+    /// active and the game sees none of it. Called by the frontend before the game is loaded.
+    void PrepareForGame(std::map<u64, std::string> titles, OpenCallback callback);
+
+    /// HOME was pressed in the game. Any thread; Tick begins the pause.
+    void RequestPause();
+
+    /// Whether Tick has anything to do. Any thread.
+    bool NeedsTick() const {
+        return IsActive() || pause_requested.load(std::memory_order_acquire);
+    }
+
+    /// The game is paused, and the menu comes to the front; `loaded_now` if it is only starting.
+    /// Emulation thread.
+    void GameLeft(bool loaded_now);
+
+    /// The menu went back to the paused game, or a state of the game was loaded. Nothing for a
+    /// session without one. Emulation thread.
+    void ReturnToGame();
+
+    /// The game has ended while the menu is loaded, which is in use now. Nothing for a session
+    /// without one. Emulation thread.
+    void GameEnded();
+
+    /// The program restarts the console. With a game that was started from the menu, or the menu
+    /// open beside it, the frontend starts the menu, as a console does; the core would start the
+    /// game again. Returns false for the core to do so. Emulation thread.
+    bool ConsoleReset();
+
+    /// The menu opened this file on the SD card for writing; one of its pictures is shown to the
+    /// frontend once it is finished. Emulation thread.
+    void NoteWritten(const std::string& path);
 
     /// Ends the session, before any other program is loaded. Any thread.
     void Stop();
@@ -123,19 +174,14 @@ public:
     /// while the menu starts, when it only restores what was set before. Emulation thread.
     void SetBrightness(u32 level);
 
-    /// The menu read a library game's name or picture, as it does when the game is selected. Any
-    /// thread.
-    void NoteRead(u64 title_id);
+    /// The menu sent the undocumented file command 0x0870 for a title's save data, the first
+    /// thing its Save-Data Backup button does. Emulation thread.
+    void NoteSaveData(u64 title_id);
 
-    /// The menu opened a title's save data. For a library game that was not just selected this is
-    /// taken for its Save-Data Backup button, and the frontend shows the game's pop-up menu. (What
-    /// the button does first was not seen on a device yet, hence the log lines.) Any thread.
-    void OpenSaveData(u64 title_id);
-
-    /// The menu sent the undocumented file command 0x0870 for a title's save data. It is only
-    /// logged: whether it comes from the Save-Data Backup button or from selecting a game is not
-    /// known, and a pop-up menu at each selection would be worse than none. Emulation thread.
-    void NoteSaveDataCommand(u64 title_id) const;
+    /// The menu asks where backups are kept, which the Save-Data Backup button does about 0.15 s
+    /// after NoteSaveData (seen on an AYN Thor). For a library game the frontend shows the game's
+    /// pop-up menu. Emulation thread.
+    void OpenSaveData();
 
     /// The applet ID of the page that was opened last by OpenApplet. Emulation thread.
     u32 AppletId() const;
@@ -154,8 +200,9 @@ public:
         }
     }
 
-    /// Moves on by one tick and returns what is due. Emulation thread.
-    Action Tick();
+    /// Moves on by one tick and returns what is due. A pause waits while `saving`, so that the
+    /// state saved with it is the game's alone. Emulation thread.
+    Action Tick(bool saving = false);
 
 private:
     enum class State {
@@ -164,12 +211,19 @@ private:
         Program,  ///< The frontend has the program
         Applet,   ///< The frontend shows the page of an applet
         Waking,   ///< The menu was woken and has not drawn yet
+        Pausing,  ///< The game was told of HOME and has not stopped yet
+        Opening,  ///< The game is paused; the menu beside it has not drawn yet
     };
 
     /// Back to a menu that has just started, with a new fast start. Needs the mutex.
     void Reset();
 
+    /// Leaves the paused or running game to itself and tells the frontend `page`. Takes the lock
+    /// of the mutex, which is not held afterwards.
+    void LeaveToGame(std::unique_lock<std::mutex>& lock, Page page);
+
     std::atomic_bool active{};
+    std::atomic_bool pause_requested{};
     std::atomic_bool waking{};
     mutable std::mutex mutex;
     std::map<u64, std::string> library;
@@ -177,7 +231,12 @@ private:
     State state{State::Menu};
     u32 state_ticks{};
     u32 fast_start_ticks{};
-    u32 quiet_ticks{}; ///< What is left of SAVE_DATA_TICKS
+    u64 save_title{};    ///< The library game of NoteSaveData
+    u32 save_ticks{};    ///< What is left of SAVE_DATA_TICKS
+    bool beside_game{};  ///< The program that runs is a game, not the menu
+    bool has_game{};     ///< That game has not ended
+    std::string picture; ///< The picture the menu wrote last, until the frontend has it
+    u32 picture_ticks{}; ///< What is left of PICTURE_TICKS
     bool page_closed{};
     bool shut_down{};
     u32 applet_id{};

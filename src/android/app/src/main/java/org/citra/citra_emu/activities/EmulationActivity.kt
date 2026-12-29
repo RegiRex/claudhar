@@ -13,6 +13,7 @@ import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.os.SystemClock
 import android.view.InputDevice
 import android.view.KeyEvent
 import android.view.MotionEvent
@@ -34,7 +35,9 @@ import androidx.navigation.fragment.NavHostFragment
 import androidx.preference.PreferenceManager
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import org.citra.citra_emu.NativeLibrary
 import org.citra.citra_emu.R
 import org.citra.citra_emu.adapters.GameAdapter
@@ -71,6 +74,8 @@ import org.citra.citra_emu.utils.EmulationMenuSettings
 import org.citra.citra_emu.utils.FileBrowserHelper
 import org.citra.citra_emu.utils.GameHelper
 import org.citra.citra_emu.utils.HomeMenu
+import org.citra.citra_emu.utils.HomeMenuPictures
+import org.citra.citra_emu.utils.HomeState
 import org.citra.citra_emu.utils.Homebrew
 import org.citra.citra_emu.utils.Log
 import org.citra.citra_emu.utils.NetPlayManager
@@ -324,18 +329,22 @@ class EmulationActivity : AppCompatActivity() {
         NativeLibrary.setAutomaticFpsMod(game?.titleId ?: 0L, automatic?.id ?: "")
         val mods = chosen + listOfNotNull(automatic)
         gameHz = 60f * (mods.maxOfOrNull { it.refresh } ?: 1)
-        applyRefreshRate()
+        applyRefreshRate(game?.let { HomeMenu.isMenu(it.path) } == true)
     }
 
     // Claudhar: Fastest Refresh Rate in Turbo. On the UI thread, when the game starts and
     // whenever turbo goes on or off (TurboHelper): the display's fastest mode while turbo is on
-    // with the setting on, otherwise the rate the game uses (gameHz). Android switches the mode
-    // at the window's next layout; the renderer makes its swapchains anew for the new rate.
-    fun applyRefreshRate() {
+    // with the setting on, otherwise the rate the game uses (gameHz). In the 3DS HOME Menu
+    // (`inMenu`) it is the fastest mode as well: Android 13 was seen on an AYN Thor to hand
+    // pictures to both displays at the first one's rate, so that at 60 Hz there a touch on the
+    // second one was answered up to 8 ms later, though that display ran at 120 Hz. Android
+    // switches the mode at the window's next layout; the renderer makes its swapchains anew for
+    // the new rate.
+    fun applyRefreshRate(inMenu: Boolean = HomeMenu.isRunning) {
         val turbo = TurboHelper.isTurboSpeedEnabled() &&
             CitraSettings.activeSettings.get(BooleanSetting.TURBO_REFRESH)
         // (Above every display's rate: the mode nearest to it is the fastest there is)
-        RefreshRateUtil.enforceRefreshRate(this, hz = if (turbo) FASTEST_HZ else gameHz)
+        RefreshRateUtil.enforceRefreshRate(this, hz = if (turbo || inMenu) FASTEST_HZ else gameHz)
     }
 
     // On some devices, the system bars will not disappear on first boot or after some
@@ -368,7 +377,7 @@ class EmulationActivity : AppCompatActivity() {
      * any other closes this screen as before. UI thread.
      */
     fun leaveGame() {
-        if (!isFromHomeMenu || !startHomeMenu()) {
+        if (!isFromHomeMenu || closesApp || !startHomeMenu()) {
             finish()
         }
     }
@@ -384,15 +393,63 @@ class EmulationActivity : AppCompatActivity() {
     }
 
     /**
-     * Claudhar: a press of the HOME button. In a game started in the 3DS HOME Menu it asks before
-     * it goes back there; elsewhere it is the emulated console's, as before (false).
+     * Claudhar: a press of the HOME button. In a game started in the 3DS HOME Menu it saves the
+     * game's state, pauses it and opens the menu beside it, or asks before it closes the game,
+     * where pausing is off. Elsewhere, and in the menu, it is the emulated console's, as before
+     * (false). UI thread.
      */
     fun onHomeButton(): Boolean {
-        if (!isFromHomeMenu) {
+        if (!isFromHomeMenu || HomeMenu.beside != HomeMenu.Beside.NO) {
             return false
         }
-        emulationFragment.confirmReturnToHomeMenu()
+        val settings = CitraSettings.activeSettings
+        if (!settings.getGlobalOrDefault(BooleanSetting.HOME_MENU_PAUSE)) {
+            emulationFragment.confirmReturnToHomeMenu()
+            return true
+        }
+        if (SystemClock.elapsedRealtime() - homePressedAt < HOME_AGAIN_MS) {
+            return true // The first press is still being carried out
+        }
+        homePressedAt = SystemClock.elapsedRealtime()
+        val saveState = settings.getGlobalOrDefault(BooleanSetting.HOME_MENU_AUTO_STATE)
+        if (saveState) {
+            HomeState.saved(this, NativeLibrary.getRunningTitleId())
+        }
+        NativeLibrary.homeMenuPauseGame(saveState)
         return true
+    }
+
+    private var homePressedAt = 0L
+
+    /** Claudhar: what became of a press of HOME, or of the game beside the menu. UI thread. */
+    private fun onHomeMenuBeside(page: HomeMenu.Page) {
+        Log.info("[EmulationActivity] HOME Menu beside the game: $page")
+        HomeMenu.changeBeside(
+            when (page) {
+                HomeMenu.Page.GAME_PAUSED -> HomeMenu.Beside.GAME_PAUSED
+                HomeMenu.Page.GAME_CLOSED -> HomeMenu.Beside.GAME_CLOSED
+                else -> HomeMenu.Beside.NO
+            }
+        )
+        when (page) {
+            HomeMenu.Page.GAME_KEPT -> {
+                homePressedAt = 0L
+                showToast(getString(R.string.claudhar_home_menu_kept))
+                emulationFragment.confirmReturnToHomeMenu()
+                return
+            }
+
+            HomeMenu.Page.MENU_FAILED -> {
+                showToast(getString(R.string.claudhar_home_menu_failed))
+                EmulationLifecycleUtil.closeGame() // Its state was saved; the menu starts alone
+                return
+            }
+
+            else -> homePressedAt = 0L
+        }
+        applyRefreshRate()
+        // The menu's screens may have another shape than the game's
+        NativeLibrary.updateFramebuffer(NativeLibrary.isPortraitMode())
     }
 
     /**
@@ -404,7 +461,7 @@ class EmulationActivity : AppCompatActivity() {
         val page = HomeMenu.Page.fromInt(pageValue) ?: return
         if (page == HomeMenu.Page.GAME) {
             val game = HomeMenu.findGame(titleId, path)
-            runOnUiThread { startGameFromHomeMenu(game) }
+            runOnUiThread { openGameFromHomeMenu(game) }
             return
         }
         if (page == HomeMenu.Page.READY) {
@@ -414,6 +471,23 @@ class EmulationActivity : AppCompatActivity() {
         }
         if (page == HomeMenu.Page.BRIGHTNESS) {
             runOnUiThread { ScreenBrightness.set(this, titleId.toInt()) }
+            return
+        }
+        if (page == HomeMenu.Page.PICTURE) {
+            lifecycleScope.launch {
+                val copied = withContext(Dispatchers.IO) {
+                    HomeMenuPictures.copyToDevice(applicationContext, path)
+                }
+                showToast(
+                    getString(
+                        if (copied) {
+                            R.string.claudhar_home_menu_picture
+                        } else {
+                            R.string.claudhar_home_menu_picture_failed
+                        }
+                    )
+                )
+            }
             return
         }
         runOnUiThread {
@@ -441,25 +515,46 @@ class EmulationActivity : AppCompatActivity() {
                 HomeMenu.Page.GAME_OPTIONS ->
                     HomeMenu.findGame(titleId, path)?.let { showGameOptions(it) }
 
-                HomeMenu.Page.GAME, HomeMenu.Page.BRIGHTNESS, HomeMenu.Page.READY -> {}
+                HomeMenu.Page.GAME_PAUSED, HomeMenu.Page.GAME_RESUMED, HomeMenu.Page.GAME_KEPT,
+                HomeMenu.Page.GAME_CLOSED, HomeMenu.Page.MENU_FAILED -> onHomeMenuBeside(page)
+
+                HomeMenu.Page.CONSOLE_RESET -> EmulationLifecycleUtil.closeGame()
+
+                HomeMenu.Page.GAME, HomeMenu.Page.BRIGHTNESS, HomeMenu.Page.READY,
+                HomeMenu.Page.PICTURE -> {}
             }
         }
     }
 
-    /** Claudhar: starts [game] as the games list does, in place of the 3DS HOME Menu. */
-    private fun startGameFromHomeMenu(game: Game?, slot: Int = GameAdapter.NO_STATE) {
+    /**
+     * Claudhar: the 3DS HOME Menu starts [game], which goes on from the state saved on HOME if the
+     * user wants; the menu is woken if the question is dismissed. UI thread.
+     */
+    private fun openGameFromHomeMenu(game: Game?) {
         if (game == null) {
             Toast.makeText(this, R.string.claudhar_home_menu_game_missing, Toast.LENGTH_LONG)
                 .show()
             NativeLibrary.homeMenuPageClosed()
             return
         }
+        HomeState.ask(
+            this,
+            game,
+            GameAdapter.NO_STATE,
+            cancelled = { NativeLibrary.homeMenuPageClosed() }
+        ) { slot -> startGameFromHomeMenu(game, slot) }
+    }
+
+    /** Claudhar: starts [game] as the games list does, in place of the 3DS HOME Menu. */
+    private fun startGameFromHomeMenu(game: Game, slot: Int) {
         PreferenceManager.getDefaultSharedPreferences(applicationContext).edit()
             .putLong(game.keyLastPlayedTime, System.currentTimeMillis())
             .apply()
         startActivity(
             HomeMenu.launchIntent(this, game)
                 .putExtra(HomeMenu.EXTRA_FROM_MENU, true)
+                // The game that ended beside the menu may be the one picked now
+                .putExtra(HomeMenu.EXTRA_RESTART, HomeMenu.beside != HomeMenu.Beside.NO)
                 .putExtra("loadStateSlot", slot)
         )
     }
@@ -527,9 +622,15 @@ class EmulationActivity : AppCompatActivity() {
 
     /**
      * Claudhar: back from the settings the 3DS HOME Menu opened. The menu starts anew: woken, it
-     * restarts the console itself, which takes twice as long. UI thread.
+     * restarts the console itself, which takes twice as long. Beside a paused game it is woken all
+     * the same, as the game would be lost. UI thread.
      */
     private fun onHomeMenuPageLeft() {
+        if (HomeMenu.openPage != null && HomeMenu.beside == HomeMenu.Beside.GAME_PAUSED) {
+            HomeMenu.openPage = null
+            NativeLibrary.homeMenuPageClosed()
+            return
+        }
         if (HomeMenu.openPage != null && !startHomeMenu()) {
             HomeMenu.openPage = null
             NativeLibrary.homeMenuPageClosed()
@@ -825,6 +926,9 @@ class EmulationActivity : AppCompatActivity() {
         fun isRunning(): Boolean = instance?.isEmulationRunning ?: false
 
         private const val FASTEST_HZ = 10000f
+
+        // Claudhar: how long a press of HOME may take, with saving the state and pausing the game
+        private const val HOME_AGAIN_MS = 6000L
 
         // Claudhar: turbo went on or off (TurboHelper, on any thread): the display's rate follows
         fun onTurboChanged() {

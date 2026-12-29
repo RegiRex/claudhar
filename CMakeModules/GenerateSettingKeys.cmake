@@ -75,6 +75,9 @@ foreach(KEY IN ITEMS
     "claudhar_home_menu_texture_filter" # Claudhar: the HOME Menu's own texture filter, Android
     "claudhar_home_menu_integer_scaling" # Claudhar: the HOME Menu's own integer scaling, Android
     "claudhar_home_menu_wide_top" # Claudhar: the HOME Menu's top screen in 16:9, Android
+    "claudhar_home_menu_pause" # Claudhar: HOME pauses the game beside the menu, Android
+    "claudhar_home_menu_brightness_steps" # Claudhar: what its brightness levels are, Android
+    "claudhar_home_menu_auto_state" # Claudhar: HOME saves a state of its own first, Android
     "claudhar_home_menu_fill_bottom" # Claudhar: its bottom screen over a higher display, Android
     "claudhar_auto_fps_mods" # Claudhar: Automatic Frame-Rate Mods, read by the Android app
     "external_mods"

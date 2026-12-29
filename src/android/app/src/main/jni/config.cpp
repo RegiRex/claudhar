@@ -3,6 +3,8 @@
 // Refer to the LICENSE.txt file included.
 // Modified by the Claudhar Project in 2026; changes are marked "Claudhar:".
 
+#include <algorithm>
+#include <array>
 #include <iomanip>
 #include <memory>
 #include <ranges>
@@ -101,6 +103,18 @@ Type Config::GetSetting(const std::string& group, Settings::Setting<Type, ranged
 
 template <typename Type, bool ranged>
 void Config::ReadSetting(const std::string& group, Settings::Setting<Type, ranged>& setting) {
+    // Claudhar: for the HOME Menu ApplyHomeMenuSettings puts these in use, each once. The general
+    // value in between gave the bottom screen another shape for a moment at every reload.
+    const auto& values = Settings::values;
+    const std::array<const void*, 7> menu_picture{
+        &values.resolution_factor,   &values.bottom_resolution_factor, &values.texture_filter,
+        &values.use_integer_scaling, &values.wide_top_screen,          &values.latency_mode,
+        &values.run_ahead_frames,
+    };
+    if (for_home_menu &&
+        std::ranges::find(menu_picture, static_cast<const void*>(&setting)) != menu_picture.end()) {
+        return;
+    }
     setting = GetSetting(group, setting);
 }
 
@@ -169,7 +183,9 @@ Type Config::GetSettingFromKey(const std::string& group, const std::string& key,
 }
 
 void Config::ReadValues() {
-    Settings::claudhar_spread_bottom = false; // Claudhar: for the HOME Menu only, see below
+    if (!for_home_menu) {
+        Settings::claudhar_spread_bottom = false; // Claudhar: see ApplyHomeMenuSettings
+    }
     // Controls - Always use the default_buttons and default_analogs on the native side, don't
     // actually read the INI file. It is only used by Kotlin, which will correctly dispatch
     // the codes as needed.
@@ -442,6 +458,12 @@ void Config::Reload() {
 }
 
 void Config::LoadPerGameConfig(u64 title_id) {
+    // Claudhar: the 3DS HOME Menu has picture settings of its own, beside its switch
+    for_home_menu = false;
+    for (u32 region = 0; region < 7; ++region) {
+        for_home_menu |= title_id != 0 && Core::GetHomeMenuTitleId(region) == title_id;
+    }
+
     // Determine file name
     std::string name;
     if (title_id != 0) {
@@ -473,12 +495,8 @@ void Config::LoadPerGameConfig(u64 title_id) {
     // Re-apply values so that per-game overrides (if any) take effect immediately.
     ReadValues();
 
-    // Claudhar: the 3DS HOME Menu has picture settings of its own, beside its switch
-    for (u32 region = 0; region < 7; ++region) {
-        if (Core::GetHomeMenuTitleId(region) == title_id) {
-            ApplyHomeMenuSettings();
-            break;
-        }
+    if (for_home_menu) {
+        ApplyHomeMenuSettings(); // Claudhar
     }
 }
 
@@ -492,41 +510,78 @@ void Config::ApplyHomeMenuSettings() {
     const auto has_own = [this](const char* key) {
         return per_game_config && per_game_config->HasValue("Renderer", key);
     };
+    auto& values = Settings::values;
+    Picture picture{
+        .resolution = GetSetting("Renderer", values.resolution_factor),
+        .bottom_resolution = GetSetting("Renderer", values.bottom_resolution_factor),
+        .filter = GetSetting("Renderer", values.texture_filter),
+        .integer_scaling = GetSetting("Renderer", values.use_integer_scaling),
+        .wide_top = GetSetting("Layout", values.wide_top_screen),
+        .spread_bottom = GetSettingFromKey<bool>(
+            "Renderer", Settings::Keys::claudhar_home_menu_fill_bottom, false),
+        .latency_mode = GetSetting("Renderer", values.latency_mode),
+        .run_ahead_frames = GetSetting("Renderer", values.run_ahead_frames),
+    };
     if (const float resolution = GetSettingFromKey<float>(
             "Renderer", Settings::Keys::claudhar_home_menu_resolution, 0.f);
         resolution > 0.f && !has_own(Settings::Keys::resolution_factor)) {
-        Settings::values.resolution_factor = resolution;
+        picture.resolution = resolution;
         if (!has_own(Settings::Keys::bottom_resolution_factor)) {
-            Settings::values.bottom_resolution_factor = 0.f; // The same as the top screen's
+            picture.bottom_resolution = 0.f; // The same as the top screen's
         }
     }
     if (!has_own(Settings::Keys::texture_filter)) {
-        Settings::values.texture_filter = static_cast<Settings::TextureFilter>(
+        picture.filter = static_cast<Settings::TextureFilter>(
             GetSettingFromKey<int>("Renderer", Settings::Keys::claudhar_home_menu_texture_filter,
                                    static_cast<int>(Settings::TextureFilter::xBRZ)));
     }
     const int scaling_choice =
         GetSettingFromKey<int>("Renderer", Settings::Keys::claudhar_home_menu_integer_scaling, 0);
     if (scaling_choice != 0 && !has_own(Settings::Keys::use_integer_scaling)) {
-        Settings::values.use_integer_scaling = scaling_choice == 2;
+        picture.integer_scaling = scaling_choice == 2;
     }
     // Whole multiples of 240 lines have no 16:9 width: they go, unless chosen for the menu
     if (GetSettingFromKey<bool>("Renderer", Settings::Keys::claudhar_home_menu_wide_top, false)) {
-        Settings::values.wide_top_screen = true;
+        picture.wide_top = true;
         if (scaling_choice == 0 && !has_own(Settings::Keys::use_integer_scaling)) {
-            Settings::values.use_integer_scaling = false;
+            picture.integer_scaling = false;
         }
     }
-    Settings::claudhar_spread_bottom =
-        GetSettingFromKey<bool>("Renderer", Settings::Keys::claudhar_home_menu_fill_bottom, false);
     // Run-Ahead is for games: the menu starts and stops programs, and gains little from it
     if (!has_own(Settings::Keys::run_ahead_frames)) {
-        Settings::values.run_ahead_frames = 0;
+        picture.run_ahead_frames = 0;
     }
     // The menu is all touches and taps: the shortest way to the display, unless the menu's own
     // settings say otherwise or a general choice already does
-    if (Settings::values.latency_mode.GetValue() == Settings::LatencyMode::Standard &&
+    if (picture.latency_mode == Settings::LatencyMode::Standard &&
         !has_own(Settings::Keys::latency_mode)) {
-        Settings::values.latency_mode = Settings::LatencyMode::LowLatency;
+        picture.latency_mode = Settings::LatencyMode::LowLatency;
     }
+    picture.Use();
+}
+
+Config::Picture Config::Picture::Current() {
+    const auto& values = Settings::values;
+    return {
+        .resolution = values.resolution_factor.GetValue(),
+        .bottom_resolution = values.bottom_resolution_factor.GetValue(),
+        .filter = values.texture_filter.GetValue(),
+        .integer_scaling = values.use_integer_scaling.GetValue(),
+        .wide_top = values.wide_top_screen.GetValue(),
+        .spread_bottom = Settings::claudhar_spread_bottom,
+        .latency_mode = values.latency_mode.GetValue(),
+        .run_ahead_frames = values.run_ahead_frames.GetValue(),
+    };
+}
+
+void Config::Picture::Use() const {
+    auto& values = Settings::values;
+    values.resolution_factor = resolution;
+    values.bottom_resolution_factor = bottom_resolution;
+    values.texture_filter = filter;
+    values.use_integer_scaling = integer_scaling;
+    values.wide_top_screen = wide_top;
+    Settings::claudhar_spread_bottom = spread_bottom;
+    values.latency_mode = latency_mode;
+    values.run_ahead_frames = run_ahead_frames;
 }

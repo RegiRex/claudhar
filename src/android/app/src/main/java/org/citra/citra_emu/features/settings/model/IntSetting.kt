@@ -50,6 +50,13 @@ enum class IntSetting(
         0
     ),
 
+    // Claudhar: what the 3DS HOME Menu's five brightness levels are, see ScreenBrightness
+    HOME_MENU_BRIGHTNESS_STEPS(
+        SettingKeys.claudhar_home_menu_brightness_steps(),
+        CitraSettings.SECTION_RENDERER,
+        0
+    ),
+
     // In quarters as well: 0 for the top screen's (RESOLUTION_FACTOR)
     BOTTOM_RESOLUTION_FACTOR(
         SettingKeys.bottom_resolution_factor(),

@@ -1,9 +1,11 @@
 // Copyright 2015-2026 Citra Emulator Project / Azahar Emulator Project
 // Licensed under GPLv3 or any later version
 // Refer to the LICENSE.txt file included.
+// Modified by the Claudhar Project in 2026; changes are marked "Claudhar:".
 
 #include <boost/serialization/shared_ptr.hpp>
 #include <boost/serialization/vector.hpp>
+#include "claudhar/home_menu/home_menu_session.h"
 #include "common/archives.h"
 #include "common/common_paths.h"
 #include "common/file_util.h"
@@ -102,6 +104,16 @@ void Module::NSInterface::ShutdownAsync(Kernel::HLERequestContext& ctx) {
     rb.Push(ResultSuccess);
 }
 
+/// Claudhar: restarts the console, which leads to the 3DS HOME Menu where the program was started
+/// from there (Anemone3DS does so after it set a theme). Emulation thread.
+static void RestartConsole(Core::System& system) {
+    if (system.IsRunAheadSpeculating()) {
+        system.NoteRunAheadSpeculationAbort();
+    } else if (!Claudhar::HomeMenu::GetSession().ConsoleReset()) {
+        system.RequestReset();
+    }
+}
+
 void Module::NSInterface::RebootSystem(Kernel::HLERequestContext& ctx) {
     IPC::RequestParser rp(ctx);
     const auto launch_title = rp.Pop<u8>() != 0;
@@ -118,7 +130,7 @@ void Module::NSInterface::RebootSystem(Kernel::HLERequestContext& ctx) {
         NS::RebootToTitle(apt->system, media_type, title_id,
                           static_cast<Kernel::MemoryMode>(mem_type));
     } else {
-        apt->system.RequestReset();
+        RestartConsole(apt->system);
     }
 
     IPC::RequestBuilder rb = rp.MakeBuilder(1, 0);
@@ -130,7 +142,7 @@ void Module::NSInterface::RebootSystemClean(Kernel::HLERequestContext& ctx) {
 
     LOG_INFO(Service_APT, "called");
 
-    apt->system.RequestReset();
+    RestartConsole(apt->system);
 
     IPC::RequestBuilder rb = rp.MakeBuilder(1, 0);
     rb.Push(ResultSuccess);
@@ -1493,7 +1505,7 @@ void Module::APTInterface::HardwareResetAsync(Kernel::HLERequestContext& ctx) {
 
     LOG_WARNING(Service_APT, "called");
 
-    apt->system.RequestReset();
+    RestartConsole(apt->system);
 
     IPC::RequestBuilder rb = rp.MakeBuilder(1, 0);
     rb.Push(ResultSuccess);

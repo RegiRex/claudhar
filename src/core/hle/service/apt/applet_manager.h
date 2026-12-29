@@ -555,6 +555,8 @@ private:
     std::atomic<bool> is_device_reload_pending{true};
     std::unique_ptr<Input::ButtonDevice> home_button;
     std::unique_ptr<Input::ButtonDevice> power_button;
+    /// Claudhar: from PrepareToJumpToHomeMenu to JumpToHomeMenu: the menu was not loaded before
+    bool home_menu_loaded_now = false;
     bool last_home_button_state = false;
     bool last_power_button_state = false;
 

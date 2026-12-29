@@ -248,17 +248,115 @@ TEST_CASE("HOME Menu: a game's save data opened by its button shows its pop-up m
             session.Tick();
         }
     };
-    session.OpenSaveData(GAME); // As the menu starts
     tick(Session::FAST_START_TICKS);
-    session.NoteRead(GAME); // As the game is selected
-    session.OpenSaveData(GAME);
+    session.OpenSaveData();             // Without the button's first request
+    session.NoteSaveData(GAME + 0x100); // Not of the library
+    session.OpenSaveData();
+    session.NoteSaveData(GAME); // The second request came too late to belong to it
+    tick(Session::SAVE_DATA_TICKS);
+    session.OpenSaveData();
     REQUIRE(opened.empty());
 
-    tick(Session::SAVE_DATA_TICKS);
-    session.OpenSaveData(GAME + 0x100); // Not of the library
-    REQUIRE(opened.empty());
-    session.OpenSaveData(GAME);
-    session.OpenSaveData(GAME); // The menu may open it more than once
+    session.NoteSaveData(GAME);
+    tick(Session::SAVE_DATA_TICKS / 2);
+    session.OpenSaveData();
+    session.OpenSaveData(); // Once for each press
     REQUIRE(opened == std::vector<Opened>{{Page::GameOptions, GAME, "/games/game.cci"}});
+    session.Stop();
+}
+
+TEST_CASE("HOME Menu opens beside a game that HOME pauses", "[core][home_menu]") {
+    std::vector<Opened> opened;
+    Session session;
+    session.PrepareForGame({{GAME, "/games/game.cci"}},
+                           [&](Page page, u64 title, const std::string& path) {
+                               opened.push_back({page, title, path});
+                           });
+    const auto last = [&opened] { return opened.empty() ? Page::None : opened.back().page; };
+    u32 ticks{};
+
+    // The game sees nothing of it, and its own starts are not taken over
+    REQUIRE_FALSE(session.IsActive());
+    REQUIRE_FALSE(session.NeedsTick());
+    REQUIRE_FALSE(session.FindTitle(GAME));
+
+    // HOME waits for the state that is saved first
+    session.RequestPause();
+    REQUIRE(session.Tick(true) == Action::None);
+    REQUIRE(session.Tick() == Action::PauseGame);
+    REQUIRE(session.FindTitle(GAME));
+
+    SECTION("the game does not stop") {
+        REQUIRE(TickUntilDue(session, 1000, ticks) == Action::None);
+        REQUIRE(opened == std::vector<Opened>{{Page::GameKept, 0, ""}});
+        REQUIRE_FALSE(session.IsActive());
+        session.RequestPause();
+        REQUIRE(session.Tick() == Action::PauseGame);
+    }
+    SECTION("the menu never draws") {
+        session.GameLeft(true);
+        REQUIRE(Settings::claudhar_fast_start);
+        REQUIRE(TickUntilDue(session, 5000, ticks) == Action::None);
+        REQUIRE(last() == Page::MenuFailed);
+        REQUIRE_FALSE(session.IsActive());
+        REQUIRE_FALSE(Settings::claudhar_fast_start);
+    }
+    SECTION("the menu goes back to the game, and is opened again") {
+        session.GameLeft(true);
+        session.NoteDrawing();
+        REQUIRE(TickUntilDue(session, 5000, ticks) == Action::None);
+        REQUIRE(opened == std::vector<Opened>{{Page::GamePaused, 0, ""}}); // And no Page::Ready
+        session.RequestPause();                                            // Not in the menu
+        session.ReturnToGame();
+        REQUIRE(last() == Page::GameResumed);
+        REQUIRE_FALSE(session.NeedsTick());
+        session.RequestPause();
+        REQUIRE(session.Tick() == Action::PauseGame);
+        session.GameLeft(false);
+        REQUIRE_FALSE(Settings::claudhar_fast_start);
+        REQUIRE(last() == Page::GamePaused);
+    }
+    SECTION("the game is closed and another one started") {
+        session.GameLeft(true);
+        session.NoteDrawing();
+        session.Tick();
+        session.GameEnded();
+        REQUIRE(last() == Page::GameClosed);
+        REQUIRE(session.IsActive());
+        session.ReturnToGame(); // There is none
+        REQUIRE(last() == Page::GameClosed);
+        session.BeginProgram(GAME, "/games/game.cci");
+        REQUIRE(session.HandOver());
+        REQUIRE(opened.back() == Opened{Page::Game, GAME, "/games/game.cci"});
+    }
+    SECTION("the menu's screenshots reach the frontend when they are finished") {
+        session.GameLeft(true);
+        session.NoteDrawing();
+        session.NoteWritten("/sdmc/Nintendo 3DS/a");
+        session.NoteWritten("/sdmc/DCIM/100NIN03/HNI_0001.JPG");
+        session.NoteWritten("/sdmc/DCIM/100NIN03/HNI_0001.JPG");
+        REQUIRE(last() == Page::GamePaused);
+        session.NoteWritten("/sdmc/DCIM/100NIN03/HNI_0002.JPG");
+        REQUIRE(opened.back() == Opened{Page::Picture, 0, "/sdmc/DCIM/100NIN03/HNI_0001.JPG"});
+        REQUIRE(TickUntilDue(session, Session::PICTURE_TICKS, ticks) == Action::None);
+        REQUIRE(opened.back() == Opened{Page::Picture, 0, "/sdmc/DCIM/100NIN03/HNI_0002.JPG"});
+    }
+    session.Stop();
+    REQUIRE_FALSE(session.NeedsTick());
+}
+
+TEST_CASE("HOME Menu comes back when a program started from it restarts the console",
+          "[core][home_menu]") {
+    std::vector<Opened> opened;
+    const auto on_open = [&](Page page, u64 title, const std::string& path) {
+        opened.push_back({page, title, path});
+    };
+    Session session;
+    REQUIRE_FALSE(session.ConsoleReset());
+    session.Start({}, on_open); // The menu itself: the core starts it again
+    REQUIRE_FALSE(session.ConsoleReset());
+    session.PrepareForGame({}, on_open);
+    REQUIRE(session.ConsoleReset());
+    REQUIRE(opened == std::vector<Opened>{{Page::ConsoleReset, 0, ""}});
     session.Stop();
 }

@@ -707,6 +707,10 @@
         <item>9</item>
     </integer-array>
 
+    <string-array name="claudharBrightnessSteps">
+        <item>@string/claudhar_home_menu_brightness_20</item>
+        <item>@string/claudhar_home_menu_brightness_25</item>
+    </string-array>
     <string-array name="claudharFollowOffOn">
         <item>@string/claudhar_home_menu_follow</item>
         <item>@string/claudhar_home_menu_off</item>

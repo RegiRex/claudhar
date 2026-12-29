@@ -1,9 +1,11 @@
 // Copyright 2014-2026 Citra Emulator Project / Azahar Emulator Project
 // Licensed under GPLv2 or any later version
 // Refer to the misc/licenses/gplv2.txt file included.
+// Modified by the Claudhar Project in 2026; changes are marked "Claudhar:".
 
 #include <algorithm>
 #include <memory>
+#include "claudhar/home_menu/home_menu_session.h"
 #include "common/archives.h"
 #include "common/error.h"
 #include "common/file_util.h"
@@ -106,6 +108,11 @@ ResultVal<std::unique_ptr<FileBackend>> SDMCArchive::OpenFileBase(const Path& pa
     if (!file.IsOpen()) {
         LOG_CRITICAL(Service_FS, "Error opening {}: {}", full_path, Common::GetLastErrorMsg());
         return ResultNotFound;
+    }
+
+    if (mode.write_flag) {
+        // Claudhar: the HOME Menu's screenshots, which go to the device's pictures too
+        Claudhar::HomeMenu::GetSession().NoteWritten(full_path);
     }
 
     std::unique_ptr<DelayGenerator> delay_generator = std::make_unique<SDMCDelayGenerator>();

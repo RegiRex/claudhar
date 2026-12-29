@@ -7,6 +7,8 @@
 #include <chrono>
 #include <codecvt>
 #include <map>
+#include <mutex>
+#include <optional>
 #include <thread>
 #include <dlfcn.h>
 
@@ -786,12 +788,47 @@ jstring Java_org_citra_citra_1emu_NativeLibrary_getHomeMenuPath(JNIEnv* env,
     return ToJString(env, "");
 }
 
-// Claudhar: the 3DS HOME Menu runs next as Claudhar's main menu, with these games of the library
-// shown in it as installed titles. Called on the app's emulation thread before run().
-void Java_org_citra_citra_1emu_NativeLibrary_homeMenuStart(JNIEnv* env,
-                                                           [[maybe_unused]] jobject obj,
-                                                           jlongArray j_title_ids,
-                                                           jobjectArray j_paths) {
+// Claudhar: the slot of the state saved when HOME is pressed, past those the user can pick.
+// Shared with HomeState.kt.
+static constexpr jint HOME_STATE_SLOT = 20;
+
+// Claudhar: the picture settings of the 3DS HOME Menu and of the game it is opened beside. The
+// emulation thread exchanges them, the UI thread reads the settings anew after a change.
+static std::mutex beside_mutex;
+static std::optional<Config::Picture> beside_menu; ///< Set while such a game runs
+static std::optional<Config::Picture> beside_game; ///< Set while the menu is open beside it
+
+/// Claudhar: puts the menu's or the game's picture settings in use as the one in front changes.
+/// Emulation thread.
+static void ExchangePictures(bool to_menu) {
+    std::scoped_lock lock{beside_mutex};
+    if (to_menu && beside_menu && !beside_game) {
+        beside_game = Config::Picture::Current();
+        beside_menu->Use();
+    } else if (!to_menu && beside_game) {
+        beside_game->Use();
+        beside_game.reset();
+    }
+}
+
+/// Claudhar: tells the app what the 3DS HOME Menu opened. Emulation thread.
+static void OnHomeMenuOpen(Claudhar::HomeMenu::Page page, u64 title_id, const std::string& path) {
+    using Claudhar::HomeMenu::Page;
+    if (page == Page::GamePaused || page == Page::GameClosed) {
+        ExchangePictures(true);
+    } else if (page == Page::GameResumed || page == Page::MenuFailed) {
+        ExchangePictures(false);
+    }
+    JNIEnv* env = IDCache::GetEnvForThread();
+    const jstring j_path = ToJString(env, path);
+    env->CallStaticVoidMethod(IDCache::GetNativeLibraryClass(), IDCache::GetOnHomeMenuOpen(),
+                              static_cast<jint>(page), static_cast<jlong>(title_id), j_path);
+    env->DeleteLocalRef(j_path);
+}
+
+/// Claudhar: the library's games as the app gives them, title ID to file.
+static std::map<u64, std::string> ToTitles(JNIEnv* env, jlongArray j_title_ids,
+                                           jobjectArray j_paths) {
     std::map<u64, std::string> titles;
     const jsize count = env->GetArrayLength(j_title_ids);
     std::vector<jlong> title_ids(count);
@@ -801,16 +838,69 @@ void Java_org_citra_citra_1emu_NativeLibrary_homeMenuStart(JNIEnv* env,
         titles.emplace(static_cast<u64>(title_ids[i]), GetJString(env, j_path));
         env->DeleteLocalRef(j_path);
     }
-    Claudhar::HomeMenu::GetSession().Start(
-        std::move(titles),
-        [](Claudhar::HomeMenu::Page page, u64 title_id, const std::string& path) {
-            JNIEnv* env = IDCache::GetEnvForThread();
-            const jstring j_path = ToJString(env, path);
-            env->CallStaticVoidMethod(IDCache::GetNativeLibraryClass(),
-                                      IDCache::GetOnHomeMenuOpen(), static_cast<jint>(page),
-                                      static_cast<jlong>(title_id), j_path);
-            env->DeleteLocalRef(j_path);
-        });
+    return titles;
+}
+
+// Claudhar: the 3DS HOME Menu runs next as Claudhar's main menu, with these games of the library
+// shown in it as installed titles. Called on the app's emulation thread before run().
+void Java_org_citra_citra_1emu_NativeLibrary_homeMenuStart(JNIEnv* env,
+                                                           [[maybe_unused]] jobject obj,
+                                                           jlongArray j_title_ids,
+                                                           jobjectArray j_paths) {
+    {
+        std::scoped_lock lock{beside_mutex};
+        beside_menu.reset();
+        beside_game.reset();
+    }
+    Claudhar::HomeMenu::GetSession().Start(ToTitles(env, j_title_ids, j_paths), OnHomeMenuOpen);
+}
+
+// Claudhar: a game started from the 3DS HOME Menu runs next, and the menu with this title ID can
+// open beside it. Called on the app's emulation thread before run(), which reads the game's own
+// settings after the menu's were looked up here.
+void Java_org_citra_citra_1emu_NativeLibrary_homeMenuPrepare(JNIEnv* env,
+                                                             [[maybe_unused]] jobject obj,
+                                                             jlongArray j_title_ids,
+                                                             jobjectArray j_paths,
+                                                             jlong menu_title_id) {
+    {
+        const Config menu_config(static_cast<u64>(menu_title_id));
+        std::scoped_lock lock{beside_mutex};
+        beside_menu = Config::Picture::Current();
+        beside_game.reset();
+    }
+    Claudhar::HomeMenu::GetSession().PrepareForGame(ToTitles(env, j_title_ids, j_paths),
+                                                    OnHomeMenuOpen);
+}
+
+// Claudhar: HOME was pressed in such a game: it is paused and the menu opens beside it, after a
+// state was saved if save_state is set. What came of it arrives in OnHomeMenuOpen. UI thread.
+void Java_org_citra_citra_1emu_NativeLibrary_homeMenuPauseGame([[maybe_unused]] JNIEnv* env,
+                                                               [[maybe_unused]] jobject obj,
+                                                               jboolean save_state) {
+    if (save_state) {
+        Core::System::GetInstance().SendSignal(Core::System::Signal::Save, HOME_STATE_SLOT);
+    }
+    Claudhar::HomeMenu::GetSession().RequestPause();
+}
+
+// Claudhar: a picture the 3DS HOME Menu saved, or null if it cannot be read or is not a whole
+// JPEG. Called on an IO thread of the app.
+jbyteArray Java_org_citra_citra_1emu_NativeLibrary_homeMenuReadPicture(JNIEnv* env,
+                                                                       [[maybe_unused]] jobject obj,
+                                                                       jstring j_path) {
+    std::string data;
+    FileUtil::ReadFileToString(false, GetJString(env, j_path), data);
+    if (data.size() < 4 || !data.starts_with("\xFF\xD8")) {
+        LOG_WARNING(Frontend, "Claudhar: HOME Menu's picture is not a JPEG, {} bytes", data.size());
+        return nullptr;
+    }
+    const auto size = static_cast<jsize>(data.size());
+    const jbyteArray array = env->NewByteArray(size);
+    if (array) {
+        env->SetByteArrayRegion(array, 0, size, reinterpret_cast<const jbyte*>(data.data()));
+    }
+    return array;
 }
 
 // Claudhar: adds a folder with these applications to the 3DS HOME Menu's layout, in the system
@@ -833,6 +923,11 @@ jint Java_org_citra_citra_1emu_NativeLibrary_homeMenuAddFolder(JNIEnv* env,
 // Claudhar: another program runs next. Called on the app's emulation thread before run().
 void Java_org_citra_citra_1emu_NativeLibrary_homeMenuStop([[maybe_unused]] JNIEnv* env,
                                                           [[maybe_unused]] jobject obj) {
+    {
+        std::scoped_lock lock{beside_mutex};
+        beside_menu.reset();
+        beside_game.reset();
+    }
     Claudhar::HomeMenu::GetSession().Stop();
 }
 
@@ -1277,6 +1372,15 @@ void Java_org_citra_citra_1emu_NativeLibrary_reloadSettings([[maybe_unused]] JNI
     }
     Config cfg(program_id);
     // Load game-specific settings overlay (if a game is running)
+    {
+        // Claudhar: the 3DS HOME Menu is open beside the game and keeps its own picture. Its own
+        // settings were looked up as the game started; a change to them counts from the next.
+        std::scoped_lock lock{beside_mutex};
+        if (beside_game) {
+            beside_game = Config::Picture::Current();
+            beside_menu->Use();
+        }
+    }
 
     if (multiplayer) {
         multiplayer->UpdateCredentials();
@@ -1545,6 +1649,19 @@ jobjectArray Java_org_citra_citra_1emu_NativeLibrary_getSavestateInfoForTitle(
     }
     const auto savestates = Core::ListSaveStates(static_cast<u64>(title_id), 0);
     return BuildSavestateInfoArray(env, savestates);
+}
+
+// Claudhar: the state saved when HOME was pressed in this game, as an array of one, or null if
+// there is none that this build can load. Any thread of the app.
+jobjectArray Java_org_citra_citra_1emu_NativeLibrary_getHomeStateInfo(JNIEnv* env,
+                                                                      [[maybe_unused]] jobject obj,
+                                                                      jlong title_id) {
+    const auto info = Core::GetSaveStateInfo(static_cast<u64>(title_id), 0, HOME_STATE_SLOT);
+    if (info.slot != static_cast<u32>(HOME_STATE_SLOT) ||
+        info.status == Core::SaveStateInfo::ValidationStatus::BuildMismatch) {
+        return nullptr;
+    }
+    return BuildSavestateInfoArray(env, {info});
 }
 
 void Java_org_citra_citra_1emu_NativeLibrary_setStartupLoadStateSlot(

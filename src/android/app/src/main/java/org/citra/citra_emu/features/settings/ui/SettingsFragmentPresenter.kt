@@ -117,6 +117,8 @@ class SettingsFragmentPresenter(
 
             MENU_QUICK -> addQuickSettings(sl) // Claudhar
 
+            MENU_HOME -> addHomeMenuSettings(sl) // Claudhar
+
             CitraSettings.SECTION_CORE -> addGeneralSettings(sl)
 
             CitraSettings.SECTION_SYSTEM -> addSystemSettings(sl)
@@ -191,6 +193,20 @@ class SettingsFragmentPresenter(
                     CitraSettings.SECTION_CORE
                 )
             )
+            // Claudhar: for the whole app, so not among one game's settings, and only while the
+            // menu is in use (its switch is in General). The list is made anew on the way back.
+            if (!isPerApp &&
+                editingSettings.getGlobalOrDefault(BooleanSetting.HOME_MENU)
+            ) {
+                add(
+                    SubmenuSetting(
+                        R.string.claudhar_home_menu_settings,
+                        R.string.claudhar_home_menu_settings_description,
+                        R.drawable.ic_home,
+                        MENU_HOME
+                    )
+                )
+            }
             add(
                 SubmenuSetting(
                     R.string.preferences_system,
@@ -349,17 +365,19 @@ class SettingsFragmentPresenter(
         }
     }
 
-    /** Claudhar: the 3DS HOME Menu's switch, and its own picture settings. */
+    /** Claudhar: the 3DS HOME Menu's page, with everything but its switch. Main thread. */
     private fun addHomeMenuSettings(sl: ArrayList<SettingsItem>) {
-        sl.add(HeaderSetting(R.string.claudhar_home_menu))
+        setSectionTitle(R.string.claudhar_home_menu_settings)
         sl.add(
-            SwitchSetting(
+            SingleChoiceSetting(
                 editingSettings,
-                BooleanSetting.HOME_MENU,
-                R.string.claudhar_home_menu,
-                R.string.claudhar_home_menu_description,
-                BooleanSetting.HOME_MENU.key,
-                BooleanSetting.HOME_MENU.defaultValue
+                IntSetting.HOME_MENU_BRIGHTNESS_STEPS,
+                R.string.claudhar_home_menu_brightness,
+                R.string.claudhar_home_menu_brightness_description,
+                R.array.claudharBrightnessSteps,
+                0,
+                IntSetting.HOME_MENU_BRIGHTNESS_STEPS.key,
+                IntSetting.HOME_MENU_BRIGHTNESS_STEPS.defaultValue
             )
         )
         sl.add(
@@ -409,6 +427,26 @@ class SettingsFragmentPresenter(
         sl.add(
             SwitchSetting(
                 editingSettings,
+                BooleanSetting.HOME_MENU_PAUSE,
+                R.string.claudhar_home_menu_pause,
+                R.string.claudhar_home_menu_pause_description,
+                BooleanSetting.HOME_MENU_PAUSE.key,
+                BooleanSetting.HOME_MENU_PAUSE.defaultValue
+            )
+        )
+        sl.add(
+            SwitchSetting(
+                editingSettings,
+                BooleanSetting.HOME_MENU_AUTO_STATE,
+                R.string.claudhar_home_menu_auto_state,
+                R.string.claudhar_home_menu_auto_state_description,
+                BooleanSetting.HOME_MENU_AUTO_STATE.key,
+                BooleanSetting.HOME_MENU_AUTO_STATE.defaultValue
+            )
+        )
+        sl.add(
+            SwitchSetting(
+                editingSettings,
                 BooleanSetting.HOME_MENU_WIDE_TOP,
                 R.string.claudhar_home_menu_wide_top,
                 R.string.claudhar_home_menu_wide_top_description,
@@ -432,8 +470,16 @@ class SettingsFragmentPresenter(
         setSectionTitle(R.string.preferences_general)
         // Claudhar: for the whole app, so not among one game's settings
         if (!isPerApp) {
-            addHomeMenuSettings(sl)
-            sl.add(HeaderSetting(R.string.preferences_general))
+            sl.add(
+                SwitchSetting(
+                    editingSettings,
+                    BooleanSetting.HOME_MENU,
+                    R.string.claudhar_home_menu,
+                    R.string.claudhar_home_menu_description,
+                    BooleanSetting.HOME_MENU.key,
+                    BooleanSetting.HOME_MENU.defaultValue
+                )
+            )
         }
         sl.apply {
             add(
@@ -2737,6 +2783,9 @@ class SettingsFragmentPresenter(
     companion object {
         // Claudhar: the menu tag of the Quick Settings page.
         const val MENU_QUICK = "Claudhar Quick Settings"
+
+        // Claudhar: the menu tag of the 3DS HOME Menu's page.
+        const val MENU_HOME = "Claudhar HOME Menu"
 
         // In quarters, as IntSetting.RESOLUTION_FACTOR: by the screen, and from the console's
         // own resolution up to 18 times that

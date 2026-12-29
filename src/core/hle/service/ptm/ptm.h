@@ -1,6 +1,7 @@
 // Copyright 2015-2026 Citra Emulator Project / Azahar Emulator Project
 // Licensed under GPLv3 or any later version
 // Refer to the LICENSE.txt file included.
+// Modified by the Claudhar Project in 2026; changes are marked "Claudhar:".
 
 #pragma once
 
@@ -116,6 +117,32 @@ public:
          *      1 : Result of function, 0 on success, otherwise error code
          */
         void GetStepHistory(Kernel::HLERequestContext& ctx);
+
+        /**
+         * Claudhar: PTM::GetPlayHistory service function, for the Activity Log
+         *  Inputs:
+         *      1 : Place in the history's ring
+         *      2 : Number of entries
+         *    3-4 : Buffer for the entries, 12 bytes each
+         *  Outputs:
+         *      1 : Result of function, 0 on success, otherwise error code
+         *      2 : Number of entries written (assumed)
+         * This and the next four run on the emulation thread and use Claudhar::PlayHistory.
+         */
+        void GetPlayHistory(Kernel::HLERequestContext& ctx);
+
+        /// Claudhar: PTM::GetPlayHistoryStart, output 2 is the place of the oldest entry
+        void GetPlayHistoryStart(Kernel::HLERequestContext& ctx);
+
+        /// Claudhar: PTM::GetPlayHistoryLength, output 2 is the number of entries
+        void GetPlayHistoryLength(Kernel::HLERequestContext& ctx);
+
+        /// Claudhar: PTM::ClearPlayHistory
+        void ClearPlayHistory(Kernel::HLERequestContext& ctx);
+
+        /// Claudhar: PTM::CalcPlayHistoryStart, input a place and a number of entries, output 2
+        /// the place that many entries on
+        void CalcPlayHistoryStart(Kernel::HLERequestContext& ctx);
 
         /**
          * PTM::GetTotalStepCount service function

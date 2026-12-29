@@ -3,7 +3,9 @@
 // Refer to the LICENSE.txt file included.
 // Modified by the Claudhar Project in 2026; changes are marked "Claudhar:".
 
+#include <utility>
 #include "claudhar/home_menu/home_menu_session.h" // Claudhar
+#include "claudhar/play_history/play_history.h"
 #include "common/archives.h"
 #include "common/file_util.h"
 #include "common/settings.h"
@@ -1012,6 +1014,11 @@ Result AppletManager::OrderToCloseSystemApplet() {
 }
 
 Result AppletManager::PrepareToJumpToHomeMenu() {
+    // Claudhar: loading the menu is not for a frame that Run-Ahead will undo
+    if (system.IsRunAheadSpeculating()) {
+        system.NoteRunAheadSpeculationAbort();
+        return ResultSuccess;
+    }
     if (next_parameter) {
         return {ErrCodes::ParameterPresent, ErrorModule::Applet, ErrorSummary::InvalidState,
                 ErrorLevel::Status};
@@ -1022,7 +1029,17 @@ Result AppletManager::PrepareToJumpToHomeMenu() {
     capture_info.reset();
 
     if (last_jump_to_home_slot == AppletSlot::Application) {
+        // Claudhar: loading the menu sets the CPU's clock for the menu, but the game it is loaded
+        // beside goes on later; and AM lists the library's games only from here on.
+        home_menu_loaded_now = !GetAppletSlot(AppletSlot::HomeMenu)->registered;
+        if (home_menu_loaded_now && Claudhar::HomeMenu::GetSession().IsActive()) {
+            if (const auto am = AM::GetModule(system)) {
+                am->ScanForAllTitles();
+            }
+        }
+        const bool fast_clock = system.Kernel().GetRunning804MHz();
         EnsureHomeMenuLoaded();
+        system.Kernel().SetRunning804MHz(fast_clock);
     }
 
     return ResultSuccess;
@@ -1044,6 +1061,10 @@ Result AppletManager::JumpToHomeMenu(std::shared_ptr<Kernel::Object> object,
             switch (slot_data->attributes.applet_pos) {
             case AppletPos::Application:
                 active_slot = AppletSlot::HomeMenu;
+                // Claudhar: the game is paused, the menu opens beside it
+                Claudhar::HomeMenu::GetSession().GameLeft(
+                    std::exchange(home_menu_loaded_now, false));
+                Claudhar::PlayHistory::GetLog().Suspend(Claudhar::PlayHistory::MinutesNow());
 
                 param.destination_id = AppletId::HomeMenu;
                 param.sender_id = AppletId::Application;
@@ -1099,6 +1120,8 @@ Result AppletManager::PrepareToLeaveHomeMenu() {
 Result AppletManager::LeaveHomeMenu(std::shared_ptr<Kernel::Object> object,
                                     const std::vector<u8>& buffer) {
     active_slot = AppletSlot::Application;
+    Claudhar::HomeMenu::GetSession().ReturnToGame();                             // Claudhar
+    Claudhar::PlayHistory::GetLog().Resume(Claudhar::PlayHistory::MinutesNow()); // Claudhar
 
     SendParameter({
         .sender_id = AppletId::HomeMenu,
@@ -1209,6 +1232,11 @@ Result AppletManager::CloseApplication(std::shared_ptr<Kernel::Object> object,
     application_cancelled = false;
 
     GetAppletSlot(AppletSlot::Application)->Reset();
+    if (GetAppletSlot(AppletSlot::HomeMenu)->registered) {
+        // Claudhar: the menu beside it goes on
+        Claudhar::HomeMenu::GetSession().GameEnded();
+        Claudhar::PlayHistory::GetLog().Close(Claudhar::PlayHistory::MinutesNow());
+    }
 
     if (application_close_target != AppletSlot::Error) {
         // If exiting to the home menu and it is not loaded, exit to game list.
@@ -1865,7 +1893,7 @@ void AppletManager::ButtonUpdateEvent(std::uintptr_t user_data, s64 cycles_late)
 void AppletManager::UpdateHomeMenuSession() {
     auto& session = Claudhar::HomeMenu::GetSession();
     // (Run-Ahead runs a hidden frame again, and what the frontend was told cannot be undone)
-    if (!session.IsActive() || system.IsRunAheadSpeculating()) {
+    if (!session.NeedsTick() || system.IsRunAheadSpeculating()) {
         return;
     }
     const auto wake_menu = [this](AppletId sender) {
@@ -1877,8 +1905,12 @@ void AppletManager::UpdateHomeMenuSession() {
         });
     };
     using Claudhar::HomeMenu::Action;
-    switch (session.Tick()) {
+    switch (session.Tick(system.IsSaveStatePending())) {
     case Action::None:
+        break;
+    case Action::PauseGame:
+        // (A game that ignores it is left running, see Session::PAUSE_TICKS)
+        SendNotification(Notification::HomeButtonSingle);
         break;
     case Action::HandOver:
         session.HandOver();

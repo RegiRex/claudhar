@@ -2,6 +2,7 @@ add_executable(tests
     claudhar/bottom_spread.cpp
     claudhar/home_menu_session.cpp
     claudhar/launcher_layout.cpp
+    claudhar/play_history.cpp
     common/bit_field.cpp
     common/file_util.cpp
     common/param_package.cpp

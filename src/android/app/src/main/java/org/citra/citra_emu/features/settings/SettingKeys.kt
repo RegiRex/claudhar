@@ -90,6 +90,9 @@ object SettingKeys {
     external fun claudhar_home_menu_integer_scaling(): String
     external fun claudhar_home_menu_wide_top(): String
     external fun claudhar_home_menu_fill_bottom(): String
+    external fun claudhar_home_menu_pause(): String
+    external fun claudhar_home_menu_auto_state(): String
+    external fun claudhar_home_menu_brightness_steps(): String
 
     // Claudhar: Automatic Frame-Rate Mods
     external fun claudhar_auto_fps_mods(): String

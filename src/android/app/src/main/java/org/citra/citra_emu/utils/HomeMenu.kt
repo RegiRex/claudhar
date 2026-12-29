@@ -41,7 +41,20 @@ object HomeMenu {
         READY(10),
 
         /** The pop-up menu of the game with the title ID, over the menu */
-        GAME_OPTIONS(11);
+        GAME_OPTIONS(11),
+
+        // Not pages: what became of a press of HOME in a game, see Claudhar::HomeMenu::Page
+        GAME_PAUSED(12),
+        GAME_RESUMED(13),
+        GAME_KEPT(14),
+        GAME_CLOSED(15),
+        MENU_FAILED(16),
+
+        /** Not a page: the menu saved a screenshot, at the path given */
+        PICTURE(17),
+
+        /** Not a page: the program restarts the console, which leads back to the menu */
+        CONSOLE_RESET(18);
 
         companion object {
             fun fromInt(value: Int): Page? = entries.find { it.value == value }
@@ -93,6 +106,33 @@ object HomeMenu {
     // The kinds of title the menu lists as games: applications and demos
     private const val TITLE_HIGH_APPLICATION = 0x00040000L
     private const val TITLE_HIGH_DEMO = 0x00040002L
+
+    /** Whether the menu is open beside a game started from it. */
+    enum class Beside {
+        /** It is not: the game is in use, or the menu runs alone */
+        NO,
+
+        /** The game is paused behind it */
+        GAME_PAUSED,
+
+        /** The game has ended, and the menu goes on in its place */
+        GAME_CLOSED
+    }
+
+    /** See [Beside]. Set on the UI thread, and by [prepareRun] before the core runs. */
+    @Volatile
+    var beside = Beside.NO
+        private set
+
+    /** The program that starts was started from the menu. Set on the UI thread before it runs. */
+    @Volatile
+    var startsFromMenu = false
+
+    /** The menu came to the front beside the game, or left it again. UI thread. */
+    fun changeBeside(now: Beside) {
+        beside = now
+        isRunning = now != Beside.NO
+    }
 
     /** The settings page opened over the menu, over a turn of the screen too. UI thread. */
     var openPage: Page? = null
@@ -166,9 +206,26 @@ object HomeMenu {
      * after the app opens, those of its last scan, as a new one can take seconds.
      */
     fun prepareRun(path: String) {
+        beside = Beside.NO
         isRunning = isMenu(path)
         if (!isRunning) {
-            NativeLibrary.homeMenuStop()
+            val menu = if (startsFromMenu &&
+                CitraSettings.activeSettings.getGlobalOrDefault(BooleanSetting.HOME_MENU_PAUSE)
+            ) {
+                game()
+            } else {
+                null
+            }
+            if (menu == null) {
+                NativeLibrary.homeMenuStop()
+                return
+            }
+            val games = gamesForMenu()
+            NativeLibrary.homeMenuPrepare(
+                games.map { it.titleId }.toLongArray(),
+                games.map { it.path }.toTypedArray(),
+                menu.titleId
+            )
             return
         }
         addDefaultApps(path)
@@ -176,16 +233,19 @@ object HomeMenu {
             scanFirst = false
             GameHelper.getGames()
         }
-        val games = library().filter {
-            val high = it.titleId ushr 32
-            it.valid && !it.isInstalled &&
-                (high == TITLE_HIGH_APPLICATION || high == TITLE_HIGH_DEMO)
-        }.distinctBy { it.titleId }
+        val games = gamesForMenu()
         NativeLibrary.homeMenuStart(
             games.map { it.titleId }.toLongArray(),
             games.map { it.path }.toTypedArray()
         )
     }
+
+    /** The library's games that the menu is shown as installed. */
+    private fun gamesForMenu() = library().filter {
+        val high = it.titleId ushr 32
+        it.valid && !it.isInstalled &&
+            (high == TITLE_HIGH_APPLICATION || high == TITLE_HIGH_DEMO)
+    }.distinctBy { it.titleId }
 
     /**
      * Puts the console's own applications into a "Default Apps" folder, once: the user may rename

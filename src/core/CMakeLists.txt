@@ -5,6 +5,8 @@ add_library(citra_core STATIC EXCLUDE_FROM_ALL
     ../claudhar/home_menu/home_menu_session.h
     ../claudhar/home_menu/launcher_layout.cpp
     ../claudhar/home_menu/launcher_layout.h
+    ../claudhar/play_history/play_history.cpp
+    ../claudhar/play_history/play_history.h
     3ds.h
     arm/arm_interface.h
     arm/exception_handler.cpp

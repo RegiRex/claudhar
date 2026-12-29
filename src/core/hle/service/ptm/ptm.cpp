@@ -1,7 +1,9 @@
 // Copyright 2015-2026 Citra Emulator Project / Azahar Emulator Project
 // Licensed under GPLv3 or any later version
 // Refer to the LICENSE.txt file included.
+// Modified by the Claudhar Project in 2026; changes are marked "Claudhar:".
 
+#include "claudhar/play_history/play_history.h"
 #include "common/archives.h"
 #include "common/common_paths.h"
 #include "common/file_util.h"
@@ -93,6 +95,62 @@ void Module::Interface::GetStepHistory(Kernel::HLERequestContext& ctx) {
 
     LOG_WARNING(Service_PTM, "(STUBBED) called, from time(raw): 0x{:x}, for {} hours", start_time,
                 hours);
+}
+
+void Module::Interface::GetPlayHistory(Kernel::HLERequestContext& ctx) {
+    IPC::RequestParser rp(ctx);
+    const u32 place = rp.Pop<u32>();
+    const u32 count = rp.Pop<u32>();
+    auto& buffer = rp.PopMappedBuffer();
+
+    using Claudhar::PlayHistory::Entry;
+    const u32 room = static_cast<u32>(buffer.GetSize() / sizeof(Entry));
+    const auto entries = Claudhar::PlayHistory::GetLog().Read(place, std::min(count, room));
+    if (!entries.empty()) {
+        buffer.Write(entries.data(), 0, entries.size() * sizeof(Entry));
+    }
+    LOG_INFO(Service_PTM, "Claudhar: play history from {}, {} wanted, {} given", place, count,
+             entries.size());
+
+    IPC::RequestBuilder rb = rp.MakeBuilder(2, 2);
+    rb.Push(ResultSuccess);
+    rb.Push(static_cast<u32>(entries.size()));
+    rb.PushMappedBuffer(buffer);
+}
+
+void Module::Interface::GetPlayHistoryStart(Kernel::HLERequestContext& ctx) {
+    IPC::RequestParser rp(ctx);
+    IPC::RequestBuilder rb = rp.MakeBuilder(2, 0);
+    rb.Push(ResultSuccess);
+    rb.Push(Claudhar::PlayHistory::GetLog().First());
+}
+
+void Module::Interface::GetPlayHistoryLength(Kernel::HLERequestContext& ctx) {
+    IPC::RequestParser rp(ctx);
+    IPC::RequestBuilder rb = rp.MakeBuilder(2, 0);
+    rb.Push(ResultSuccess);
+    rb.Push(Claudhar::PlayHistory::GetLog().Length());
+}
+
+void Module::Interface::ClearPlayHistory(Kernel::HLERequestContext& ctx) {
+    IPC::RequestParser rp(ctx);
+    Claudhar::PlayHistory::GetLog().Clear();
+    IPC::RequestBuilder rb = rp.MakeBuilder(1, 0);
+    rb.Push(ResultSuccess);
+}
+
+void Module::Interface::CalcPlayHistoryStart(Kernel::HLERequestContext& ctx) {
+    IPC::RequestParser rp(ctx);
+    const u32 place = rp.Pop<u32>();
+    const u32 step = rp.Pop<u32>();
+    constexpr u64 capacity = Claudhar::PlayHistory::Log::CAPACITY;
+    const u32 result = static_cast<u32>((u64{place} + step) % capacity);
+    // Its meaning is taken from its name and its two numbers: the place so many entries on
+    LOG_INFO(Service_PTM, "Claudhar: play history place {} and {} on is {}", place, step, result);
+
+    IPC::RequestBuilder rb = rp.MakeBuilder(2, 0);
+    rb.Push(ResultSuccess);
+    rb.Push(result);
 }
 
 void Module::Interface::GetTotalStepCount(Kernel::HLERequestContext& ctx) {
@@ -332,6 +390,9 @@ void Module::SetPlayCoins(u16 play_coins) {
 }
 
 void Module::UpdateSharedPage() {
+    // Claudhar: a second has passed in which the program ran
+    Claudhar::PlayHistory::GetLog().Alive(Claudhar::PlayHistory::MinutesNow());
+
     switch (Settings::values.battery_state_source.GetValue()) {
     case Settings::BatteryLevelSource::System:
         // NOTE: The 3DS battery levels are not linear:

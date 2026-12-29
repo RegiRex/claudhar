@@ -64,6 +64,7 @@ import org.citra.citra_emu.utils.BundledMods
 import org.citra.citra_emu.utils.FileUtil
 import org.citra.citra_emu.utils.GameIconUtils
 import org.citra.citra_emu.utils.HomeMenu
+import org.citra.citra_emu.utils.HomeState
 import org.citra.citra_emu.utils.Log
 import org.citra.citra_emu.viewmodel.GamesViewModel
 
@@ -133,8 +134,12 @@ class GameAdapter(
             )
             .apply()
 
-        val action = HomeNavigationDirections.actionGlobalEmulationActivity(holder.game)
-        view.findNavController().navigate(action)
+        // Claudhar: a state saved on HOME is offered first
+        HomeState.ask(activity, holder.game, NO_STATE) { slot ->
+            view.findNavController().navigate(
+                HomeNavigationDirections.actionGlobalEmulationActivity(holder.game, slot)
+            )
+        }
     }
 
     /**
@@ -582,7 +587,8 @@ class GameAdapter(
 
         bottomSheetView.findViewById<MaterialButton>(R.id.about_game_play).setOnClickListener {
             bottomSheetDialog.dismiss()
-            actions.start(game, NO_STATE)
+            // Claudhar: a state saved on HOME is offered first
+            HomeState.ask(activity, game, NO_STATE) { slot -> actions.start(game, slot) }
         }
 
         val loadStateButton = bottomSheetView.findViewById<MaterialButton>(R.id.load_state)
