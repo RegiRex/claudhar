@@ -1,6 +1,7 @@
 // Copyright 2023-2026 Citra Emulator Project / Azahar Emulator Project
 // Licensed under GPLv2 or any later version
 // Refer to the misc/licenses/gplv2.txt file included.
+// Modified by the Claudhar Project in 2026; changes are marked "Claudhar:".
 
 package org.citra.citra_emu.utils
 
@@ -17,6 +18,11 @@ object DiskShaderCacheProgress {
         val emulationActivity = NativeLibrary.sEmulationActivity.get()
         if (emulationActivity == null) {
             Log.error("[DiskShaderCacheProgress] EmulationActivity not present")
+            return
+        }
+
+        // Claudhar: the 3DS HOME Menu's few shaders are loaded as before, without the messages
+        if (HomeMenu.isRunning && stage != LoadCallbackStage.Complete) {
             return
         }
 

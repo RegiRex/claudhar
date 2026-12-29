@@ -125,7 +125,7 @@ class SettingsActivity :
 
     override fun onPause() {
         super.onPause()
-        presenter.onPause()
+        presenter.onPause(isFinishing) // Claudhar
     }
 
     override fun onResume() {

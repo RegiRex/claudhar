@@ -17,6 +17,7 @@ import android.view.ViewGroup.MarginLayoutParams
 import android.view.WindowManager
 import android.view.animation.PathInterpolator
 import android.widget.Toast
+import androidx.activity.OnBackPressedCallback
 import androidx.activity.result.ActivityResultLauncher
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
@@ -31,6 +32,7 @@ import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import androidx.navigation.NavController
 import androidx.navigation.fragment.NavHostFragment
+import androidx.navigation.ui.NavigationUI
 import androidx.navigation.ui.setupWithNavController
 import androidx.preference.PreferenceManager
 import androidx.work.Data
@@ -54,6 +56,7 @@ import org.citra.citra_emu.contracts.OpenFileResultContract
 import org.citra.citra_emu.databinding.ActivityMainBinding
 import org.citra.citra_emu.dialogs.NetPlayDialog
 import org.citra.citra_emu.features.input.GamepadHelper
+import org.citra.citra_emu.features.settings.model.BooleanSetting
 import org.citra.citra_emu.features.settings.model.CitraSettings
 import org.citra.citra_emu.features.settings.ui.SettingsActivity
 import org.citra.citra_emu.features.settings.utils.SettingsFile
@@ -162,9 +165,18 @@ class MainActivity :
         val navHostFragment =
             supportFragmentManager.findFragmentById(R.id.fragment_container) as NavHostFragment
         setUpNavigation(savedInstanceState, navHostFragment.navController)
-        showHomeMenuPage(savedInstanceState, navHostFragment.navController) // Claudhar
+        // Claudhar: the 3DS HOME Menu as the main menu, or a page of it
+        onBackPressedDispatcher.addCallback(this, backToHomeMenu)
+        navHostFragment.navController.addOnDestinationChangedListener { _, shown, _ ->
+            if (shown.id == R.id.gamesFragment) {
+                homeMenuPage = null
+            }
+            backToHomeMenu.isEnabled =
+                shown.id == R.id.gamesFragment || shown.id == homeMenuPage
+        }
         if (savedInstanceState == null) {
-            openHomeMenu() // Claudhar
+            showHomeMenuPage(intent)
+            openHomeMenu()
         }
         (binding.navigationView as NavigationBarView).setOnItemReselectedListener {
             when (it.itemId) {
@@ -264,21 +276,73 @@ class MainActivity :
     }
 
     /**
-     * Claudhar: this screen was opened by a button of the 3DS HOME Menu: shows that page, and
-     * closes, which leads back to the menu, once the page is left. UI thread.
+     * Claudhar: a button of the 3DS HOME Menu opened this screen: shows the page that [intent]
+     * names. B there starts the menu again. UI thread.
      */
-    private fun showHomeMenuPage(savedInstanceState: Bundle?, navController: NavController) {
-        val destination = when (intent.getStringExtra(HomeMenu.EXTRA_PAGE)) {
+    private fun showHomeMenuPage(intent: Intent) {
+        val page = intent.getStringExtra(HomeMenu.EXTRA_PAGE) ?: return
+        val navController = navController()
+        navController.popBackStack(R.id.gamesFragment, false)
+        val destination = when (page) {
             HomeMenu.Page.GPU_DRIVERS.name -> R.id.driverManagerFragment
             HomeMenu.Page.ADD_GAMES.name -> R.id.homeSettingsFragment
             else -> return
         }
-        if (savedInstanceState == null) {
-            navController.navigate(destination)
+        homeMenuPage = destination
+        navController.navigate(destination)
+    }
+
+    /** Claudhar: this screen is there already, behind the 3DS HOME Menu. UI thread. */
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        showHomeMenuPage(intent)
+    }
+
+    // Claudhar: the page the 3DS HOME Menu opened here, until the games list is shown
+    private var homeMenuPage: Int? = null
+
+    // Claudhar: B in the games list, or in a page the 3DS HOME Menu opened, leads to that menu
+    private val backToHomeMenu = object : OnBackPressedCallback(false) {
+        override fun handleOnBackPressed() {
+            if (!returnToHomeMenu()) {
+                isEnabled = false
+                onBackPressedDispatcher.onBackPressed()
+                isEnabled = true
+            }
         }
-        navController.addOnDestinationChangedListener { _, shown, _ ->
-            if (shown.id == R.id.gamesFragment) {
-                finish()
+    }
+
+    /** Claudhar: starts the 3DS HOME Menu; false where it is off or has no files. UI thread. */
+    private fun returnToHomeMenu(): Boolean {
+        val isMainMenu = CitraSettings.activeSettings.getGlobalOrDefault(BooleanSetting.HOME_MENU)
+        if (homeMenuPage == null && !isMainMenu) {
+            return false
+        }
+        val menu = HomeMenu.game() ?: return false
+        startActivity(HomeMenu.launchIntent(this, menu))
+        navController().popBackStack(R.id.gamesFragment, false)
+        return true
+    }
+
+    private fun navController(): NavController =
+        (supportFragmentManager.findFragmentById(R.id.fragment_container) as NavHostFragment)
+            .navController
+
+    /**
+     * Claudhar: the side bar, as the navigation library sets it up, but its games button goes
+     * back to the list. The library restores what was last open over the list, which after a page
+     * opened from the 3DS HOME Menu is that page again. UI thread.
+     */
+    private fun setUpNavigationBar(navController: NavController) {
+        val bar = binding.navigationView as NavigationBarView
+        bar.setupWithNavController(navController)
+        bar.setOnItemSelectedListener { item ->
+            if (item.itemId == R.id.gamesFragment) {
+                navController.popBackStack(R.id.gamesFragment, false)
+                true
+            } else {
+                NavigationUI.onNavDestinationSelected(item, navController)
             }
         }
     }
@@ -391,7 +455,7 @@ class MainActivity :
 
     fun finishSetup(navController: NavController) {
         navController.navigate(R.id.action_firstTimeSetupFragment_to_gamesFragment)
-        (binding.navigationView as NavigationBarView).setupWithNavController(navController)
+        setUpNavigationBar(navController) // Claudhar
         SettingsFile.loadGlobalSettings(CitraSettings.activeSettings)
         GamepadHelper.migrateGamepadSharedPrefsToActiveSettings()
         SettingsFile.resetNativeExecutionOnce(CitraSettings.activeSettings)
@@ -406,7 +470,7 @@ class MainActivity :
             navController.navigate(R.id.firstTimeSetupFragment)
             homeViewModel.navigatedToSetup = true
         } else {
-            (binding.navigationView as NavigationBarView).setupWithNavController(navController)
+            setUpNavigationBar(navController) // Claudhar
         }
     }
 

@@ -167,7 +167,10 @@ AM shows the menu as installed titles read from their own files, and what the me
 The applet manager does not load a game the menu starts; the app starts it as from the games
 list, with its settings, GPU driver and mods. HOME in such a game asks, closes it and starts
 the menu again. System Settings, the eShop and five of the small buttons open Claudhar's
-pages, and the menu is woken when the page is closed, or started again if it stays asleep.
+pages. It is woken when a dialog is closed, or started again if it stays asleep; since 0.2.8 it
+starts anew after the settings, and the main screen's pages end it, with B leading back.
+Since 0.2.8 each library game is also given a ticket in memory, which the menu most likely
+needs to list it: the first device test showed none of the 4 games it was given.
 While it loads, the speed limit is off, which also shortens the 2.6 s wait for the system
 modules without cutting it. Next, in a build of its own: Resume and Start Fresh, with a save
 state of their own.

@@ -1991,6 +1991,9 @@ void Module::ScanForTickets() {
     }
 }
 
+// Claudhar: the ticket ID given to the library's games in the 3DS HOME Menu's session
+constexpr u64 LIBRARY_TICKET_ID = 0;
+
 void Module::ScanForTicketsImpl() {
     am_ticket_list.clear();
 
@@ -2016,6 +2019,15 @@ void Module::ScanForTicketsImpl() {
                 } catch (...) {
                 }
             }
+        }
+    }
+
+    // Claudhar: a console has a ticket for every title it shows, and its HOME Menu leaves out a
+    // title without one. The library's game files come with none, so each is listed as having
+    // one, here in memory only. GetTicket finds no file for it, which gives full rights.
+    for (const u64 tid : Claudhar::HomeMenu::GetSession().ListTitles()) {
+        if (!am_ticket_list.contains(tid)) {
+            am_ticket_list.emplace(tid, LIBRARY_TICKET_ID);
         }
     }
 
@@ -2158,6 +2170,15 @@ Module::Interface::Interface(std::shared_ptr<Module> am, const char* name, u32 m
 
 Module::Interface::~Interface() = default;
 
+// Claudhar: the log line that shows whether the 3DS HOME Menu asked for the library's games and
+// how many it was given. Emulation thread; a few calls as the menu starts, silent elsewhere.
+static void LogForHomeMenu(const char* what, u32 media_type, u32 given, u32 total) {
+    if (Claudhar::HomeMenu::GetSession().IsActive()) {
+        LOG_INFO(Service_AM, "Claudhar: HOME Menu asks for {}, media_type={}, given={}, total={}",
+                 what, media_type, given, total);
+    }
+}
+
 void Module::Interface::GetNumPrograms(Kernel::HLERequestContext& ctx) {
     IPC::RequestParser rp(ctx);
     u8 media_type = rp.Pop<u8>();
@@ -2219,6 +2240,8 @@ void Module::Interface::GetNumPrograms(Kernel::HLERequestContext& ctx) {
         }
 
         std::scoped_lock lock(am->am_lists_mutex);
+        LogForHomeMenu("title count", media_type, 0,
+                       static_cast<u32>(am->am_title_list[media_type].size()));
         IPC::RequestBuilder rb = rp.MakeBuilder(2, 0);
         rb.Push(ResultSuccess);
         rb.Push<u32>(static_cast<u32>(am->am_title_list[media_type].size()));
@@ -2766,6 +2789,7 @@ void Module::Interface::GetProgramList(Kernel::HLERequestContext& ctx) {
         u32 copied = std::min(media_count, count);
 
         title_ids_output.Write(am->am_title_list[media_type].data(), 0, copied * sizeof(u64));
+        LogForHomeMenu("titles", media_type, copied, media_count);
 
         IPC::RequestBuilder rb = rp.MakeBuilder(2, 0);
         rb.Push(ResultSuccess);
@@ -2968,6 +2992,9 @@ void Module::Interface::GetProgramInfosImpl(Kernel::HLERequestContext& ctx, bool
                     async_data->res = GetTitleInfoFromList(am->system, async_data->title_id_list,
                                                            async_data->media_type, async_data->out);
                 }
+                LogForHomeMenu("title details", static_cast<u32>(async_data->media_type),
+                               static_cast<u32>(async_data->out.size()),
+                               static_cast<u32>(async_data->title_id_list.size()));
                 return 0;
             },
             [async_data](Kernel::HLERequestContext& ctx) {
@@ -3558,6 +3585,7 @@ void Module::Interface::GetNumTickets(Kernel::HLERequestContext& ctx) {
 
     std::scoped_lock lock(am->am_lists_mutex);
     u32 ticket_count = static_cast<u32>(am->am_ticket_list.size());
+    LogForHomeMenu("ticket count", 0, 0, ticket_count);
 
     IPC::RequestBuilder rb = rp.MakeBuilder(2, 0);
     rb.Push(ResultSuccess);
@@ -3581,6 +3609,8 @@ void Module::Interface::GetTicketList(Kernel::HLERequestContext& ctx) {
          it++, tickets_written++) {
         ticket_tids_out.Write(&it->first, tickets_written * sizeof(u64), sizeof(u64));
     }
+
+    LogForHomeMenu("tickets", 0, tickets_written, static_cast<u32>(am->am_ticket_list.size()));
 
     IPC::RequestBuilder rb = rp.MakeBuilder(2, 2);
     rb.Push(ResultSuccess);
@@ -5593,8 +5623,19 @@ void Module::Interface::ListTicketInfos(Kernel::HLERequestContext& ctx) {
     u32 written = 0;
     for (; it != range.second && written < ticket_count; it++) {
         FileSys::Ticket ticket = GetTicket(title_id, it->second);
-        if (ticket.LoadResult() != Loader::ResultStatus::Success)
+        if (ticket.LoadResult() != Loader::ResultStatus::Success) {
+            // Claudhar: a library game's ticket is not a file (ScanForTicketsImpl)
+            if (Claudhar::HomeMenu::GetSession().FindTitle(title_id)) {
+                constexpr u32 TICKET_SIZE = 0x350;
+                TicketInfo library_info = {};
+                library_info.title_id = title_id;
+                library_info.ticket_id = it->second;
+                library_info.size = TICKET_SIZE;
+                out_buffer.Write(&library_info, written * sizeof(TicketInfo), sizeof(TicketInfo));
+                written++;
+            }
             continue;
+        }
 
         TicketInfo info = {};
         info.title_id = ticket.GetTitleID();

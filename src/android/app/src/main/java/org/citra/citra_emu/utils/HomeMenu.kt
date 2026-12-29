@@ -45,7 +45,7 @@ object HomeMenu {
     /** On EmulationActivity's intent: starts the menu anew even if it is what runs */
     const val EXTRA_RESTART = "claudharRestartHomeMenu"
 
-    /** On MainActivity's intent: the name of the page to show in place of opening the menu */
+    /** On MainActivity's intent: the name of the menu's page to show, which ends the menu */
     const val EXTRA_PAGE = "claudharHomeMenuPage"
 
     private const val REGIONS = 7
@@ -55,7 +55,7 @@ object HomeMenu {
     private const val TITLE_HIGH_APPLICATION = 0x00040000L
     private const val TITLE_HIGH_DEMO = 0x00040002L
 
-    /** The page the menu waits for, over a turn of the screen too. UI thread. */
+    /** The settings page opened over the menu, over a turn of the screen too. UI thread. */
     var openPage: Page? = null
 
     /** Games may have been added: the next start of the menu looks through the folders first */
@@ -127,7 +127,8 @@ object HomeMenu {
      * after the app opens, those of its last scan, as a new one can take seconds.
      */
     fun prepareRun(path: String) {
-        if (!isMenu(path)) {
+        isRunning = isMenu(path)
+        if (!isRunning) {
             NativeLibrary.homeMenuStop()
             return
         }
@@ -145,6 +146,14 @@ object HomeMenu {
             games.map { it.path }.toTypedArray()
         )
     }
+
+    /**
+     * Whether the menu is what runs or starts now, which then shows no shader messages. Set
+     * by [prepareRun].
+     */
+    @Volatile
+    var isRunning = false
+        private set
 
     private fun library(): List<Game> = GameHelper.cachedGameList.toList()
         .ifEmpty { GameMetadataCache.loadInitialGames() }

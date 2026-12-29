@@ -84,8 +84,11 @@ class EmulationActivity : AppCompatActivity() {
     private lateinit var gamepadEventHandler: GamepadEventHandler
     lateinit var secondaryDisplayManager: SecondaryDisplay
 
+    /** Claudhar: the 3DS HOME Menu is being closed as the app's main menu. UI thread. */
+    var closesApp = false
+
     private val onShutdown = Runnable {
-        if (intent.getBooleanExtra("launchedFromShortcut", false)) {
+        if (intent.getBooleanExtra("launchedFromShortcut", false) || closesApp) {
             finishAffinity()
         } else {
             leaveGame() // Claudhar: back to the 3DS HOME Menu if the game was started there
@@ -388,9 +391,9 @@ class EmulationActivity : AppCompatActivity() {
     }
 
     /**
-     * Claudhar: the 3DS HOME Menu opens [pageValue]. The menu runs on behind a dialog and is
-     * paused behind another screen; either way it sleeps until it is told that the page is
-     * closed. Called on the emulation thread.
+     * Claudhar: the 3DS HOME Menu opens [pageValue]. The menu sleeps behind a dialog
+     * until it is told that the page is closed; behind the settings it is paused, and started
+     * anew after them; the main screen's pages end it. Called on the emulation thread.
      */
     fun onHomeMenuOpen(pageValue: Int, titleId: Long, path: String) {
         val page = HomeMenu.Page.fromInt(pageValue) ?: return
@@ -412,30 +415,14 @@ class EmulationActivity : AppCompatActivity() {
                     SettingsActivity.launch(this, SettingsFragmentPresenter.MENU_QUICK)
                 }
 
-                HomeMenu.Page.GPU_DRIVERS, HomeMenu.Page.ADD_GAMES -> {
-                    HomeMenu.openPage = page
-                    startActivity(
-                        Intent(this, MainActivity::class.java)
-                            .putExtra(HomeMenu.EXTRA_PAGE, page.name)
-                    )
-                }
+                HomeMenu.Page.GPU_DRIVERS, HomeMenu.Page.ADD_GAMES,
+                HomeMenu.Page.GAME_LIST -> openMainScreen(page)
 
                 HomeMenu.Page.MULTIPLAYER -> NetPlayDialog(this).apply {
                     setOnDismissListener { NativeLibrary.homeMenuPageClosed() }
                 }.show()
 
                 HomeMenu.Page.UPDATES -> checkForUpdates()
-
-                // The games list lies behind this screen, unless a shortcut opened it
-                HomeMenu.Page.GAME_LIST -> {
-                    if (isTaskRoot) {
-                        startActivity(
-                            Intent(this, MainActivity::class.java)
-                                .putExtra(HomeMenu.EXTRA_PAGE, page.name)
-                        )
-                    }
-                    finish()
-                }
 
                 HomeMenu.Page.GAME -> {}
             }
@@ -459,21 +446,32 @@ class EmulationActivity : AppCompatActivity() {
     }
 
     /**
-     * Claudhar: back from a screen the 3DS HOME Menu opened. The menu is woken, or started anew
-     * where it must read the games or load the GPU driver again.
+     * Claudhar: ends the 3DS HOME Menu and shows [page] on the main screen, where B starts the
+     * menu anew. The menu does not wait behind it: games can be started from there, the driver
+     * can change and games can be added. UI thread.
+     */
+    private fun openMainScreen(page: HomeMenu.Page) {
+        HomeMenu.openPage = null
+        if (page == HomeMenu.Page.ADD_GAMES) {
+            HomeMenu.scanFirst = true
+        }
+        // (The main screen lies behind this one, unless a shortcut opened it)
+        startActivity(
+            Intent(this, MainActivity::class.java)
+                .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+                .putExtra(HomeMenu.EXTRA_PAGE, page.name)
+        )
+        finish()
+    }
+
+    /**
+     * Claudhar: back from the settings the 3DS HOME Menu opened. The menu starts anew: woken, it
+     * restarts the console itself, which takes twice as long. UI thread.
      */
     private fun onHomeMenuPageLeft() {
-        val page = HomeMenu.openPage ?: return
-        HomeMenu.openPage = null
-        when (page) {
-            HomeMenu.Page.ADD_GAMES -> {
-                HomeMenu.scanFirst = true
-                startHomeMenu()
-            }
-
-            HomeMenu.Page.GPU_DRIVERS -> startHomeMenu()
-
-            else -> NativeLibrary.homeMenuPageClosed()
+        if (HomeMenu.openPage != null && !startHomeMenu()) {
+            HomeMenu.openPage = null
+            NativeLibrary.homeMenuPageClosed()
         }
     }
 

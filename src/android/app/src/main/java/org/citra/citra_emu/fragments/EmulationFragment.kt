@@ -564,11 +564,14 @@ class EmulationFragment :
 
     /**
      * Claudhar: tells the 3DS HOME Menu that the console shuts down, which is when it saves what
-     * was changed in it, and closes it a moment later. UI thread.
+     * was changed in it, and closes it a moment later, with the app where it is the main menu: B
+     * in the games list leads to the menu, so the way out is here. UI thread.
      */
     private fun shutDownHomeMenu() {
         emulationState.unpause()
         NativeLibrary.homeMenuShutDown()
+        (requireActivity() as EmulationActivity).closesApp =
+            CitraSettings.activeSettings.getGlobalOrDefault(BooleanSetting.HOME_MENU)
         Handler(Looper.getMainLooper()).postDelayed(
             { EmulationLifecycleUtil.closeGame() },
             HOME_MENU_SHUT_DOWN_MS

@@ -410,7 +410,7 @@
     <string name="mods_credit">Credit: %1$s</string>
     <!-- Claudhar: Automatic Frame-Rate Mods (BooleanSetting.AUTO_FPS_MODS) -->
     <string name="claudhar_home_menu">3DS HOME Menu</string>
-    <string name="claudhar_home_menu_description">Claudhar opens into the 3DS\'s own HOME Menu, with your games in it. Needs the HOME Menu from Options, System Files. The menu\'s Miiverse button opens the normal games list. On by default on devices with two screens. Takes effect the next time Claudhar opens.</string>
+    <string name="claudhar_home_menu_description">Claudhar opens into the 3DS\'s own HOME Menu, with your games in it. Needs the HOME Menu from Options, System Files. The menu\'s Miiverse button opens the normal games list, and B there leads back to the menu. Closing the menu closes Claudhar. On by default on devices with two screens. Takes effect the next time Claudhar opens.</string>
     <string name="claudhar_home_menu_resolution">HOME Menu Internal Resolution</string>
     <string name="claudhar_home_menu_resolution_description">The resolution the 3DS HOME Menu is drawn at. Games keep theirs.</string>
     <string name="claudhar_home_menu_filter">HOME Menu Texture Filter</string>

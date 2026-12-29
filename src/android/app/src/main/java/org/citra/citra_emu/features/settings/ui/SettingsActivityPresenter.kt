@@ -1,6 +1,7 @@
 // Copyright 2023-2026 Citra Emulator Project / Azahar Emulator Project
 // Licensed under GPLv3 or any later version
 // Refer to the LICENSE.txt file included.
+// Modified by the Claudhar Project in 2026; changes are marked "Claudhar:".
 
 package org.citra.citra_emu.features.settings.ui
 
@@ -37,6 +38,11 @@ class SettingsActivityPresenter(
         this.gameId = gameId
         this.gameTitle = gameTitle
 
+        // Claudhar: a page kept over a turn of the screen reads this before onResume
+        if (DirectoryInitialization.areCitraDirectoriesReady()) {
+            SystemSaveGame.load()
+        }
+
         if (savedInstanceState != null) {
             shouldSave = savedInstanceState.getBoolean(KEY_SHOULD_SAVE)
         } else {
@@ -58,8 +64,11 @@ class SettingsActivityPresenter(
         SystemSaveGame.load()
     }
 
-    fun onPause() {
+    // Claudhar: saves the settings already here when the user leaves: the screen below resumes
+    // before onStop, and the 3DS HOME Menu there starts anew with them
+    fun onPause(finishing: Boolean) {
         SystemSaveGame.save()
+        onStop(finishing)
     }
 
     fun onStart() {
@@ -67,6 +76,9 @@ class SettingsActivityPresenter(
     }
 
     private fun loadSettingsUI() {
+        // Claudhar: Quick Settings and System show the console's profile, and as the first page
+        // they are built before onResume loaded it, which crashed
+        SystemSaveGame.load()
         activityView.showSettingsFragment(menuTag, false, gameId, gameTitle)
         activityView.onSettingsFileLoaded()
     }
@@ -111,6 +123,7 @@ class SettingsActivityPresenter(
     fun onStop(finishing: Boolean) {
         if (finishing && shouldSave) {
             Log.debug("[SettingsActivity] Settings activity stopping. Saving settings to INI...")
+            shouldSave = false // Claudhar: onPause saves, so that onStop does not do it again
             if (editingSettings.isPerApp()) {
                 BundledMods.syncWideMod(CitraApplication.appContext, editingSettings)
                 SettingsFile.saveCustomFile(editingSettings, activityView)

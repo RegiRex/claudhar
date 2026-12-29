@@ -1,14 +1,17 @@
 // Copyright 2014-2026 Citra Emulator Project / Azahar Emulator Project
 // Licensed under GPLv3 or any later version
 // Refer to the LICENSE.txt file included.
+// Modified by the Claudhar Project in 2026; changes are marked "Claudhar:".
 
 #include <algorithm>
 #include <cstring>
 #include <memory>
 #include <span>
+#include <string_view>
 #include <utility>
 #include <vector>
 #include "bad_word_list.app.romfs.h"
+#include "claudhar/home_menu/home_menu_session.h"
 #include "common/archives.h"
 #include "common/common_types.h"
 #include "common/file_derived.h"
@@ -185,6 +188,14 @@ ResultVal<std::unique_ptr<FileBackend>> NCCHArchive::OpenFile(const Path& path, 
     } else {
         LOG_ERROR(Service_FS, "Unknown NCCH archive type {}!", openfile_path.filepath_type);
         result = Loader::ResultStatus::Error;
+    }
+
+    // Claudhar: whether the 3DS HOME Menu could read a library game's name and picture
+    if (Claudhar::HomeMenu::GetSession().FindTitle(title_id)) {
+        const std::string_view name{openfile_path.exefs_filepath.data(),
+                                    openfile_path.exefs_filepath.size()};
+        LOG_INFO(Service_FS, "Claudhar: HOME Menu reads \"{}\" of library game {:016X}, result={}",
+                 name.substr(0, name.find('\0')), title_id, static_cast<int>(result));
     }
 
     if (result != Loader::ResultStatus::Success) {
