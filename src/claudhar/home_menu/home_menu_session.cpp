@@ -234,6 +234,12 @@ void Session::OpenSaveData(u64 title_id) {
     }
 }
 
+void Session::NoteSaveDataCommand(u64 title_id) const {
+    if (FindTitle(title_id)) {
+        LOG_INFO(Frontend, "Claudhar: HOME Menu sends 0x0870 for library game {:016X}", title_id);
+    }
+}
+
 u32 Session::AppletId() const {
     std::scoped_lock lock{mutex};
     return applet_id;

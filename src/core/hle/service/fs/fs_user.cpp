@@ -1,13 +1,16 @@
 // Copyright 2014-2026 Citra Emulator Project / Azahar Emulator Project
 // Licensed under GPLv3 or any later version
 // Refer to the LICENSE.txt file included.
+// Modified by the Claudhar Project in 2026; changes are marked "Claudhar:".
 
+#include <cstring>
 #include <boost/serialization/string.hpp>
 #include <boost/serialization/unordered_map.hpp>
 #include <cryptopp/aes.h>
 #include <cryptopp/cmac.h>
 #include <cryptopp/modes.h>
 #include <cryptopp/sha.h>
+#include "claudhar/home_menu/home_menu_session.h"
 #include "common/archives.h"
 #include "common/assert.h"
 #include "common/common_types.h"
@@ -1225,6 +1228,23 @@ void FS_USER::GetFormatInfo(Kernel::HLERequestContext& ctx) {
     rb.Push<bool>(format_info->duplicate_data != 0);
 }
 
+void FS_USER::UnknownSaveData0x870(Kernel::HLERequestContext& ctx) {
+    IPC::RequestParser rp(ctx);
+    const auto archive_id = rp.PopEnum<FS::ArchiveIdCode>();
+    rp.Skip(2, false); // The path's type and size
+    const std::vector<u8> path = rp.PopStaticBuffer();
+
+    // The path of the archive of another title's save data: media type, title ID
+    if (u64 title_id{}; archive_id == ArchiveIdCode::OtherSaveDataGeneral &&
+                        path.size() == sizeof(u32) + sizeof(title_id)) {
+        std::memcpy(&title_id, path.data() + sizeof(u32), sizeof(title_id));
+        Claudhar::HomeMenu::GetSession().NoteSaveDataCommand(title_id);
+    }
+
+    IPC::RequestBuilder rb = rp.MakeBuilder(1, 0);
+    rb.Push(ResultSuccess);
+}
+
 void FS_USER::GetProductInfo(Kernel::HLERequestContext& ctx) {
     IPC::RequestParser rp(ctx);
 
@@ -1922,6 +1942,7 @@ FS_USER::FS_USER(Core::System& system)
         {0x086A, nullptr, "ReadNandReport"},
         {0x086E, &FS_USER::SetThisSaveDataSecureValue, "SetThisSaveDataSecureValue" },
         {0x086F, &FS_USER::GetThisSaveDataSecureValue, "GetThisSaveDataSecureValue" },
+        {0x0870, &FS_USER::UnknownSaveData0x870, "Unknown"}, // Claudhar
         {0x0875, &FS_USER::SetSaveDataSecureValue, "SetSaveDataSecureValue" },
         {0x0876, &FS_USER::GetSaveDataSecureValue, "GetSaveDataSecureValue" },
         {0x087A, &FS_USER::AddSeed, "AddSeed"},

@@ -132,6 +132,11 @@ public:
     /// the button does first was not seen on a device yet, hence the log lines.) Any thread.
     void OpenSaveData(u64 title_id);
 
+    /// The menu sent the undocumented file command 0x0870 for a title's save data. It is only
+    /// logged: whether it comes from the Save-Data Backup button or from selecting a game is not
+    /// known, and a pop-up menu at each selection would be worse than none. Emulation thread.
+    void NoteSaveDataCommand(u64 title_id) const;
+
     /// The applet ID of the page that was opened last by OpenApplet. Emulation thread.
     u32 AppletId() const;
 

@@ -1,6 +1,7 @@
 // Copyright 2014-2026 Citra Emulator Project / Azahar Emulator Project
 // Licensed under GPLv3 or any later version
 // Refer to the LICENSE.txt file included.
+// Modified by the Claudhar Project in 2026; changes are marked "Claudhar:".
 
 #pragma once
 
@@ -586,6 +587,13 @@ private:
      *      5 : Duplicate data
      */
     void GetFormatInfo(Kernel::HLERequestContext& ctx);
+
+    /**
+     * Claudhar: command 0x087000C2, which was not implemented and is not documented. The HOME Menu
+     * sends it with the path of a title's save data. It answers with success, as the missing
+     * command did, and tells the HOME Menu's session, which logs it. Emulation thread.
+     */
+    void UnknownSaveData0x870(Kernel::HLERequestContext& ctx);
 
     /**
      * FS_User::GetProductInfo service function.
