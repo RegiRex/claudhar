@@ -1,6 +1,7 @@
 // Copyright 2013 Dolphin Emulator Project / 2017 Citra Emulator Project
 // Licensed under GPLv2+
 // Refer to the license.txt file included.
+// Modified by the Claudhar Project in 2026; changes are marked "Claudhar:".
 
 #pragma once
 
@@ -124,10 +125,13 @@ void Init();
 void Shutdown();
 
 /// Gets the gamepad button device factory.
-ButtonFactory* ButtonHandler();
+/// Claudhar: null while no game runs. Shared, as the emulation thread takes the factories down
+/// while the UI thread may still pass on a button: a release as the screen closed crashed the app.
+std::shared_ptr<ButtonFactory> ButtonHandler();
 
 /// Gets the gamepad analog device factory.
-AnalogFactory* AnalogHandler();
+/// Claudhar: null while no game runs, and shared, see ButtonHandler.
+std::shared_ptr<AnalogFactory> AnalogHandler();
 
 /// Gets the NDK Motion device factory.
 NDKMotionFactory* NDKMotionHandler();

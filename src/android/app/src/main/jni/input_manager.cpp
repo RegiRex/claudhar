@@ -1,6 +1,7 @@
 // Copyright 2017-2026 Citra Emulator Project / Azahar Emulator Project
 // Licensed under GPLv3 or any later version
 // Refer to the LICENSE.txt file included.
+// Modified by the Claudhar Project in 2026; changes are marked "Claudhar:".
 
 #include <cmath>
 #include <list>
@@ -276,12 +277,18 @@ bool AnalogFactory::MoveJoystick(int analog_id, float x, float y) {
     return analog_list->ChangeJoystickStatus(analog_id, x, y);
 }
 
-ButtonFactory* ButtonHandler() {
-    return button.get();
+/// Claudhar: guards button and analog, which the UI thread reads while the emulation thread
+/// makes and drops them.
+static std::mutex factory_mutex;
+
+std::shared_ptr<ButtonFactory> ButtonHandler() {
+    std::scoped_lock lock{factory_mutex};
+    return button;
 }
 
-AnalogFactory* AnalogHandler() {
-    return analog.get();
+std::shared_ptr<AnalogFactory> AnalogHandler() {
+    std::scoped_lock lock{factory_mutex};
+    return analog;
 }
 
 std::string GenerateButtonParamPackage(int button) {
@@ -321,8 +328,11 @@ NDKMotionFactory* NDKMotionHandler() {
 }
 
 void Init() {
-    button = std::make_shared<ButtonFactory>();
-    analog = std::make_shared<AnalogFactory>();
+    {
+        std::scoped_lock lock{factory_mutex}; // Claudhar
+        button = std::make_shared<ButtonFactory>();
+        analog = std::make_shared<AnalogFactory>();
+    }
     motion = std::make_shared<NDKMotionFactory>();
     Input::RegisterFactory<Input::ButtonDevice>("gamepad", button);
     Input::RegisterFactory<Input::AnalogDevice>("gamepad", analog);
@@ -333,8 +343,11 @@ void Shutdown() {
     Input::UnregisterFactory<Input::ButtonDevice>("gamepad");
     Input::UnregisterFactory<Input::AnalogDevice>("gamepad");
     Input::UnregisterFactory<Input::MotionDevice>("motion_emu");
-    button.reset();
-    analog.reset();
+    {
+        std::scoped_lock lock{factory_mutex}; // Claudhar
+        button.reset();
+        analog.reset();
+    }
     motion.reset();
 }
 

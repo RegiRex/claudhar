@@ -87,12 +87,16 @@ object ScreenBrightness {
 
     private fun apply(activity: EmulationActivity, level: Int) {
         val value = MAX * level / LEVELS
-        dropOverride(activity)
+        val light = value.toFloat() / MAX
         changedAt = SystemClock.elapsedRealtime()
         val resolver = activity.contentResolver
         Settings.System.putInt(resolver, Settings.System.SCREEN_BRIGHTNESS, value)
         Log.info("[ScreenBrightness] level $level: $value of $MAX")
         handler.removeCallbacksAndMessages(null)
+        // Already set by its window: straight to the new level, not by way of its own setting
+        if (observer != null && activity.secondaryDisplayManager.setBrightness(light)) {
+            return
+        }
         handler.postDelayed({ checkSecondScreen(activity, value) }, SETTLE_MS)
     }
 

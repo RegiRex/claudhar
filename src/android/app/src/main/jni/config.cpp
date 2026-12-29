@@ -486,8 +486,8 @@ void Config::LoadPerGameConfig(u64 title_id) {
 /// from those of games. 0 follows the general setting for the resolution (in x) and the scaling
 /// (1 is off, 2 on). The filter is always the menu's own, None included, so that a general None
 /// does not undo its default. Also the menu's 16:9 top screen, the spread of its bottom screen
-/// and Low Latency mode. A choice in the menu's Per-Application Settings wins over all.
-/// Called wherever settings are read, on the emulation thread or the app's.
+/// and Low Latency mode without Run-Ahead. A choice in the menu's Per-Application Settings wins
+/// over all. Called wherever settings are read, on the emulation thread or the app's.
 void Config::ApplyHomeMenuSettings() {
     const auto has_own = [this](const char* key) {
         return per_game_config && per_game_config->HasValue("Renderer", key);
@@ -519,6 +519,10 @@ void Config::ApplyHomeMenuSettings() {
     }
     Settings::claudhar_spread_bottom =
         GetSettingFromKey<bool>("Renderer", Settings::Keys::claudhar_home_menu_fill_bottom, false);
+    // Run-Ahead is for games: the menu starts and stops programs, and gains little from it
+    if (!has_own(Settings::Keys::run_ahead_frames)) {
+        Settings::values.run_ahead_frames = 0;
+    }
     // The menu is all touches and taps: the shortest way to the display, unless the menu's own
     // settings say otherwise or a general choice already does
     if (Settings::values.latency_mode.GetValue() == Settings::LatencyMode::Standard &&

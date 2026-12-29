@@ -1,6 +1,7 @@
 // Copyright 2014-2026 Citra Emulator Project / Azahar Emulator Project
 // Licensed under GPLv3 or any later version
 // Refer to the LICENSE.txt file included.
+// Modified by the Claudhar Project in 2026; changes are marked "Claudhar:".
 
 #include <boost/serialization/shared_ptr.hpp>
 #include <boost/serialization/unordered_map.hpp>
@@ -251,6 +252,19 @@ void KernelSystem::PrepareForRunAheadRestore() {
     // svcDuplicateHandle(CurrentProcess), Thread <-> Mutex / WaitObject, Thread -> WakeupCallback)
     // so speculative Processes and ClientSessions are destroyed immediately and preserved idle
     // services (e.g. y2r:u with max_sessions=1) release speculative connections before replay.
+    // Claudhar: first the waiting threads leave the objects they wait for. RF only cleared the
+    // threads' own lists: a session closed below then woke a thread it could no longer take off
+    // its list, and met it again, awake, which ends the program ("Inconsistent thread statuses in
+    // waiting_threads", seen when the HOME Menu starts a program).
+    for (auto& tm : thread_managers) {
+        for (const auto& thread : tm->thread_list) {
+            if (thread) {
+                for (const auto& object : thread->wait_objects) {
+                    object->RemoveWaitingThread(thread.get());
+                }
+            }
+        }
+    }
     for (auto& tm : thread_managers) {
         for (const auto& thread : tm->thread_list) {
             if (!thread) {

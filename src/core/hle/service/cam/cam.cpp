@@ -1,6 +1,7 @@
 // Copyright 2015-2025 Citra Emulator Project / Azahar Emulator Project
 // Licensed under GPLv2 or any later version
 // Refer to the misc/licenses/gplv2.txt file included.
+// Modified by the Claudhar Project in 2026; changes are marked "Claudhar:".
 
 #include <algorithm>
 #include "common/archives.h"
@@ -106,7 +107,11 @@ void Module::PortConfig::Clear() {
 void Module::CompletionEventCallBack(u64 port_id, s64) {
     PortConfig& port = ports[port_id];
     const CameraConfig& camera = cameras[port.camera_id];
-    const auto buffer = port.capture_result.get();
+    // Claudhar: a save state or a Run-Ahead rollback brings back the event but not the capture it
+    // waits for, and waiting for none crashed. The picture is then taken here.
+    const auto buffer = port.capture_result.valid() ? port.capture_result.get()
+                        : camera.impl               ? camera.impl->ReceiveFrame()
+                                                    : std::vector<u16>{};
 
     if (port.is_trimming) {
         u32 trim_width;
@@ -215,7 +220,9 @@ void Module::CancelReceiving(int port_id) {
     if (!system.Memory().IsRunAheadCheckpointMode()) {
         system.CoreTiming().UnscheduleEvent(completion_event_callback, port_id);
     }
-    ports[port_id].capture_result.wait();
+    if (ports[port_id].capture_result.valid()) { // Claudhar: see CompletionEventCallBack
+        ports[port_id].capture_result.wait();
+    }
     ports[port_id].is_receiving = false;
 }
 

@@ -1151,14 +1151,13 @@ jboolean Java_org_citra_citra_1emu_NativeLibrary_onGamePadEvent([[maybe_unused]]
                                                                 [[maybe_unused]] jobject obj,
                                                                 [[maybe_unused]] jstring j_device,
                                                                 jint j_button, jint action) {
-    bool consumed{};
-    if (action) {
-        consumed = InputManager::ButtonHandler()->PressKey(j_button);
-    } else {
-        consumed = InputManager::ButtonHandler()->ReleaseKey(j_button);
+    // Claudhar: none once the game has ended, as its screen closes and lets go of the buttons
+    const auto handler = InputManager::ButtonHandler();
+    if (!handler) {
+        return JNI_FALSE;
     }
-
-    return static_cast<jboolean>(consumed);
+    return static_cast<jboolean>(action ? handler->PressKey(j_button)
+                                        : handler->ReleaseKey(j_button));
 }
 
 jboolean Java_org_citra_citra_1emu_NativeLibrary_onGamePadMoveEvent(
@@ -1177,14 +1176,15 @@ jboolean Java_org_citra_citra_1emu_NativeLibrary_onGamePadMoveEvent(
         x /= r;
         y /= r;
     }
-    return static_cast<jboolean>(InputManager::AnalogHandler()->MoveJoystick(axis, x, y));
+    const auto handler = InputManager::AnalogHandler(); // Claudhar: see onGamePadEvent
+    return static_cast<jboolean>(handler && handler->MoveJoystick(axis, x, y));
 }
 
 jboolean Java_org_citra_citra_1emu_NativeLibrary_onGamePadAxisEvent(
     [[maybe_unused]] JNIEnv* env, [[maybe_unused]] jobject obj, [[maybe_unused]] jstring j_device,
     jint axis_id, jfloat axis_val) {
-    return static_cast<jboolean>(
-        InputManager::ButtonHandler()->AnalogButtonEvent(axis_id, axis_val));
+    const auto handler = InputManager::ButtonHandler(); // Claudhar: see onGamePadEvent
+    return static_cast<jboolean>(handler && handler->AnalogButtonEvent(axis_id, axis_val));
 }
 
 jboolean Java_org_citra_citra_1emu_NativeLibrary_onTouchEvent([[maybe_unused]] JNIEnv* env,

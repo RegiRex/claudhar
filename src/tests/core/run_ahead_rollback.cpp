@@ -12,12 +12,17 @@
 #include <catch2/catch_test_macros.hpp>
 #include "common/archives.h"
 #include "common/file_util.h"
+#include "common/memory_ref.h"
 #include "common/settings.h"
 #include "core/core.h"
 #include "core/core_timing.h"
 #include "core/hle/kernel/config_mem.h"
+#include "core/hle/kernel/event.h"
 #include "core/hle/kernel/kernel.h"
+#include "core/hle/kernel/process.h"
+#include "core/hle/kernel/resource_limit.h"
 #include "core/hle/kernel/shared_page.h"
+#include "core/hle/kernel/thread.h"
 #include "core/memory.h"
 #include "core/run_ahead_checkpoint_context.h"
 #include "core/run_ahead_controller.h"
@@ -68,6 +73,40 @@ TEST_CASE("Run-Ahead rollback keeps the pages the game has mapped", "[core][run_
     kernel.PrepareForRunAheadRestore();
     REQUIRE(&kernel.GetSharedPageHandler() == shared_page);
     REQUIRE(&kernel.GetConfigMemHandler() == config_mem);
+}
+
+// Claudhar: closing the game's handles wakes who waits for them. A thread that waited for two
+// objects was then met awake in a list of waiting threads, which ended the program.
+TEST_CASE("Run-Ahead rollback takes waiting threads off what they wait for",
+          "[core][run_ahead][kernel]") {
+    Core::Timing timing(1, 100);
+    Core::System system;
+    Memory::MemorySystem memory{system};
+    Kernel::KernelSystem kernel(memory, timing, [] {}, Kernel::MemoryMode::NewProd, 1);
+
+    auto process = kernel.CreateProcess(kernel.CreateCodeSet("", 0));
+    process->resource_limit =
+        kernel.ResourceLimit().GetForCategory(Kernel::ResourceLimitCategory::Application);
+    const auto page = std::make_shared<BufferMem>(Memory::CITRA_PAGE_SIZE);
+    constexpr VAddr ENTRY = 0x00100000;
+    REQUIRE(process->vm_manager
+                .MapBackingMemory(ENTRY, MemoryRef{page}, Memory::CITRA_PAGE_SIZE,
+                                  Kernel::MemoryState::Code)
+                .Succeeded());
+    auto thread = kernel.CreateThread("waits", ENTRY, 0x30, 0, 0, 0, process, false).Unwrap();
+
+    const auto first = kernel.CreateEvent(Kernel::ResetType::OneShot, "first");
+    const auto second = kernel.CreateEvent(Kernel::ResetType::OneShot, "second");
+    thread->status = Kernel::ThreadStatus::WaitSynchAny;
+    thread->wait_objects = {first, second};
+    first->AddWaitingThread(thread);
+    second->AddWaitingThread(thread);
+
+    kernel.PrepareForRunAheadRestore();
+    REQUIRE(first->GetWaitingThreads().empty());
+    REQUIRE(second->GetWaitingThreads().empty());
+    first->Signal();
+    second->Signal();
 }
 
 TEST_CASE("Run-Ahead does not hand back a closed file", "[core][run_ahead]") {
