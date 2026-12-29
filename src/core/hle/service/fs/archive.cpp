@@ -1,6 +1,7 @@
 // Copyright 2014-2026 Citra Emulator Project / Azahar Emulator Project
 // Licensed under GPLv2 or any later version
 // Refer to the misc/licenses/gplv2.txt file included.
+// Modified by the Claudhar Project in 2026; changes are marked "Claudhar:".
 
 #include <algorithm>
 #include <cstddef>
@@ -8,6 +9,7 @@
 #include <system_error>
 #include <type_traits>
 #include <utility>
+#include "claudhar/home_menu/home_menu_session.h"
 #include "common/assert.h"
 #include "common/common_types.h"
 #include "common/file_util.h"
@@ -61,8 +63,13 @@ ResultVal<ArchiveHandle> ArchiveManager::OpenArchive(ArchiveIdCode id_code,
         return FileSys::ResultNotFound;
     }
 
-    CASCADE_RESULT(std::unique_ptr<ArchiveBackend> res,
-                   itr->second->Open(archive_path, program_id));
+    auto opened = itr->second->Open(archive_path, program_id);
+    // Claudhar: what the HOME Menu reads as it starts, alone and beside a game
+    if (Claudhar::HomeMenu::GetSession().LogsFiles()) {
+        LOG_INFO(Service_FS, "Claudhar: archive {:#010x} {} for {:016X}: {:#010x}",
+                 static_cast<u32>(id_code), archive_path.DebugStr(), program_id, opened.Code().raw);
+    }
+    CASCADE_RESULT(std::unique_ptr<ArchiveBackend> res, std::move(opened));
 
     // This should never even happen in the first place with 64-bit handles,
     while (handle_map.count(next_handle) != 0) {
@@ -124,6 +131,11 @@ ArchiveManager::OpenFileFromArchive(ArchiveHandle archive_handle, const FileSys:
         return std::make_pair(FileSys::ResultFileNotFound, open_timeout_ns);
     }
     auto backend = archive->OpenFile(path, mode, attributes);
+    // Claudhar: likewise
+    if (Claudhar::HomeMenu::GetSession().LogsFiles()) {
+        LOG_INFO(Service_FS, "Claudhar: file {} of {}: {:#010x}", path.DebugStr(),
+                 archive->GetName(), backend.Code().raw);
+    }
     if (backend.Failed()) {
         return std::make_pair(backend.Code(), open_timeout_ns);
     }

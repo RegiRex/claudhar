@@ -1042,6 +1042,13 @@ Result AppletManager::PrepareToJumpToHomeMenu() {
         const bool fast_clock = system.Kernel().GetRunning804MHz();
         EnsureHomeMenuLoaded();
         system.Kernel().SetRunning804MHz(fast_clock);
+        // Claudhar: whether the menu has less memory beside the game than alone
+        for (const auto region : {Kernel::MemoryRegion::APPLICATION, Kernel::MemoryRegion::SYSTEM,
+                                  Kernel::MemoryRegion::BASE}) {
+            const auto info = system.Kernel().GetMemoryRegion(region);
+            LOG_INFO(Service_APT, "Claudhar: memory region {}: {} of {} KiB in use",
+                     static_cast<u32>(region), info->used / 1024, info->size / 1024);
+        }
     }
 
     return ResultSuccess;

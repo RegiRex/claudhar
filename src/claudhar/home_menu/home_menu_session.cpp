@@ -70,6 +70,7 @@ void Session::Reset() {
     page_closed = false;
     shut_down = false;
     waking = false;
+    file_log_left = FILE_LOG_LINES;
     Settings::claudhar_fast_start = true;
 }
 
@@ -124,6 +125,7 @@ void Session::GameLeft(bool loaded_now) {
         if (loaded_now) {
             // As when the menu is started alone, its loading runs without the speed limit
             fast_start_ticks = FAST_START_TICKS;
+            file_log_left = FILE_LOG_LINES;
             Settings::claudhar_fast_start = true;
         }
         callback = open;
@@ -219,6 +221,7 @@ void Session::Stop() {
     std::scoped_lock lock{mutex};
     active = false;
     waking = false;
+    file_log_left = 0;
     pause_requested = false;
     beside_game = false;
     has_game = false;

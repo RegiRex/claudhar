@@ -100,6 +100,8 @@ public:
     static constexpr u32 LOAD_TICKS = 1200;
     /// Ticks after the last write to a picture's file in which it is taken for finished (1 s).
     static constexpr u32 PICTURE_TICKS = 60;
+    /// Enough for all the menu opens before its first picture, without filling the log.
+    static constexpr s32 FILE_LOG_LINES = 400;
 
     /// Begins a session for the HOME Menu with the library's games, title ID to file. Titles
     /// beyond MAX_TITLES are left out. Called by the frontend before the menu is loaded.
@@ -138,6 +140,14 @@ public:
     /// The menu opened this file on the SD card for writing; one of its pictures, a .JPG in
     /// DCIM, is shown to the frontend once it is finished. Emulation thread.
     void NoteWritten(const std::string& path);
+
+    /// Whether an archive or file that is opened now goes to the log: the first FILE_LOG_LINES
+    /// after the menu is loaded do, to see what it reads of its theme. Costs one read of a flag
+    /// otherwise. Any thread.
+    bool LogsFiles() {
+        return file_log_left.load(std::memory_order_relaxed) > 0 &&
+               file_log_left.fetch_sub(1, std::memory_order_relaxed) > 0;
+    }
 
     /// Ends the session, before any other program is loaded. Any thread.
     void Stop();
@@ -225,6 +235,7 @@ private:
     std::atomic_bool active{};
     std::atomic_bool pause_requested{};
     std::atomic_bool waking{};
+    std::atomic<s32> file_log_left{}; ///< What is left of FILE_LOG_LINES
     mutable std::mutex mutex;
     std::map<u64, std::string> library;
     OpenCallback open;

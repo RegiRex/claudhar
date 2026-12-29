@@ -362,3 +362,13 @@ TEST_CASE("HOME Menu comes back when a program started from it restarts the cons
     REQUIRE(opened == std::vector<Opened>{{Page::ConsoleReset, 0, ""}});
     session.Stop();
 }
+
+TEST_CASE("HOME Menu session: only what is opened first goes to the log", "[core][home_menu]") {
+    Session session;
+    REQUIRE_FALSE(session.LogsFiles());
+    session.Start({}, {});
+    for (int i = 0; i < Session::FILE_LOG_LINES; ++i) {
+        REQUIRE(session.LogsFiles());
+    }
+    REQUIRE_FALSE(session.LogsFiles());
+}
