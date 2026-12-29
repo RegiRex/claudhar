@@ -160,7 +160,8 @@ bool EmuWindow::TouchPressed(unsigned framebuffer_x, unsigned framebuffer_y) {
     if (framebuffer_layout.bottom_spread) {
         touch_state->touch_y = Claudhar::HomeMenu::BottomSpread::SourceOf(
             touch_state->touch_y, static_cast<float>(framebuffer_layout.bottom_screen.GetWidth()),
-            static_cast<float>(framebuffer_layout.bottom_screen.GetHeight()));
+            static_cast<float>(framebuffer_layout.bottom_screen.GetHeight()),
+            framebuffer_layout.bottom_whole);
     }
 
     if (!framebuffer_layout.is_rotated) {

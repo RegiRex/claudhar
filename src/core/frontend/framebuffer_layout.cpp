@@ -220,6 +220,7 @@ FramebufferLayout SingleFrameLayout(u32 width, u32 height, bool swapped, bool up
         Claudhar::HomeMenu::BottomSpread::Fits(width, height)) {
         bot_screen = {0, 0, width, height};
         res.bottom_spread = true;
+        res.bottom_whole = Settings::claudhar_whole_bottom;
     }
 
     res.top_screen = top_screen;

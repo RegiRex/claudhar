@@ -79,6 +79,7 @@ foreach(KEY IN ITEMS
     "claudhar_home_menu_brightness_steps" # Claudhar: what its brightness levels are, Android
     "claudhar_home_menu_auto_state" # Claudhar: HOME saves a state of its own first, Android
     "claudhar_home_menu_fill_bottom" # Claudhar: its bottom screen over a higher display, Android
+    "claudhar_home_menu_whole_bottom" # Claudhar: with that, the picture keeps its shape, Android
     "claudhar_auto_fps_mods" # Claudhar: Automatic Frame-Rate Mods, read by the Android app
     "external_mods"
     "delay_game_render_thread_us"

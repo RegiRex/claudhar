@@ -44,6 +44,7 @@ public:
         bool integer_scaling;
         bool wide_top;
         bool spread_bottom;
+        bool whole_bottom;
         Settings::LatencyMode latency_mode;
         int run_ahead_frames;
 

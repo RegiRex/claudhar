@@ -6,6 +6,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
+#include <utility>
 #include "claudhar/home_menu/bottom_spread.h"
 #include "common/assert.h"
 #include "common/diagnostics.h"
@@ -1374,6 +1375,11 @@ void RendererVulkan::DrawSingleScreen(u32 screen_id, float x, float y, float w, 
             Common::MakeVec(image_width, image_height, 1.0f / image_width, 1.0f / image_height);
     } else {
         pipeline = ChoosePresentPipeline(screen_id, upright ? w : h, upright ? h : w);
+        // Claudhar: only the plain shader knows how to go on beyond the screen's edge
+        if (draw_info.reverse_interlaced == PresentUniformData::EDGE_BLUR) {
+            pipeline = 0;
+            draw_info.screen_area = edge_area;
+        }
         vertices = ScreenVertices(texcoords, x, y, w, h, orientation);
         if (upright) {
             std::swap(h, w);
@@ -1561,14 +1567,15 @@ void RendererVulkan::DrawTopScreen(const Layout::FramebufferLayout& layout,
 }
 
 /// Claudhar: draws the HOME Menu's bottom screen in the parts of BottomSpread, over a display that
-/// is higher than the picture. For a layout made with bottom_spread. Thread that composes.
+/// is higher than the picture, or whole with its edges' colours above and below. For a layout made
+/// with bottom_spread. Thread that composes.
 void RendererVulkan::DrawBottomSpread(const Common::Rectangle<u32>& bottom_screen,
-                                      Layout::DisplayOrientation orientation) {
+                                      Layout::DisplayOrientation orientation, bool stays_whole) {
     ScreenInfo& screen_info = screen_infos[2];
     const Common::Rectangle<f32> whole = screen_info.texcoords;
     const float width = static_cast<float>(bottom_screen.GetWidth());
     const float height = static_cast<float>(bottom_screen.GetHeight());
-    for (const auto& part : Claudhar::HomeMenu::BottomSpread::Parts(width, height)) {
+    const auto draw = [&](const Claudhar::HomeMenu::SpreadPart& part) {
         // (The console's image lies on its side: down the screen is from `bottom` to `top` in it,
         // see ScreenVertices for Landscape)
         const f32 across = whole.top - whole.bottom;
@@ -1577,8 +1584,22 @@ void RendererVulkan::DrawBottomSpread(const Common::Rectangle<u32>& bottom_scree
         DrawSingleScreen(2, static_cast<float>(bottom_screen.left),
                          static_cast<float>(bottom_screen.top) + part.top * height, width,
                          (part.bottom - part.top) * height, orientation);
+        screen_info.texcoords = whole;
+    };
+    if (!stays_whole) {
+        std::ranges::for_each(Claudhar::HomeMenu::BottomSpread::Parts(width, height), draw);
+        return;
     }
-    screen_info.texcoords = whole;
+    const auto parts = Claudhar::HomeMenu::BottomSpread::WholeParts(width, height);
+    draw(parts[1]);
+    edge_area = draw_info.screen_area;
+    // (The texture coordinates of these two lie beyond the picture, whose own area the shader keeps
+    // its samples to)
+    const int interlaced =
+        std::exchange(draw_info.reverse_interlaced, PresentUniformData::EDGE_BLUR);
+    draw(parts[0]);
+    draw(parts[2]);
+    draw_info.reverse_interlaced = interlaced;
 }
 
 void RendererVulkan::DrawBottomScreen(const Layout::FramebufferLayout& layout,
@@ -1599,7 +1620,7 @@ void RendererVulkan::DrawBottomScreen(const Layout::FramebufferLayout& layout,
     // Claudhar: (a shader preset's picture is of the whole screen already, and stays whole)
     if (layout.bottom_spread && layout.is_rotated && !screen_infos[2].upright &&
         layout.render_3d_mode == Settings::StereoRenderOption::Off) {
-        DrawBottomSpread(bottom_screen, orientation);
+        DrawBottomSpread(bottom_screen, orientation, layout.bottom_whole);
         return;
     }
     switch (layout.render_3d_mode) {

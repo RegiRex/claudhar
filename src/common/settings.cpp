@@ -82,6 +82,7 @@ bool is_temporary_frame_limit;
 double temporary_frame_limit;
 std::atomic_bool claudhar_fast_start{}; // Claudhar: see GetFrameLimit
 std::atomic_bool claudhar_spread_bottom{}; // Claudhar: see BottomSpread
+std::atomic_bool claudhar_whole_bottom{};  // Claudhar: likewise
 
 void LogSettings() {
     const auto log_setting = [](std::string_view name, const auto& value) {

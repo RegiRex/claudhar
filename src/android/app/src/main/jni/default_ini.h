@@ -25,6 +25,7 @@ constexpr std::array android_config_omitted_keys = {
     Settings::Keys::claudhar_home_menu_integer_scaling,
     Settings::Keys::claudhar_home_menu_wide_top,
     Settings::Keys::claudhar_home_menu_fill_bottom,
+    Settings::Keys::claudhar_home_menu_whole_bottom,
     Settings::Keys::claudhar_home_menu_pause,
     Settings::Keys::claudhar_home_menu_auto_state,
     Settings::Keys::claudhar_home_menu_brightness_steps,

@@ -5,9 +5,10 @@
 // The HOME Menu's bottom screen on a display that is higher than 4:3, as the AYN Thor's of
 // 1240x1080: the menu's upper bar goes to the display's upper edge and its lower one to the lower
 // edge, the icons stay in the middle, and nothing is stretched but the rows of plain background
-// between them. The display draws the picture in these parts, and a touch goes back through the
-// same parts to the place in the menu's own picture. Pure; for the thread that composes the
-// screens and the one that brings touches.
+// between them. If the theme is to keep its shape, the picture stays whole in the middle instead,
+// and the colours of its edges go on above and below it. The display draws the picture in these
+// parts, and a touch goes back through the same parts to the place in the menu's own picture. Pure;
+// for the thread that composes the screens and the one that brings touches.
 
 #pragma once
 
@@ -59,9 +60,27 @@ struct BottomSpread {
         }};
     }
 
+    /// The parts of a picture that stays whole: what is above it, itself and what is below. The
+    /// source of the outer two lies beyond the picture's edges, for the shader to see how far
+    /// from the edge it draws.
+    static constexpr std::array<SpreadPart, 3> WholeParts(float width, float height) {
+        const float shown = ROWS * width / (COLUMNS * height);
+        const float gap = std::max(0.f, (1.f - shown) / 2.f);
+        const float beyond = gap / shown;
+        return {{
+            {-beyond, 0.f, 0.f, gap},
+            {0.f, 1.f, gap, gap + shown},
+            {1.f, 1.f + beyond, gap + shown, 1.f},
+        }};
+    }
+
     /// The place in the console's picture, as a share of its height, of a place `y` in the one
-    /// shown.
-    static constexpr float SourceOf(float y, float width, float height) {
+    /// shown, which is whole or in parts. A place beside the whole picture counts as its edge.
+    static constexpr float SourceOf(float y, float width, float height, bool whole) {
+        if (whole) {
+            const SpreadPart picture = WholeParts(width, height)[1];
+            return std::clamp((y - picture.top) / (picture.bottom - picture.top), 0.f, 1.f);
+        }
         const auto parts = Parts(width, height);
         for (const SpreadPart& part : parts) {
             if (y < part.bottom || &part == &parts.back()) {

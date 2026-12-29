@@ -80,7 +80,9 @@ struct PresentUniformData {
     int screen_id_r = 0;
     /// The pixels of the frame the screen is drawn on, along its 240 and along its length
     float output_rows = 0.0f;
+    /// Claudhar: or EDGE_BLUR, for vulkan_present.frag to go on beyond the screen's edge
     int reverse_interlaced = 0;
+    static constexpr int EDGE_BLUR = 2;
     /// Of the upscalers, from 0 to 2
     float edge_sharpness = 0.0f;
     float output_columns = 0.0f;
@@ -177,7 +179,7 @@ private:
     void DrawScreens(Frame* frame, const Layout::FramebufferLayout& layout, bool flipped);
     /// Claudhar: the HOME Menu's bottom screen in parts over a higher display
     void DrawBottomSpread(const Common::Rectangle<u32>& bottom_screen,
-                          Layout::DisplayOrientation orientation);
+                          Layout::DisplayOrientation orientation, bool stays_whole);
     void DrawBottomScreen(const Layout::FramebufferLayout& layout,
                           const Common::Rectangle<u32>& bottom_screen);
 
@@ -266,6 +268,8 @@ private:
     std::array<ScreenInfo, 3> screen_infos{};
     PresentUniformData draw_info{};
     vk::ClearColorValue clear_color{};
+    /// Claudhar: the area of the picture whose edges DrawBottomSpread goes on from
+    Common::Vec4f edge_area{};
 
     vk::ShaderModule cursor_vertex_shader{};
     vk::ShaderModule cursor_fragment_shader{};

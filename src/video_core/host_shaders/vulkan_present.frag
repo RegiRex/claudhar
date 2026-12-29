@@ -1,6 +1,7 @@
 // Copyright 2022-2024 Citra Emulator Project / Azahar Emulator Project
 // Licensed under GPLv2 or any later version
 // Refer to the misc/licenses/gplv2.txt file included.
+// Modified by the Claudhar Project in 2026; changes are marked "Claudhar:".
 
 #version 450 core
 #extension GL_ARB_separate_shader_objects : enable
@@ -31,8 +32,7 @@ vec2 ScreenCoord() {
     return frag_tex_coord;
 }
 
-vec4 GetScreen(int screen_id) {
-    vec2 coord = ScreenCoord();
+vec4 GetScreen(int screen_id, vec2 coord) {
 #ifdef ARRAY_DYNAMIC_INDEX
     return texture(screen_textures[screen_id], coord);
 #else
@@ -47,6 +47,31 @@ vec4 GetScreen(int screen_id) {
 #endif
 }
 
+// Claudhar: the colour beside the HOME Menu's bottom screen on a higher display: that of the
+// screen's edge, blurred along the edge the more the further away it is, so that the theme goes
+// on without a seam. The texture coordinate lies beyond the edge by the distance. (The screens lie
+// on their side: down the screen is along x here, 240 rows, and along it is y, 320 columns)
+vec4 BeyondEdge(int screen_id) {
+    const int TAPS = 16; // To each side
+    vec2 edge = ScreenCoord();
+    vec2 size = screen_area.zw - screen_area.xy;
+    float rows = abs(frag_tex_coord.x - edge.x) / size.x * 240.0;
+    float reach = rows * 1.5 / 320.0 * size.y;
+    vec4 sum = vec4(0.0);
+    float weights = 0.0;
+    for (int i = -TAPS; i <= TAPS; ++i) {
+        float place = float(i) / float(TAPS);
+        float weight = exp(-3.0 * place * place);
+        float along = clamp(edge.y + place * reach, screen_area.y + 0.5 * image_size.w,
+                            screen_area.w - 0.5 * image_size.w);
+        sum += weight * GetScreen(screen_id, vec2(edge.x, along));
+        weights += weight;
+    }
+    return sum / weights;
+}
+
 void main() {
-    color = GetScreen(screen_id_l);
+    // (PresentUniformData::EDGE_BLUR)
+    color = reverse_interlaced == 2 ? BeyondEdge(screen_id_l)
+                                    : GetScreen(screen_id_l, ScreenCoord());
 }

@@ -36,7 +36,7 @@ TEST_CASE("HOME Menu bottom screen: parts join up and keep their shape", "[core]
 }
 
 TEST_CASE("HOME Menu bottom screen: a touch finds what is shown there", "[core][home_menu]") {
-    const auto source = [](float y) { return BottomSpread::SourceOf(y, 1240.f, 1080.f); };
+    const auto source = [](float y) { return BottomSpread::SourceOf(y, 1240.f, 1080.f, false); };
     REQUIRE(source(0.f) == Approx(0.f));
     REQUIRE(source(0.5f) == Approx((30.f + 207.f) / 480.f).margin(0.02));
     REQUIRE(source(1.f) == Approx(1.f));
@@ -45,5 +45,23 @@ TEST_CASE("HOME Menu bottom screen: a touch finds what is shown there", "[core][
                 Approx((part.source_top + part.source_bottom) / 2.f));
     }
     // On a 4:3 display nothing moves
-    REQUIRE(BottomSpread::SourceOf(0.3f, 640.f, 480.f) == Approx(0.3f));
+    REQUIRE(BottomSpread::SourceOf(0.3f, 640.f, 480.f, false) == Approx(0.3f));
+}
+
+TEST_CASE("HOME Menu bottom screen: whole, with its edges going on", "[core][home_menu]") {
+    const auto parts = BottomSpread::WholeParts(1240.f, 1080.f);
+    REQUIRE(parts[0].top == 0.f);
+    REQUIRE(parts[0].bottom == Approx(parts[1].top));
+    REQUIRE(parts[1].bottom == Approx(parts[2].top));
+    REQUIRE(parts[2].bottom == 1.f);
+    REQUIRE((parts[1].bottom - parts[1].top) * 1080.f == Approx(930.f));
+    // As much beyond the edge in the picture's measure as on the display
+    REQUIRE(parts[0].source_top * 930.f == Approx(-75.f));
+    REQUIRE((parts[2].source_bottom - 1.f) * 930.f == Approx(75.f));
+
+    const auto source = [](float y) { return BottomSpread::SourceOf(y, 1240.f, 1080.f, true); };
+    REQUIRE(source(0.f) == 0.f);
+    REQUIRE(source(0.5f) == Approx(0.5f));
+    REQUIRE(source(1.f) == 1.f);
+    REQUIRE(source(parts[1].top + 0.1f) == Approx(0.1f * 1080.f / 930.f));
 }

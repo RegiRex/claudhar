@@ -439,6 +439,8 @@
     <string name="claudhar_home_state_fresh">Start fresh</string>
     <string name="claudhar_home_menu_fill_bottom">HOME Menu Fills the Bottom Display (Experimental)</string>
     <string name="claudhar_home_menu_fill_bottom_description">On a bottom display that is higher than the 3DS\'s, such as the AYN Thor\'s, the menu\'s upper and lower bars go to the display\'s edges, with the icons in the middle. Touch follows. Games keep their shape.</string>
+    <string name="claudhar_home_menu_whole_bottom">Keep the Theme\'s Shape on the Bottom Display</string>
+    <string name="claudhar_home_menu_whole_bottom_description">For when HOME Menu Fills the Bottom Display is on: the menu stays as it is on a 3DS, in the middle, with nothing stretched. The strips above and below it are filled with the blurred colors of the theme\'s edges.</string>
     <string name="claudhar_home_menu_follow">Same as the general setting</string>
     <string name="claudhar_home_menu_off">Off</string>
     <string name="claudhar_home_menu_on">On</string>

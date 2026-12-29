@@ -47,6 +47,8 @@ struct FramebufferLayout {
     float bottom_opacity = 1.0f;
     // Claudhar: the bottom screen is shown in parts over a higher display (BottomSpread)
     bool bottom_spread = false;
+    // Claudhar: with that, it stays whole, with the colours of its edges above and below
+    bool bottom_whole = false;
     bool additional_screen_is_bottom = false;
     Common::Rectangle<u32> additional_screen;
     CardboardSettings cardboard;

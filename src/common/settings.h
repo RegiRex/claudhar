@@ -878,6 +878,8 @@ extern std::atomic_bool claudhar_fast_start;
 /// Claudhar: the program is the HOME Menu and its bottom screen is to fill a display higher than
 /// 4:3 (see BottomSpread). Set where its settings are read, for the threads that make layouts.
 extern std::atomic_bool claudhar_spread_bottom;
+/// Claudhar: that screen stays whole there, with the colours of its edges above and below.
+extern std::atomic_bool claudhar_whole_bottom;
 static inline double GetFrameLimit() {
     // Claudhar: the highest turbo speed there is, in place of no limit, so that the display is
     // sent no more pictures than it can take, as in turbo

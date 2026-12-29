@@ -519,6 +519,8 @@ void Config::ApplyHomeMenuSettings() {
         .wide_top = GetSetting("Layout", values.wide_top_screen),
         .spread_bottom = GetSettingFromKey<bool>(
             "Renderer", Settings::Keys::claudhar_home_menu_fill_bottom, false),
+        .whole_bottom = GetSettingFromKey<bool>(
+            "Renderer", Settings::Keys::claudhar_home_menu_whole_bottom, false),
         .latency_mode = GetSetting("Renderer", values.latency_mode),
         .run_ahead_frames = GetSetting("Renderer", values.run_ahead_frames),
     };
@@ -569,6 +571,7 @@ Config::Picture Config::Picture::Current() {
         .integer_scaling = values.use_integer_scaling.GetValue(),
         .wide_top = values.wide_top_screen.GetValue(),
         .spread_bottom = Settings::claudhar_spread_bottom,
+        .whole_bottom = Settings::claudhar_whole_bottom,
         .latency_mode = values.latency_mode.GetValue(),
         .run_ahead_frames = values.run_ahead_frames.GetValue(),
     };
@@ -582,6 +585,7 @@ void Config::Picture::Use() const {
     values.use_integer_scaling = integer_scaling;
     values.wide_top_screen = wide_top;
     Settings::claudhar_spread_bottom = spread_bottom;
+    Settings::claudhar_whole_bottom = whole_bottom;
     values.latency_mode = latency_mode;
     values.run_ahead_frames = run_ahead_frames;
 }

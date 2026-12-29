@@ -464,6 +464,16 @@ class SettingsFragmentPresenter(
                 BooleanSetting.HOME_MENU_FILL_BOTTOM.defaultValue
             )
         )
+        sl.add(
+            SwitchSetting(
+                editingSettings,
+                BooleanSetting.HOME_MENU_WHOLE_BOTTOM,
+                R.string.claudhar_home_menu_whole_bottom,
+                R.string.claudhar_home_menu_whole_bottom_description,
+                BooleanSetting.HOME_MENU_WHOLE_BOTTOM.key,
+                BooleanSetting.HOME_MENU_WHOLE_BOTTOM.defaultValue
+            )
+        )
     }
 
     private fun addGeneralSettings(sl: ArrayList<SettingsItem>) {
