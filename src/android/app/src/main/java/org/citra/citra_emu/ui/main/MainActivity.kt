@@ -43,6 +43,7 @@ import androidx.work.WorkManager
 import com.google.android.material.color.MaterialColors
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.google.android.material.navigation.NavigationBarView
+import com.google.android.material.snackbar.Snackbar
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.TimeSource
 import kotlinx.coroutines.delay
@@ -259,14 +260,19 @@ class MainActivity :
                     MaterialAlertDialogBuilder(this@MainActivity)
                         .setTitle(R.string.claudhar_home_menu)
                         .setMessage(R.string.claudhar_home_menu_files_missing)
-                        .setPositiveButton(android.R.string.ok, null)
+                        .setPositiveButton(R.string.claudhar_setup_files_start) { _, _ ->
+                            navController().navigate(R.id.systemFilesFragment)
+                        }
+                        .setNegativeButton(R.string.claudhar_setup_files_later, null)
                         .show()
                 } else {
-                    Toast.makeText(
-                        applicationContext,
-                        R.string.claudhar_home_menu_files_missing,
-                        Toast.LENGTH_LONG
-                    ).show()
+                    Snackbar.make(
+                        binding.root,
+                        R.string.claudhar_home_menu_files_reminder,
+                        Snackbar.LENGTH_LONG
+                    ).setAction(R.string.claudhar_setup_files_start) {
+                        navController().navigate(R.id.systemFilesFragment)
+                    }.show()
                 }
             }
             if (menu != null) {
@@ -460,6 +466,11 @@ class MainActivity :
         SettingsFile.loadGlobalSettings(CitraSettings.activeSettings)
         GamepadHelper.migrateGamepadSharedPrefsToActiveSettings()
         SettingsFile.resetNativeExecutionOnce(CitraSettings.activeSettings)
+        // Claudhar: with its files there, the 3DS HOME Menu opens at once; without them the user
+        // was just told so
+        if (HomeMenu.game() != null) {
+            openHomeMenu()
+        }
     }
 
     private fun setUpNavigation(savedInstanceState: Bundle?, navController: NavController) {

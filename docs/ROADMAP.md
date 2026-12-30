@@ -208,6 +208,9 @@ patch is there; the eShop opens the games list instead. The menu, Nimbus and the
 Settings, now reachable for linking a Pretendo Network ID, run with the console's modules for
 online services (`Config::ApplyOnlineModules`).
 
+Since 0.3.3 first-time setup has a page that sends the user to Artic Setup Tool for the menu's
+files, passed over where they are there already (`HomeMenu.areFilesComplete`).
+
 ## Goals set by the owner
 
 - Android first. The desktop (Qt) build should keep working and get the same settings;

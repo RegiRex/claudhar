@@ -180,6 +180,15 @@ object HomeMenu {
     fun game(path: String? = menuPath()): Game? =
         systemProgram(path, CitraApplication.appContext.getString(R.string.home_menu))
 
+    /**
+     * Whether the user folder has all that the Artic Setup Tool brings from a 3DS, by its setup for
+     * the old and for the new 3DS. Looks at many files where some are there. IO thread.
+     */
+    fun areFilesComplete(): Boolean =
+        DirectoryInitialization.areCitraDirectoriesReady() && menuPath() != null &&
+            NativeLibrary.isFullConsoleLinked() &&
+            NativeLibrary.areSystemTitlesInstalled().all { it }
+
     /** A program of the console's own at [path] to start, shown as [title]. Null without it. */
     private fun systemProgram(path: String?, title: String): Game? {
         if (path.isNullOrEmpty()) {

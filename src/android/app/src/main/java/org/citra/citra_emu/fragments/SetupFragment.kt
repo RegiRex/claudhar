@@ -1,6 +1,7 @@
 // Copyright 2023-2026 Citra Emulator Project / Azahar Emulator Project
 // Licensed under GPLv3 or any later version
 // Refer to the LICENSE.txt file included.
+// Modified by the Claudhar Project in 2026; changes are marked "Claudhar:".
 
 package org.citra.citra_emu.fragments
 
@@ -12,9 +13,12 @@ import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.os.Environment
+import android.text.Html
+import android.text.method.LinkMovementMethod
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
+import android.widget.TextView
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.RequiresApi
@@ -26,11 +30,16 @@ import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.updatePadding
 import androidx.fragment.app.Fragment
 import androidx.fragment.app.activityViewModels
+import androidx.lifecycle.lifecycleScope
 import androidx.navigation.findNavController
 import androidx.preference.PreferenceManager
 import androidx.viewpager2.widget.ViewPager2.OnPageChangeCallback
+import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.google.android.material.snackbar.Snackbar
 import com.google.android.material.transition.MaterialFadeThrough
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import org.citra.citra_emu.CitraApplication
 import org.citra.citra_emu.NativeLibrary
 import org.citra.citra_emu.R
@@ -46,6 +55,7 @@ import org.citra.citra_emu.ui.main.MainActivity
 import org.citra.citra_emu.utils.BuildUtil
 import org.citra.citra_emu.utils.CitraDirectoryHelper
 import org.citra.citra_emu.utils.GameFolders
+import org.citra.citra_emu.utils.HomeMenu
 import org.citra.citra_emu.utils.PermissionsHandler
 import org.citra.citra_emu.utils.ViewUtils
 import org.citra.citra_emu.viewmodel.GamesViewModel
@@ -406,6 +416,39 @@ class SetupFragment : Fragment() {
                 }
             )
 
+            // Claudhar: the 3DS HOME Menu's files, which each user has to bring from a 3DS. Passed
+            // over where the user folder has them (pageForward)
+            add(
+                SetupPage(
+                    R.drawable.ic_home,
+                    R.string.claudhar_home_menu,
+                    R.string.claudhar_setup_files_description,
+                    0,
+                    true,
+                    0,
+                    pageButtons = listOf(
+                        PageButton(
+                            R.drawable.ic_network,
+                            R.string.claudhar_setup_files_start,
+                            0,
+                            buttonAction = { explainFilesSetup() }
+                        ),
+                        PageButton(
+                            R.drawable.ic_arrow_forward,
+                            R.string.claudhar_setup_files_later,
+                            0,
+                            buttonAction = { pageForward() }
+                        )
+                    )
+                ) {
+                    if (systemFilesComplete) {
+                        PageState.PAGE_STEPS_COMPLETE
+                    } else {
+                        PageState.PAGE_STEPS_INCOMPLETE
+                    }
+                }
+            )
+
             add(
                 SetupPage(
                     R.drawable.ic_check,
@@ -463,6 +506,14 @@ class SetupFragment : Fragment() {
         )
 
         binding.viewPager2.currentItem = homeViewModel.setupCurrentPage
+        // Claudhar: back from the System Files page, perhaps with the files
+        if (isFilesPage(homeViewModel.setupCurrentPage)) {
+            checkSystemFiles {
+                if (systemFilesComplete) {
+                    binding.viewPager2.adapter?.notifyItemChanged(homeViewModel.setupCurrentPage)
+                }
+            }
+        }
 
         requireActivity().window.navigationBarColor =
             ContextCompat.getColor(requireContext(), android.R.color.transparent)
@@ -649,14 +700,61 @@ class SetupFragment : Fragment() {
         mainActivity.finishSetup(binding.root.findNavController())
     }
 
+    // Claudhar: whether the user folder has all of the 3DS's system files, see checkSystemFiles
+    private var systemFilesComplete = false
+
+    /** Claudhar: whether page [index] is the one about the 3DS HOME Menu's files. */
+    private fun isFilesPage(index: Int) =
+        pages.getOrNull(index)?.titleId == R.string.claudhar_home_menu
+
+    /**
+     * Claudhar: looks for the system files, which takes a moment where some are there, and then
+     * calls [checked] unless the page is gone. Next waits meanwhile. UI thread.
+     */
+    private fun checkSystemFiles(checked: () -> Unit) {
+        binding.buttonNext.isEnabled = false
+        viewLifecycleOwner.lifecycleScope.launch {
+            systemFilesComplete = withContext(Dispatchers.IO) { HomeMenu.areFilesComplete() }
+            binding.buttonNext.isEnabled = true
+            checked()
+        }
+    }
+
+    /** Claudhar: says what the 3DS has to do, then opens the page that takes over the files. */
+    private fun explainFilesSetup() {
+        MaterialAlertDialogBuilder(requireContext())
+            .setTitle(R.string.claudhar_home_menu)
+            .setMessage(
+                Html.fromHtml(getString(R.string.claudhar_setup_files_steps), 0)
+            )
+            .setPositiveButton(R.string.text_continue) { _, _ ->
+                binding.root.findNavController().navigate(R.id.systemFilesFragment)
+            }
+            .setNegativeButton(android.R.string.cancel, null)
+            .show()
+            .findViewById<TextView>(android.R.id.message)
+            ?.movementMethod = LinkMovementMethod.getInstance()
+    }
+
+    /** Claudhar: shows page [index]. */
+    private fun showPage(index: Int) {
+        binding.viewPager2.currentItem = index
+        homeViewModel.setupCurrentPage = index
+    }
+
+    // Claudhar: the page about the system files is passed over, both ways, where they are there
     fun pageForward() {
-        binding.viewPager2.currentItem = binding.viewPager2.currentItem + 1
-        homeViewModel.setupCurrentPage = binding.viewPager2.currentItem
+        val next = binding.viewPager2.currentItem + 1
+        if (isFilesPage(next)) {
+            checkSystemFiles { showPage(if (systemFilesComplete) next + 1 else next) }
+        } else {
+            showPage(next)
+        }
     }
 
     fun pageBackward() {
-        binding.viewPager2.currentItem = binding.viewPager2.currentItem - 1
-        homeViewModel.setupCurrentPage = binding.viewPager2.currentItem
+        val previous = binding.viewPager2.currentItem - 1
+        showPage(if (isFilesPage(previous) && systemFilesComplete) previous - 1 else previous)
     }
 
     fun setPageWarned(page: Int) {
