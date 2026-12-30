@@ -65,17 +65,15 @@ object Homebrew {
 
     /**
      * Over the 3DS HOME Menu, once it is on screen: offers the programs, once per install of
-     * Claudhar. [installed] is told when there is something new for the menu to show. Returns
-     * whether the offer is on screen. UI thread.
+     * Claudhar. [installed] is told when there is something new for the menu to show. UI thread.
      */
-    fun offerOnce(activity: AppCompatActivity, installed: () -> Unit): Boolean {
+    fun offerOnce(activity: AppCompatActivity, installed: () -> Unit) {
         val preferences = PreferenceManager.getDefaultSharedPreferences(activity)
         if (preferences.getBoolean(PREF_OFFERED, false) || activity.isFinishing) {
-            return false
+            return
         }
         preferences.edit().putBoolean(PREF_OFFERED, true).apply()
         choose(activity, installed)
-        return true
     }
 
     /** Lists the programs to install or update, and installs those picked, see [offerOnce]. */

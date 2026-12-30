@@ -208,6 +208,12 @@ object NativeLibrary {
     /** Claudhar: the page the 3DS HOME Menu opened is closed; the menu is woken. */
     external fun homeMenuPageClosed()
 
+    /**
+     * Claudhar: whether the 3DS HOME Menu's Notifications have a dot, for a newer Claudhar that
+     * the user has not looked at. The menu asks as it starts and as it comes back to the front.
+     */
+    external fun homeMenuSetUpdateUnseen(unseen: Boolean)
+
     /** Claudhar: tells the 3DS HOME Menu that the console shuts down, so that it saves. */
     external fun homeMenuShutDown()
 

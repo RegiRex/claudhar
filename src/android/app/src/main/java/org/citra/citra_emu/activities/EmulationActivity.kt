@@ -85,6 +85,7 @@ import org.citra.citra_emu.utils.PermissionsHandler
 import org.citra.citra_emu.utils.RefreshRateUtil
 import org.citra.citra_emu.utils.ThemeUtil
 import org.citra.citra_emu.utils.TurboHelper
+import org.citra.citra_emu.utils.UpdateDot
 import org.citra.citra_emu.viewmodel.EmulationViewModel
 
 class EmulationActivity : AppCompatActivity() {
@@ -331,7 +332,11 @@ class EmulationActivity : AppCompatActivity() {
         NativeLibrary.setAutomaticFpsMod(game?.titleId ?: 0L, automatic?.id ?: "")
         val mods = chosen + listOfNotNull(automatic)
         gameHz = 60f * (mods.maxOfOrNull { it.refresh } ?: 1)
-        applyRefreshRate(game?.let { HomeMenu.isMenu(it.path) } == true)
+        val isMenu = game?.let { HomeMenu.isMenu(it.path) } == true
+        applyRefreshRate(isMenu)
+        if (isMenu) {
+            UpdateDot.refresh(applicationContext)
+        }
     }
 
     // Claudhar: Fastest Refresh Rate in Turbo. On the UI thread, when the game starts and
@@ -449,6 +454,9 @@ class EmulationActivity : AppCompatActivity() {
 
             else -> homePressedAt = 0L
         }
+        if (page == HomeMenu.Page.GAME_PAUSED) {
+            UpdateDot.refresh(applicationContext)
+        }
         applyRefreshRate()
         // The menu's screens may have another shape than the game's
         NativeLibrary.updateFramebuffer(NativeLibrary.isPortraitMode())
@@ -467,13 +475,8 @@ class EmulationActivity : AppCompatActivity() {
             return
         }
         if (page == HomeMenu.Page.READY) {
-            // Nimbus and Anemone3DS: the menu lists what was installed when it starts anew. With
-            // nothing to offer, the check for a newer Claudhar that the games list does elsewhere.
-            runOnUiThread {
-                if (!Homebrew.offerOnce(this) { startHomeMenu() }) {
-                    UpdateDialogFragment.checkAtStart(this)
-                }
-            }
+            // Nimbus and Anemone3DS: the menu lists what was installed when it starts anew
+            runOnUiThread { Homebrew.offerOnce(this) { startHomeMenu() } }
             return
         }
         if (page == HomeMenu.Page.BRIGHTNESS) {
@@ -673,7 +676,8 @@ class EmulationActivity : AppCompatActivity() {
 
     /**
      * Claudhar: the 3DS HOME Menu's Notifications look for a newer Claudhar, as Check For Updates
-     * does; the menu is woken when nothing is found or the dialog is closed.
+     * does; the menu is woken when nothing is found or the dialog is closed. Either way the user
+     * has looked, and the dot goes.
      */
     private fun checkForUpdates() {
         lifecycleScope.launch {
@@ -688,6 +692,7 @@ class EmulationActivity : AppCompatActivity() {
                 NativeLibrary.homeMenuPageClosed()
                 return@launch
             }
+            UpdateDot.looked(applicationContext)
             if (!found || supportFragmentManager.isStateSaved) {
                 if (!found) {
                     showToast(

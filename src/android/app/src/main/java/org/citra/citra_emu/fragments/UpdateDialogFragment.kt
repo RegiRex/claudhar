@@ -185,7 +185,7 @@ class UpdateDialogFragment : DialogFragment() {
 
         /**
          * Claudhar: looks for a newer release, once in a run of the app, and shows it over
-         * [activity], which is the games list or the 3DS HOME Menu. UI thread.
+         * [activity], the games list. In the 3DS HOME Menu UpdateDot tells of it. UI thread.
          */
         fun checkAtStart(activity: FragmentActivity) {
             @Suppress("SimplifyBooleanWithConstants", "RedundantSuppression")

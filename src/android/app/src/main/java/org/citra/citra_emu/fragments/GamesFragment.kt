@@ -244,7 +244,7 @@ class GamesFragment : Fragment() {
             homeViewModel.updatePromptShown = true
             val activity = requireActivity()
             lifecycleScope.launch {
-                // Claudhar: with the 3DS HOME Menu as the main menu, once that is on screen
+                // Claudhar: with the 3DS HOME Menu as the main menu, its Notifications tell of it
                 if (!HomeMenu.isMainMenu()) {
                     UpdateDialogFragment.checkAtStart(activity)
                 }

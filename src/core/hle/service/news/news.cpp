@@ -1,9 +1,13 @@
 // Copyright 2015-2025 Citra Emulator Project / Azahar Emulator Project
 // Licensed under GPLv2 or any later version
 // Refer to the misc/licenses/gplv2.txt file included.
+// Modified by the Claudhar Project in 2026; changes are marked "Claudhar:".
 
 #include <algorithm>
+#include <optional>
 #include <fmt/format.h>
+#include "claudhar/home_menu/home_menu_session.h"
+#include "claudhar/home_menu/news_view.h"
 #include "common/archives.h"
 #include "common/assert.h"
 #include "common/file_util.h"
@@ -42,6 +46,16 @@ constexpr Result ErrorInvalidHeader = // 0xC8A12805
 constexpr std::array<u8, 8> news_system_savedata_id{
     0x00, 0x00, 0x00, 0x00, 0x35, 0x00, 0x01, 0x00,
 };
+
+/// Claudhar: what the 3DS HOME Menu is to see in place of the stored notifications while it is
+/// Claudhar's main menu, or nothing for any other program. Emulation thread.
+static std::optional<Claudhar::HomeMenu::NewsView> MenuView() {
+    const auto& session = Claudhar::HomeMenu::GetSession();
+    if (!session.IsActive()) {
+        return std::nullopt;
+    }
+    return Claudhar::HomeMenu::NewsView{.update = session.HasUnseenUpdate()};
+}
 
 template <class Archive>
 void Module::serialize(Archive& ar, const unsigned int) {
@@ -169,7 +183,10 @@ void Module::Interface::GetTotalNotifications(Kernel::HLERequestContext& ctx) {
 
     IPC::RequestBuilder rb = rp.MakeBuilder(2, 0);
     rb.Push(ResultSuccess);
-    rb.Push(static_cast<u32>(news->GetTotalNotifications()));
+    // Claudhar: with one for an update, see NewsView
+    const u32 total = static_cast<u32>(news->GetTotalNotifications());
+    const auto view = MenuView();
+    rb.Push(view ? view->Total(total) : total);
 }
 
 void Module::Interface::SetNewsDBHeader(Kernel::HLERequestContext& ctx) {
@@ -199,7 +216,13 @@ void Module::Interface::SetNotificationHeader(Kernel::HLERequestContext& ctx) {
     input_buffer.Read(&header, 0,
                       std::min(sizeof(NotificationHeader), static_cast<std::size_t>(size)));
 
-    const auto result = news->SetNotificationHeader(notification_index, &header, size);
+    // Claudhar: the update's notification is stored nowhere, see NewsView
+    const auto view = MenuView();
+    const bool stored =
+        !view ||
+        !view->IsUpdate(notification_index, static_cast<u32>(news->GetTotalNotifications()));
+    const auto result = stored ? news->SetNotificationHeader(notification_index, &header, size)
+                               : ResultSuccess;
 
     // TODO(DaniElectra): If flag_boss == 1, the original sysmodule updates the optout status of the
     // source program on SpotPass with the boss:P command 0x00040600C0 (possibly named
@@ -250,7 +273,13 @@ void Module::Interface::GetNewsDBHeader(Kernel::HLERequestContext& ctx) {
     LOG_INFO(Service_NEWS, "called size=0x{:x}", size);
 
     NewsDBHeader header{};
-    const auto result = news->GetNewsDBHeader(&header, size);
+    auto result = news->GetNewsDBHeader(&header, size);
+    // Claudhar: only an update counts as new; it does without a stored list as well
+    if (const auto view = MenuView(); view && (result.Succeeded() || view->update)) {
+        view->Show(header);
+        result = std::min(sizeof(NewsDBHeader), static_cast<std::size_t>(size));
+        LOG_INFO(Service_NEWS, "Claudhar: HOME Menu told of {}", view->update ? "an update" : "no news");
+    }
 
     IPC::RequestBuilder rb = rp.MakeBuilder(2, 2);
 
@@ -277,7 +306,17 @@ void Module::Interface::GetNotificationHeader(Kernel::HLERequestContext& ctx) {
     LOG_DEBUG(Service_NEWS, "called notification_index={}, size=0x{:x}", notification_index, size);
 
     NotificationHeader header{};
-    const auto result = news->GetNotificationHeader(notification_index, &header, size);
+    auto result = news->GetNotificationHeader(notification_index, &header, size);
+    // Claudhar: the stored ones are read, and the update's follows them
+    if (const auto view = MenuView()) {
+        if (view->IsUpdate(notification_index, static_cast<u32>(news->GetTotalNotifications()))) {
+            header = view->Update(
+                news->system.Kernel().GetSharedPageHandler().GetSystemTimeSince2000());
+            result = std::min(sizeof(NotificationHeader), static_cast<std::size_t>(size));
+        } else if (result.Succeeded()) {
+            view->Show(header);
+        }
+    }
 
     IPC::RequestBuilder rb = rp.MakeBuilder(2, 2);
     SCOPE_EXIT({ rb.PushMappedBuffer(output_buffer); });
@@ -377,7 +416,13 @@ void Module::Interface::SetNotificationHeaderOther(Kernel::HLERequestContext& ct
     output_buffer.Read(&header, 0,
                        std::min(sizeof(NotificationHeader), static_cast<std::size_t>(size)));
 
-    const auto result = news->SetNotificationHeaderOther(notification_index, &header, size);
+    // Claudhar: as in SetNotificationHeader
+    const auto view = MenuView();
+    const bool stored =
+        !view ||
+        !view->IsUpdate(notification_index, static_cast<u32>(news->GetTotalNotifications()));
+    const auto result = stored ? news->SetNotificationHeaderOther(notification_index, &header, size)
+                               : ResultSuccess;
 
     // TODO(DaniElectra): If flag_boss == 1, the original sysmodule updates the optout status of the
     // source program on SpotPass with the boss:P command 0x00040600C0 (possibly named

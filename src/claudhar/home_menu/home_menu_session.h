@@ -149,6 +149,15 @@ public:
                file_log_left.fetch_sub(1, std::memory_order_relaxed) > 0;
     }
 
+    /// Whether a newer Claudhar is out that the user has not looked at, for the dot on the menu's
+    /// Notifications (NewsView). Told by the frontend; outlives sessions. Any thread.
+    void SetUpdateUnseen(bool unseen) {
+        update_unseen.store(unseen, std::memory_order_relaxed);
+    }
+    bool HasUnseenUpdate() const {
+        return update_unseen.load(std::memory_order_relaxed);
+    }
+
     /// Ends the session, before any other program is loaded. Any thread.
     void Stop();
 
@@ -235,6 +244,7 @@ private:
     std::atomic_bool active{};
     std::atomic_bool pause_requested{};
     std::atomic_bool waking{};
+    std::atomic_bool update_unseen{};
     std::atomic<s32> file_log_left{}; ///< What is left of FILE_LOG_LINES
     mutable std::mutex mutex;
     std::map<u64, std::string> library;

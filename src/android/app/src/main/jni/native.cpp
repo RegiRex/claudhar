@@ -937,6 +937,13 @@ void Java_org_citra_citra_1emu_NativeLibrary_homeMenuPageClosed([[maybe_unused]]
     Claudhar::HomeMenu::GetSession().PageClosed();
 }
 
+// Claudhar: a newer Claudhar is out that the user has not looked at, or no longer. UI thread.
+void Java_org_citra_citra_1emu_NativeLibrary_homeMenuSetUpdateUnseen([[maybe_unused]] JNIEnv* env,
+                                                                     [[maybe_unused]] jobject obj,
+                                                                     jboolean unseen) {
+    Claudhar::HomeMenu::GetSession().SetUpdateUnseen(unseen);
+}
+
 // Claudhar: tells the 3DS HOME Menu that the console shuts down, so that it saves. UI thread.
 void Java_org_citra_citra_1emu_NativeLibrary_homeMenuShutDown([[maybe_unused]] JNIEnv* env,
                                                               [[maybe_unused]] jobject obj) {
