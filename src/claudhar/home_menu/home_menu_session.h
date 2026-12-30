@@ -166,6 +166,14 @@ public:
         return active.load(std::memory_order_acquire);
     }
 
+    /// Whether the HOME Menu, if it is loaded now, is Claudhar's: it is the program itself, or it
+    /// opens beside a game started from it, and then no session is active until it has loaded.
+    /// Any thread.
+    bool OwnsMenu() const {
+        std::scoped_lock lock{mutex};
+        return open != nullptr;
+    }
+
     /// The file of a library game, or nothing where the library has none by this title ID. Any
     /// thread: AM lists the titles on a thread of its own.
     std::optional<std::string> FindTitle(u64 title_id) const;

@@ -1,8 +1,11 @@
 // Copyright 2017-2026 Citra Emulator Project / Azahar Emulator Project
 // Licensed under GPLv3 or any later version
 // Refer to the LICENSE.txt file included.
+// Modified by the Claudhar Project in 2026; changes are marked "Claudhar:".
 
 #include <array>
+#include "claudhar/home_menu/home_menu_session.h"
+#include "claudhar/home_menu/menu_romfs.h"
 #include "common/archives.h"
 #include "common/common_types.h"
 #include "common/logging/log.h"
@@ -12,6 +15,7 @@
 #include "core/file_sys/errors.h"
 #include "core/file_sys/ivfc_archive.h"
 #include "core/hle/kernel/process.h"
+#include "core/hle/service/apt/applet_manager.h"
 
 SERIALIZE_EXPORT_IMPL(FileSys::ArchiveFactory_SelfNCCH)
 
@@ -269,6 +273,11 @@ void ArchiveFactory_SelfNCCH::Register(Loader::AppLoader& app_loader) {
     std::shared_ptr<RomFSReader> romfs_file_;
     if (Loader::ResultStatus::Success == app_loader.ReadRomFS(romfs_file_)) {
 
+        // Claudhar: as Claudhar's main menu, the HOME Menu shows Claudhar's names for the buttons
+        // that open Claudhar's pages. No other program's files are looked at.
+        if (Claudhar::HomeMenu::GetSession().OwnsMenu() && Service::APT::IsHomeMenu(program_id)) {
+            romfs_file_ = Claudhar::HomeMenu::WithClaudharNames(std::move(romfs_file_));
+        }
         data.romfs_file = std::move(romfs_file_);
     }
 

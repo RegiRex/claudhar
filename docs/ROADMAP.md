@@ -199,6 +199,10 @@ Notifications stands for a newer Claudhar alone (`news_view.h`). The icons betwe
 stay in place by the owner's choice, as they come drawn on the theme. The owner found 0.2.14 good
 on the Thor and named it 0.3.0. Next are the Retroid Pocket Duo and the RG DDS.
 
+Since 0.3.1 the menu's top screen gives the five small buttons the names of Claudhar's pages. The
+menu's message files and the applets' SMDH are changed in memory as they are read
+(`menu_names.h`, `menu_romfs.h`), for a menu in English; the owner's files are not touched.
+
 ## Goals set by the owner
 
 - Android first. The desktop (Qt) build should keep working and get the same settings;

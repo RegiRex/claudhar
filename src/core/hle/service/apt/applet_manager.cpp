@@ -131,6 +131,25 @@ u64 GetTitleIdForApplet(AppletId id, u32 region_value) {
     return itr->title_ids[region_value];
 }
 
+// Claudhar: for the names of the HOME Menu's buttons, see the header
+bool IsHomeMenu(u64 title_id) {
+    const auto& menu = applet_titleids.front();
+    static_assert(applet_titleids.front().applet_ids[0] == AppletId::HomeMenu);
+    return std::ranges::find(menu.title_ids, title_id) != menu.title_ids.end();
+}
+
+// Claudhar: for the names of the HOME Menu's buttons, see the header
+AppletId GetAppletForTitle(u64 title_id, u32 region_value) {
+    if (title_id == 0 || region_value >= AppletTitleData::NumRegions) {
+        return AppletId::None;
+    }
+    const auto applet = std::ranges::find_if(applet_titleids, [&](const AppletTitleData& data) {
+        return data.title_ids[region_value] == title_id ||
+               data.n3ds_title_ids[region_value] == title_id;
+    });
+    return applet == applet_titleids.end() ? AppletId::None : applet->applet_ids[0];
+}
+
 static constexpr std::size_t NumTitleIDConverts = 3;
 static constexpr std::array<std::array<u64, 7>, NumTitleIDConverts> TitleIDConvertTable = {{
     // MSET

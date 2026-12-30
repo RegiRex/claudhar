@@ -12,6 +12,7 @@
 #include <vector>
 #include "bad_word_list.app.romfs.h"
 #include "claudhar/home_menu/home_menu_session.h"
+#include "claudhar/home_menu/menu_names.h"
 #include "common/archives.h"
 #include "common/common_types.h"
 #include "common/file_derived.h"
@@ -27,6 +28,8 @@
 #include "core/file_sys/ivfc_archive.h"
 #include "core/file_sys/ncch_container.h"
 #include "core/hle/service/am/am.h"
+#include "core/hle/service/apt/applet_manager.h"
+#include "core/hle/service/cfg/cfg.h"
 #include "core/hle/service/fs/archive.h"
 #include "core/loader/loader.h"
 #include "country_list.app.romfs.h"
@@ -182,6 +185,22 @@ ResultVal<std::unique_ptr<FileBackend>> NCCHArchive::OpenFile(const Path& path, 
             constexpr u32 REGION_LOCKOUT_REGION_FREE = 0x7FFFFFFF;
 
             smdh->region_lockout = REGION_LOCKOUT_REGION_FREE;
+        }
+        // Claudhar: the HOME Menu reads this of an applet while it opens it, for the screen it
+        // shows meanwhile: where the applet's button opens a page of Claudhar's, its name is that
+        if (result == Loader::ResultStatus::Success &&
+            Claudhar::HomeMenu::GetSession().IsActive() &&
+            std::memcmp(openfile_path.exefs_filepath.data(), "icon", 4) == 0) {
+            const auto cfg = Service::CFG::GetModule(Core::System::GetInstance());
+            const auto applet =
+                cfg ? Service::APT::GetAppletForTitle(title_id, cfg->GetRegionValue(false))
+                    : Service::APT::AppletId::None;
+            const std::u16string_view name = Claudhar::HomeMenu::NameForPage(
+                Claudhar::HomeMenu::PageForApplet(static_cast<u32>(applet)));
+            if (!name.empty()) {
+                LOG_INFO(Service_FS, "Claudhar: HOME Menu reads the title of applet {:03X}, set={}",
+                         static_cast<u32>(applet), Claudhar::HomeMenu::RenameSmdh(buffer, name));
+            }
         }
         std::unique_ptr<DelayGenerator> delay_generator = std::make_unique<ExeFSDelayGenerator>();
         file_backend = std::make_unique<NCCHFile>(std::move(buffer), std::move(delay_generator));

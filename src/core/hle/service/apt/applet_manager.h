@@ -107,6 +107,13 @@ enum class AppletId : u32 {
 
 u64 GetTitleIdForApplet(AppletId id, u32 region_value);
 
+/// Claudhar: whether a title is the HOME Menu, of any region. Pure; any thread.
+bool IsHomeMenu(u64 title_id);
+
+/// Claudhar: the APT applet ID of the program that has this title ID in a region, for the old or
+/// the new 3DS; None if it is no applet. Pure; any thread.
+AppletId GetAppletForTitle(u64 title_id, u32 region_value);
+
 /// Application Old/New 3DS target platforms
 enum class TargetPlatform : u8 {
     Old3ds = 0,
