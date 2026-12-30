@@ -136,6 +136,21 @@ vec4 Blurred(float column, float row, float beyond, vec2 columns) {
     return sum / weights;
 }
 
+// The row shown at `row` between the upper buttons. The icons there stand on the theme and move with
+// the ones on the buttons, by `shift`, and the theme behind them with them: they and the frame of a
+// selected one end above row 34. The theme from there to row 40, where the frame of a selected icon
+// of the grid can begin, is drawn out to fill what they leave. Beside the buttons' lower corners it
+// moves less, to join the theme below the buttons.
+float MovedRow(float column, float row, float shift) {
+    const float ICONS_END = 34.0;
+    const float GRID_BEGIN = 40.0;
+    float share = clamp((row + shift - ICONS_END) / (GRID_BEGIN - ICONS_END + shift), 0.0, 1.0);
+    float moved = share > 0.0 ? mix(ICONS_END, GRID_BEGIN, share) : row + shift;
+    float inwards = min(column - LEFT_END, RIGHT_BEGIN - column);
+    float below = smoothstep(ICONS_END - shift, 31.0, row);
+    return mix(row, moved, mix(1.0, smoothstep(0.0, 9.0, inwards), below));
+}
+
 vec4 BeyondEdge() {
     vec2 share = ((frag_tex_coord - screen_area.xy) / (screen_area.zw - screen_area.xy)).yx;
     int turned = reverse_interlaced - 2;
@@ -144,7 +159,7 @@ vec4 BeyondEdge() {
     // The console's rows from the picture's edge to the display's: output_rows is this part's
     // height on the display and output_columns the picture's width
     bool upper = row < CONSOLE.y / 2.0;
-    float gap = output_rows * CONSOLE.x / output_columns - (upper ? 29.0 : 20.0);
+    float gap = output_rows * CONSOLE.x / output_columns - (upper ? 40.0 : 21.0);
 
     if (upper) {
         bool left = column < LEFT_END;
@@ -161,16 +176,20 @@ vec4 BeyondEdge() {
             }
             return At(vec2(column, clamp(row + gap / 2.0, 0.5, plain)));
         }
-        if (row >= 0.0) {
-            discard;
+        float source = has_left && has_right ? MovedRow(column, row, gap / 2.0) : row;
+        if (source >= 0.0) {
+            if (source == row) {
+                discard;
+            }
+            return At(vec2(column, source));
         }
-        return Blurred(column, 0.5, -row,
+        return Blurred(column, 0.5, -source,
                        vec2(has_left ? LEFT_END + 1.5 : 0.0,
                             has_right ? RIGHT_BEGIN - 1.5 : CONSOLE.x));
     }
     if (HasLowerBar()) {
         // A plain row above the text; below the round corners at the bar's ends
-        float plain = column < 11.0 || column > 309.0 ? 222.5 : 220.5;
+        float plain = column < 11.0 || column > 309.0 ? 222.5 : 219.5;
         if (row <= plain) {
             discard;
         }

@@ -61,10 +61,11 @@ struct BottomSpread {
         }};
     }
 
-    /// The rows at the upper and the lower edge that the menu's buttons take up, up to where a
-    /// button's own border begins: vulkan_present.frag moves what is on a button within them.
-    static constexpr float UPPER_BUTTON_ROWS = 29.f;
-    static constexpr float LOWER_BUTTON_ROWS = 20.f;
+    /// The rows at the upper and the lower edge in which vulkan_present.frag moves what is on the
+    /// menu's buttons: above, down to where a selected icon's frame can begin; below, from where
+    /// the bar has its full colour. The shader has the same numbers.
+    static constexpr float UPPER_BUTTON_ROWS = 40.f;
+    static constexpr float LOWER_BUTTON_ROWS = 21.f;
 
     /// The parts of a picture that stays whole, in the order to draw them: itself, and over it
     /// what goes on above and below, each with the rows of the buttons at that edge. The source

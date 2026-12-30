@@ -58,8 +58,8 @@ TEST_CASE("HOME Menu bottom screen: whole, with its edges going on", "[core][hom
     // same place of the picture itself
     REQUIRE(parts[1].source_top * 930.f == Approx(-75.f));
     REQUIRE((parts[2].source_bottom - 1.f) * 930.f == Approx(75.f));
-    REQUIRE(parts[1].bottom * 1080.f == Approx(75.f + 930.f * 29.f / 240.f));
-    REQUIRE(parts[2].top * 1080.f == Approx(75.f + 930.f * 220.f / 240.f));
+    REQUIRE(parts[1].bottom * 1080.f == Approx(75.f + 930.f * 40.f / 240.f));
+    REQUIRE(parts[2].top * 1080.f == Approx(75.f + 930.f * 219.f / 240.f));
 
     const auto source = [](float y) { return BottomSpread::SourceOf(y, 1240.f, 1080.f, true); };
     REQUIRE(source(0.f) == 0.f);
