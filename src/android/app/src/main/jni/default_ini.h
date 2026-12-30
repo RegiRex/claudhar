@@ -28,6 +28,7 @@ constexpr std::array android_config_omitted_keys = {
     Settings::Keys::claudhar_home_menu_whole_bottom,
     Settings::Keys::claudhar_home_menu_pause,
     Settings::Keys::claudhar_home_menu_auto_state,
+    Settings::Keys::claudhar_home_menu_online,
     Settings::Keys::claudhar_home_menu_brightness_steps,
     // Claudhar: Fastest Refresh Rate in Turbo, read by the app
     Settings::Keys::claudhar_turbo_refresh,

@@ -410,7 +410,7 @@
     <string name="mods_credit">Credit: %1$s</string>
     <!-- Claudhar: Automatic Frame-Rate Mods (BooleanSetting.AUTO_FPS_MODS) -->
     <string name="claudhar_home_menu">3DS HOME Menu</string>
-    <string name="claudhar_home_menu_description">Claudhar opens into the 3DS\'s own HOME Menu, with your games in it. Needs the HOME Menu from Options, System Files. The menu\'s Miiverse button opens the normal games list, and B there leads back to the menu. Closing the menu closes Claudhar. On by default on devices with two screens. Takes effect the next time Claudhar opens.</string>
+    <string name="claudhar_home_menu_description">Claudhar opens into the 3DS\'s own HOME Menu, with your games in it. Needs the HOME Menu from Options, System Files. The menu\'s Nintendo eShop button opens the normal games list, and B there leads back to the menu. Closing the menu closes Claudhar. On by default on devices with two screens. Takes effect the next time Claudhar opens.</string>
     <string name="claudhar_home_menu_settings">HOME Menu Settings</string>
     <string name="claudhar_home_menu_settings_description">Picture, brightness and the HOME button in the 3DS HOME Menu</string>
     <string name="claudhar_home_menu_brightness">HOME Menu Brightness Levels</string>
@@ -441,6 +441,15 @@
     <string name="claudhar_home_menu_fill_bottom_description">On a bottom display that is higher than the 3DS\'s, such as the AYN Thor\'s, the menu\'s upper and lower bars go to the display\'s edges, with the icons in the middle. Touch follows. Games keep their shape.</string>
     <string name="claudhar_home_menu_whole_bottom">Keep the Theme\'s Shape on the Bottom Display</string>
     <string name="claudhar_home_menu_whole_bottom_description">For when HOME Menu Fills the Bottom Display is on: the menu stays as it is on a 3DS, in the middle, with nothing stretched. Above and below it the buttons at the edges reach the edge of the display, and the theme goes on blurred.</string>
+    <string name="claudhar_home_menu_online">HOME Menu Online Features</string>
+    <string name="claudhar_home_menu_online_description">Runs the HOME Menu, Nimbus and the 3DS\'s own System Settings with your 3DS\'s system modules for online services, which Miiverse needs. Turn it off if the menu does not start. Takes effect the next time they start.</string>
+    <string name="claudhar_console_settings">Nintendo Network ID Settings</string>
+    <string name="claudhar_console_settings_description">Opens the 3DS\'s own System Settings, where a Pretendo Network ID is linked under Nintendo Network ID Settings. Switch to Pretendo in Nimbus first.</string>
+    <string name="claudhar_console_settings_in_game">Close the game first, then open this again.</string>
+    <string name="claudhar_console_settings_missing">The 3DS\'s System Settings are not among your system files. Set them up under Options, System Files.</string>
+    <string name="claudhar_miiverse">Miiverse needs Nimbus</string>
+    <string name="claudhar_miiverse_setup">Miiverse now runs on Pretendo Network, a fan-made service. To use it:\n\n1. Install Nimbus.\n2. Open Nimbus in the HOME Menu and switch to Pretendo.\n3. Link a Pretendo Network ID: Settings, General, HOME Menu Settings, Nintendo Network ID Settings.</string>
+    <string name="claudhar_miiverse_install">Install Nimbus</string>
     <string name="claudhar_home_menu_follow">Same as the general setting</string>
     <string name="claudhar_home_menu_off">Off</string>
     <string name="claudhar_home_menu_on">On</string>

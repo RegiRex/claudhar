@@ -203,6 +203,11 @@ Since 0.3.1 the menu's top screen gives the five small buttons the names of Clau
 menu's message files and the applets' SMDH are changed in memory as they are read
 (`menu_names.h`, `menu_romfs.h`), for a menu in English; the owner's files are not touched.
 
+Since 0.3.2 (a test build) Miiverse is the console's own again, for Pretendo's server, if Nimbus's
+patch is there; the eShop opens the games list instead. The menu, Nimbus and the console's System
+Settings, now reachable for linking a Pretendo Network ID, run with the console's modules for
+online services (`Config::ApplyOnlineModules`).
+
 ## Goals set by the owner
 
 - Android first. The desktop (Qt) build should keep working and get the same settings;

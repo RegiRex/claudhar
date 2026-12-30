@@ -28,7 +28,7 @@ Page PageForTitle(u64 title_id) {
         return Page::Settings;
     }
     if (std::ranges::find(eshop, title_id) != eshop.end()) {
-        return Page::AddGames;
+        return Page::GameList;
     }
     return Page::None;
 }
@@ -43,8 +43,6 @@ Page PageForApplet(u32 applet_id) {
         return Page::GpuDrivers;
     case 0x116: // Notifications
         return Page::Updates;
-    case 0x117: // Miiverse
-        return Page::GameList;
     default:
         return Page::None;
     }
@@ -298,8 +296,8 @@ bool Session::HandOver() {
     return true;
 }
 
-bool Session::OpenApplet(u32 applet_id_) {
-    const Page page = PageForApplet(applet_id_);
+bool Session::OpenApplet(u32 applet_id_, bool patched) {
+    const Page page = patched ? PageForApplet(applet_id_) : Page::MiiverseSetup;
     if (!IsActive() || page == Page::None) {
         return false;
     }

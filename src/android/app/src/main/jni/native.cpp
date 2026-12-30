@@ -788,6 +788,18 @@ jstring Java_org_citra_citra_1emu_NativeLibrary_getHomeMenuPath(JNIEnv* env,
     return ToJString(env, "");
 }
 
+// Claudhar: the file of the console's own System Settings in a region, empty if it is not there
+jstring Java_org_citra_citra_1emu_NativeLibrary_getSystemSettingsPath(JNIEnv* env,
+                                                                      [[maybe_unused]] jobject obj,
+                                                                      jint region) {
+    // In the order of the regions' numbers; Australia has Europe's
+    static constexpr std::array<u32, 7> titles{0x20000, 0x21000, 0x22000, 0x22000,
+                                               0x26000, 0x27000, 0x28000};
+    const std::string path = Service::AM::GetTitleContentPath(
+        Service::FS::MediaType::NAND, 0x00040010'00000000 | titles.at(region));
+    return ToJString(env, FileUtil::Exists(path) ? path : "");
+}
+
 // Claudhar: the slot of the state saved when HOME is pressed, past those the user can pick.
 // Shared with HomeState.kt.
 static constexpr jint HOME_STATE_SLOT = 20;

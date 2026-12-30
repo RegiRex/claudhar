@@ -38,7 +38,7 @@ struct FoundNames {
 
 /// Gives Claudhar's names to the messages of an MSBT file that are one of the menu's English
 /// names and nothing else. Files of other languages are left alone, though a few names are the
-/// same in them ("Miiverse").
+/// same in them ("Notifications").
 FoundNames RenameMessages(std::vector<u8>& msbt);
 
 /// Sets the English titles of an SMDH to `name`. Returns false if the data is no SMDH.

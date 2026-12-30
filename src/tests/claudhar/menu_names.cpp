@@ -84,7 +84,7 @@ const std::vector<std::u16string> ENGLISH{
     u"Settings", u"Game Notes", u"Friend List",           u"Notifications", u"Internet Browser",
     u"Miiverse", u"",           u"Start Game Notes now?", u"Last"};
 const std::vector<std::u16string> RENAMED{
-    u"Settings", u"Quick Settings",        u"Multiplayer", u"Updates", u"GPU Driver", u"Games List",
+    u"Settings", u"Quick Settings",        u"Multiplayer", u"Updates", u"GPU Driver", u"Miiverse",
     u"",         u"Start Game Notes now?", u"Last"};
 
 /// A RomFS in memory.
@@ -173,7 +173,7 @@ TEST_CASE("HOME Menu names replace whole messages only", "[claudhar]") {
     const FoundNames found = RenameMessages(msbt);
     CHECK(found.is_messages);
     CHECK(found.english);
-    CHECK(found.renamed == 5);
+    CHECK(found.renamed == 4);
     CHECK(found.names_within == 1);
     // The same as a file that had the new names from the start: offsets, sizes and padding
     CHECK(msbt == MakeMessages(RENAMED));

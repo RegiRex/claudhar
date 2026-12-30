@@ -96,6 +96,15 @@ TEST_CASE("HOME Menu session wakes the menu when a page is closed", "[core][home
         REQUIRE(session.Tick() == Action::WakeFromApplet);
         REQUIRE(session.AppletId() == 0x112);
     }
+    SECTION("Miiverse, with and without Nimbus's patch") {
+        REQUIRE_FALSE(session.OpenApplet(0x117, true));
+        REQUIRE(opened.empty());
+        REQUIRE(session.OpenApplet(0x117, false));
+        REQUIRE(opened == std::vector<Opened>{{Page::MiiverseSetup, 0, ""}});
+        session.PageClosed();
+        REQUIRE(TickUntilDue(session, 1000, ticks) == Action::WakeFromApplet);
+        REQUIRE(session.AppletId() == 0x117);
+    }
     SECTION("System Settings, closed at once") {
         session.BeginProgram(0x0004001000021000, "");
         REQUIRE(session.HandOver());
@@ -151,11 +160,11 @@ TEST_CASE("HOME Menu buttons map to Claudhar's pages in every region", "[core][h
                             0x0004001000026000, 0x0004001000027000, 0x0004001000028000}) {
         REQUIRE(PageForTitle(title) == Page::Settings);
     }
-    REQUIRE(PageForTitle(0x0004001000021900) == Page::AddGames);
+    REQUIRE(PageForTitle(0x0004001000021900) == Page::GameList);
     REQUIRE(PageForTitle(GAME) == Page::None);
     REQUIRE(PageForApplet(0x114) == Page::GpuDrivers);
     REQUIRE(PageForApplet(0x116) == Page::Updates);
-    REQUIRE(PageForApplet(0x117) == Page::GameList);
+    REQUIRE(PageForApplet(0x117) == Page::None);
     REQUIRE(PageForApplet(0x101) == Page::None);
 }
 

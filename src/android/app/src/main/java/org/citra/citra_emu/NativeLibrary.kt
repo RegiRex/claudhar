@@ -362,6 +362,9 @@ object NativeLibrary {
 
     external fun getHomeMenuPath(region: Int): String
 
+    /** Claudhar: the file of the 3DS's own System Settings in [region], or empty. */
+    external fun getSystemSettingsPath(region: Int): String
+
     external fun getSystemTitleIds(systemType: Int, region: Int): LongArray
 
     external fun areSystemTitlesInstalled(): BooleanArray

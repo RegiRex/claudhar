@@ -37,7 +37,7 @@ enum class Page : int {
     Updates = 5,
     GpuDrivers = 6,
     GameList = 7,
-    AddGames = 8,
+    // (8 was the Options page, which the games list leads to)
     Brightness = 9,    ///< No page: the brightness was set, to the level in the title ID's place
     Ready = 10,        ///< No page: the menu has started and is on screen
     GameOptions = 11,  ///< The pop-up menu of a library game, over the menu
@@ -48,10 +48,11 @@ enum class Page : int {
     MenuFailed = 16,   ///< No page: the menu beside the game did not come, or not back
     Picture = 17,      ///< No page: the menu saved a picture, the file given as the path
     ConsoleReset = 18, ///< No page: the program restarts the console, which ends in the menu
+    MiiverseSetup = 19, ///< Miiverse lacks Nimbus's patch, without which it reaches no server
 };
 
 /// Returns the page a system application's title ID opens: System Settings opens Claudhar's
-/// settings and the eShop its Add Games page, in every region. None for all other titles, which
+/// settings and the eShop its games list, in every region. None for all other titles, which
 /// the menu starts itself. Pure; any thread.
 Page PageForTitle(u64 title_id);
 
@@ -194,8 +195,10 @@ public:
     bool HandOver();
 
     /// The menu starts a system applet. Returns false for one it starts itself; otherwise its
-    /// page is opened in the frontend. Emulation thread.
-    bool OpenApplet(u32 applet_id);
+    /// page is opened in the frontend. Miiverse starts if it is `patched` for Pretendo's server,
+    /// Nintendo's having closed; if not, the frontend tells the user what it needs. Emulation
+    /// thread.
+    bool OpenApplet(u32 applet_id, bool patched = true);
 
     /// The menu set the screens' brightness, to a level from 1 to 5: the frontend is told, except
     /// while the menu starts, when it only restores what was set before. Emulation thread.

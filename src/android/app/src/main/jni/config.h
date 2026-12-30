@@ -34,6 +34,7 @@ public:
     void LoadPerGameConfig(u64 title_id);
     /// Claudhar: puts the 3DS HOME Menu's own picture settings in place of the general ones.
     void ApplyHomeMenuSettings();
+    void ApplyOnlineModules(u64 title_id);
 
     /// Claudhar: the settings that differ between the 3DS HOME Menu and the game paused beside
     /// it, which are exchanged while both run. The rest stays the game's.

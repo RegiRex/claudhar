@@ -211,6 +211,12 @@ enum class BooleanSetting(
         CitraSettings.SECTION_RENDERER,
         true
     ),
+    // Claudhar: the console's own system modules for its menu, for Miiverse through Pretendo
+    HOME_MENU_ONLINE(
+        SettingKeys.claudhar_home_menu_online(),
+        CitraSettings.SECTION_RENDERER,
+        true
+    ),
     HOME_MENU_FILL_BOTTOM(
         SettingKeys.claudhar_home_menu_fill_bottom(),
         CitraSettings.SECTION_RENDERER,

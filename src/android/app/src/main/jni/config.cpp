@@ -13,6 +13,7 @@
 #include <unordered_map>
 #include <INIReader.h>
 #include <sys/system_properties.h>
+#include "claudhar/home_menu/home_menu_session.h"
 #include "common/file_util.h"
 #include "common/logging/backend.h"
 #include "common/logging/log.h"
@@ -497,6 +498,26 @@ void Config::LoadPerGameConfig(u64 title_id) {
 
     if (for_home_menu) {
         ApplyHomeMenuSettings(); // Claudhar
+    }
+    ApplyOnlineModules(title_id); // Claudhar
+}
+
+/// Claudhar: with HOME Menu Online Features the console's own system modules for its online
+/// services run with the 3DS HOME Menu, for Miiverse, and with the two programs that set up the
+/// account it needs: Nimbus and the 3DS's System Settings. A choice of its own in the program's
+/// Per-Application Settings wins. Takes effect when a program is loaded. Called where settings are
+/// read for a program, on the emulation thread or the app's.
+void Config::ApplyOnlineModules(u64 title_id) {
+    constexpr u64 NIMBUS = 0x000400000D40D200;
+    auto& modules = Settings::values.enable_required_online_lle_modules;
+    const bool has_own =
+        per_game_config && per_game_config->HasValue("System", modules.GetLabel());
+    const bool needs_modules =
+        for_home_menu || title_id == NIMBUS ||
+        Claudhar::HomeMenu::PageForTitle(title_id) == Claudhar::HomeMenu::Page::Settings;
+    if (needs_modules && !has_own &&
+        GetSettingFromKey<bool>("Renderer", Settings::Keys::claudhar_home_menu_online, true)) {
+        modules = true;
     }
 }
 

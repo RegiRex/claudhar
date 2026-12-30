@@ -285,7 +285,6 @@ class MainActivity :
         navController.popBackStack(R.id.gamesFragment, false)
         val destination = when (page) {
             HomeMenu.Page.GPU_DRIVERS.name -> R.id.driverManagerFragment
-            HomeMenu.Page.ADD_GAMES.name -> R.id.homeSettingsFragment
             HomeMenu.Page.GAME_OPTIONS.name -> R.id.modsFragment
             else -> return
         }

@@ -410,7 +410,10 @@ class EmulationActivity : AppCompatActivity() {
             return false
         }
         val settings = CitraSettings.activeSettings
-        if (!settings.getGlobalOrDefault(BooleanSetting.HOME_MENU_PAUSE)) {
+        // (The console's own settings are not left half-way behind the menu)
+        if (!settings.getGlobalOrDefault(BooleanSetting.HOME_MENU_PAUSE) ||
+            processGame?.let { HomeMenu.isConsoleSettings(it.path) } == true
+        ) {
             emulationFragment.confirmReturnToHomeMenu()
             return true
         }
@@ -513,8 +516,9 @@ class EmulationActivity : AppCompatActivity() {
                     SettingsActivity.launch(this, SettingsFragmentPresenter.MENU_QUICK)
                 }
 
-                HomeMenu.Page.GPU_DRIVERS, HomeMenu.Page.ADD_GAMES,
-                HomeMenu.Page.GAME_LIST -> openMainScreen(page)
+                HomeMenu.Page.GPU_DRIVERS, HomeMenu.Page.GAME_LIST -> openMainScreen(page)
+
+                HomeMenu.Page.MIIVERSE_SETUP -> explainMiiverse()
 
                 HomeMenu.Page.MULTIPLAYER -> NetPlayDialog(this).apply {
                     setOnDismissListener { NativeLibrary.homeMenuPageClosed() }
@@ -534,6 +538,27 @@ class EmulationActivity : AppCompatActivity() {
                 HomeMenu.Page.PICTURE -> {}
             }
         }
+    }
+
+    /**
+     * Claudhar: Miiverse was opened without Nimbus's patch, and could only fail: tells what it
+     * needs and offers to install Nimbus. The menu is woken either way, and starts anew once
+     * Nimbus is installed, unless a paused game would be lost. UI thread.
+     */
+    private fun explainMiiverse() {
+        MaterialAlertDialogBuilder(this)
+            .setTitle(R.string.claudhar_miiverse)
+            .setMessage(R.string.claudhar_miiverse_setup)
+            .setPositiveButton(R.string.claudhar_miiverse_install) { _, _ ->
+                Homebrew.choose(this) {
+                    if (HomeMenu.beside != HomeMenu.Beside.GAME_PAUSED) {
+                        startHomeMenu()
+                    }
+                }
+            }
+            .setNegativeButton(android.R.string.cancel, null)
+            .setOnDismissListener { NativeLibrary.homeMenuPageClosed() }
+            .show()
     }
 
     /**
@@ -643,9 +668,6 @@ class EmulationActivity : AppCompatActivity() {
      */
     private fun openMainScreen(page: HomeMenu.Page, game: Game? = null) {
         HomeMenu.openPage = null
-        if (page == HomeMenu.Page.ADD_GAMES) {
-            HomeMenu.scanFirst = true
-        }
         // (The main screen lies behind this one, unless a shortcut opened it)
         startActivity(
             Intent(this, MainActivity::class.java)

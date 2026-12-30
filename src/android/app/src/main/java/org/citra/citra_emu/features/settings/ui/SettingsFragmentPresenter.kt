@@ -58,6 +58,7 @@ import org.citra.citra_emu.fragments.ResetSettingsDialogFragment
 import org.citra.citra_emu.utils.BirthdayMonth
 import org.citra.citra_emu.utils.BuildUtil
 import org.citra.citra_emu.utils.GameDrivers
+import org.citra.citra_emu.utils.HomeMenu
 import org.citra.citra_emu.utils.Log
 import org.citra.citra_emu.utils.ShaderPack
 import org.citra.citra_emu.utils.SystemSaveGame
@@ -472,6 +473,25 @@ class SettingsFragmentPresenter(
                 R.string.claudhar_home_menu_whole_bottom_description,
                 BooleanSetting.HOME_MENU_WHOLE_BOTTOM.key,
                 BooleanSetting.HOME_MENU_WHOLE_BOTTOM.defaultValue
+            )
+        )
+        sl.add(
+            SwitchSetting(
+                editingSettings,
+                BooleanSetting.HOME_MENU_ONLINE,
+                R.string.claudhar_home_menu_online,
+                R.string.claudhar_home_menu_online_description,
+                BooleanSetting.HOME_MENU_ONLINE.key,
+                BooleanSetting.HOME_MENU_ONLINE.defaultValue
+            )
+        )
+        sl.add(
+            RunnableSetting(
+                R.string.claudhar_console_settings,
+                R.string.claudhar_console_settings_description,
+                true,
+                0,
+                { HomeMenu.openConsoleSettings(settingsActivity) }
             )
         )
     }

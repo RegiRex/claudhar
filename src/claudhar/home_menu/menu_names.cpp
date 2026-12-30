@@ -21,13 +21,12 @@ namespace {
 constexpr std::u16string_view GAME_NOTES = u"Game Notes";
 
 /// The menu's English names and the page that each button opens (PageForApplet).
-constexpr std::array<std::pair<std::u16string_view, Page>, 6> MENU_NAMES{{
+constexpr std::array<std::pair<std::u16string_view, Page>, 5> MENU_NAMES{{
     {GAME_NOTES, Page::QuickSettings},
     {u"Friend List", Page::Multiplayer},
     {u"Friends List", Page::Multiplayer},
     {u"Notifications", Page::Updates},
     {u"Internet Browser", Page::GpuDrivers},
-    {u"Miiverse", Page::GameList},
 }};
 
 constexpr u8 LZ10 = 0x10;
@@ -103,8 +102,6 @@ std::u16string_view NameForPage(Page page) {
         return u"Updates";
     case Page::GpuDrivers:
         return u"GPU Driver";
-    case Page::GameList:
-        return u"Games List";
     default:
         return {};
     }

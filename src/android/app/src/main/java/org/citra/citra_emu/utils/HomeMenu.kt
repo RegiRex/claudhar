@@ -4,9 +4,11 @@
 
 package org.citra.citra_emu.utils
 
+import android.app.Activity
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import android.widget.Toast
 import androidx.preference.PreferenceManager
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withTimeoutOrNull
@@ -34,7 +36,6 @@ object HomeMenu {
         UPDATES(5),
         GPU_DRIVERS(6),
         GAME_LIST(7),
-        ADD_GAMES(8),
 
         /** Not a page: the brightness was set, to the level given in the title ID's place */
         BRIGHTNESS(9),
@@ -56,7 +57,10 @@ object HomeMenu {
         PICTURE(17),
 
         /** Not a page: the program restarts the console, which leads back to the menu */
-        CONSOLE_RESET(18);
+        CONSOLE_RESET(18),
+
+        /** Miiverse lacks Nimbus's patch: what it needs is told over the menu */
+        MIIVERSE_SETUP(19);
 
         companion object {
             fun fromInt(value: Int): Page? = entries.find { it.value == value }
@@ -156,21 +160,28 @@ object HomeMenu {
     @Volatile
     var scanFirst = false
 
-    /** The menu's file, of the region set in the settings or else the first there is, or null. */
-    private fun menuPath(): String? {
+    /** The file of the region set in the settings or else the first there is, or null. */
+    private fun systemPath(ofRegion: (Int) -> String): String? {
         val set = CitraSettings.activeSettings.getGlobalOrDefault(IntSetting.EMULATED_REGION)
         return (listOf(set) + (0 until REGIONS))
             .filter { it in 0 until REGIONS }
-            .map { NativeLibrary.getHomeMenuPath(it) }
+            .map(ofRegion)
             .firstOrNull { it.isNotEmpty() }
     }
+
+    /** The menu's file, see [systemPath]. */
+    private fun menuPath(): String? = systemPath { NativeLibrary.getHomeMenuPath(it) }
 
     /**
      * The menu as a program to start, with its title ID, so that its Per-Application Settings and
      * GPU driver apply. Null without its system files. [path] is the file of a region chosen by
      * the user.
      */
-    fun game(path: String? = menuPath()): Game? {
+    fun game(path: String? = menuPath()): Game? =
+        systemProgram(path, CitraApplication.appContext.getString(R.string.home_menu))
+
+    /** A program of the console's own at [path] to start, shown as [title]. Null without it. */
+    private fun systemProgram(path: String?, title: String): Game? {
         if (path.isNullOrEmpty()) {
             return null
         }
@@ -183,7 +194,7 @@ object HomeMenu {
         )
         return Game(
             valid = true,
-            title = CitraApplication.appContext.getString(R.string.home_menu),
+            title = title,
             path = path,
             titleId = file.titleId,
             mediaType = Game.MediaType.NAND,
@@ -205,6 +216,41 @@ object HomeMenu {
         } ?: return false
         return CitraSettings.activeSettings.getGlobalOrDefault(BooleanSetting.HOME_MENU) &&
             game() != null
+    }
+
+    /** Whether [path] is the 3DS's own System Settings, see [openConsoleSettings]. */
+    fun isConsoleSettings(path: String): Boolean =
+        (0 until REGIONS).any { NativeLibrary.getSystemSettingsPath(it) == path }
+
+    /**
+     * Starts the 3DS's own System Settings, which the menu's button for them does not: a Nintendo
+     * Network ID, which Pretendo's take the place of, is linked there. They end in the menu.
+     * [activity] is closed. Tells the user where a game is in the way or the program is
+     * missing. UI thread.
+     */
+    fun openConsoleSettings(activity: Activity) {
+        val inGame = beside == Beside.GAME_PAUSED || (NativeLibrary.isRunning() && !isRunning)
+        val program = systemProgram(
+            systemPath { NativeLibrary.getSystemSettingsPath(it) },
+            activity.getString(R.string.claudhar_console_settings)
+        )
+        if (inGame || program == null) {
+            val message = if (inGame) {
+                R.string.claudhar_console_settings_in_game
+            } else {
+                R.string.claudhar_console_settings_missing
+            }
+            Toast.makeText(activity, message, Toast.LENGTH_LONG).show()
+            return
+        }
+        // The menu behind this page must not start anew for it (onHomeMenuPageLeft)
+        openPage = null
+        activity.startActivity(
+            launchIntent(activity, program)
+                .putExtra(EXTRA_FROM_MENU, true)
+                .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+        )
+        activity.finish()
     }
 
     /** Whether [path] is the menu of any region. */
@@ -240,8 +286,13 @@ object HomeMenu {
         beside = Beside.NO
         isRunning = isMenu(path)
         if (!isRunning) {
+            // (The console's settings end by restarting it, which has to lead to the menu)
             val menu = if (startsFromMenu &&
-                CitraSettings.activeSettings.getGlobalOrDefault(BooleanSetting.HOME_MENU_PAUSE)
+                (
+                    CitraSettings.activeSettings.getGlobalOrDefault(
+                        BooleanSetting.HOME_MENU_PAUSE
+                    ) || isConsoleSettings(path)
+                    )
             ) {
                 game()
             } else {
