@@ -6,14 +6,15 @@
 # C++ tests on Linux, for every push to main or a claude/ working branch. A run
 # started by hand with an alpha version, or a pushed version tag (for example
 # 0.0.1-alpha), also publishes that build as a GitHub prerelease with the APK
-# attached, once both jobs are green.
+# attached, once both jobs are green. A beta (full.beta.0) becomes the latest release
+# instead of a prerelease.
 name: Claudhar
 
 on:
   workflow_dispatch:
     inputs:
       alpha:
-        description: 'Publish this build as a prerelease with this version, for example 0.0.2-alpha (leave empty to only build)'
+        description: 'Publish this build with this version: a prerelease, for example 0.0.2-alpha, or a beta, for example 0.3.0 (leave empty to only build)'
         required: false
         default: ''
   push:
@@ -344,7 +345,7 @@ jobs:
         with:
           persist-credentials: false
           sparse-checkout: docs/releases
-      - name: Publish prerelease
+      - name: Publish release
         env:
           GH_TOKEN: ${{ github.token }}
           SIGNING: ${{ needs.android.outputs.signing }}
@@ -379,7 +380,13 @@ jobs:
           else
             TARGET=(--target "$GITHUB_SHA")
           fi
+          # By the owner's numbering full.beta.0 is a beta, and what comes between is not.
+          if [[ "$RELEASE" =~ ^[0-9]+\.[0-9]+\.0$ ]]; then
+            KIND=(--latest --title "Claudhar $RELEASE Beta")
+          else
+            KIND=(--prerelease --title "Claudhar $RELEASE")
+          fi
           gh release create "$RELEASE" dist/*.apk --repo "$GITHUB_REPOSITORY" "${TARGET[@]}" \
-            --prerelease --title "Claudhar $RELEASE" --notes-file "$NOTES"
+            "${KIND[@]}" --notes-file "$NOTES"
           echo "### Published [Claudhar $RELEASE]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases/tag/$RELEASE)" \
             >> "$GITHUB_STEP_SUMMARY"

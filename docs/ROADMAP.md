@@ -193,6 +193,12 @@ kept for the Activity Log (`src/claudhar/play_history/`), and the menu's setting
 their own. If games do not stand the pause, freezing both as states is
 the way back.
 
+Since 0.2.13 the bottom screen can keep the theme's shape on a higher display, and since 0.2.14
+its corner buttons and lower bar reach the edges there (`vulkan_present.frag`), while the dot on
+Notifications stands for a newer Claudhar alone (`news_view.h`). The icons between the corners
+stay in place by the owner's choice, as they come drawn on the theme. The owner found 0.2.14 good
+on the Thor and named it 0.3.0. Next are the Retroid Pocket Duo and the RG DDS.
+
 ## Goals set by the owner
 
 - Android first. The desktop (Qt) build should keep working and get the same settings;

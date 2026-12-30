@@ -50,7 +50,7 @@ heuristics, which applies whenever one of RF's heuristics is changed, is RF's AG
   `docs/releases/<version>.md`, push the branch, and run the Claudhar workflow by hand on
   that branch with `alpha` set to the version. The run builds and tests the branch's
   newest commit and, when both jobs are green, publishes a GitHub prerelease with the APK
-  and creates the tag on that commit. Never push `--tags`. Link files in release notes at
+  (for a beta, `full.beta.0`, the latest release) and creates the tag on that commit. Never push `--tags`. Link files in release notes at
   the version tag. Publish an alpha when a build is worth testing on a device; beta status
   needs device evidence, not a count of builds.
 
