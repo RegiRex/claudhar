@@ -154,10 +154,9 @@ AppletId GetAppletForTitle(u64 title_id, u32 region_value) {
 /// SD card, where NCCHContainer::ApplyCodePatch takes it from. Emulation thread.
 static bool IsMiiversePatched(Core::System& system) {
     const auto cfg = Service::CFG::GetModule(system);
-    const std::string path =
-        fmt::format("{}luma/titles/{:016X}/code.ips",
-                    FileUtil::GetUserPath(FileUtil::UserPath::SDMCDir),
-                    GetTitleIdForApplet(AppletId::Miiverse, cfg->GetRegionValue(false)));
+    const std::string path = fmt::format(
+        "{}luma/titles/{:016X}/code.ips", FileUtil::GetUserPath(FileUtil::UserPath::SDMCDir),
+        GetTitleIdForApplet(AppletId::Miiverse, cfg->GetRegionValue(false)));
     const bool patched = FileUtil::Exists(path);
     LOG_INFO(Service_APT, "Claudhar: HOME Menu starts Miiverse, patched={}", patched);
     return patched;
@@ -918,9 +917,9 @@ Result AppletManager::StartSystemApplet(AppletId applet_id, std::shared_ptr<Kern
     // Claudhar: one of the HOME Menu's buttons that opens a page of Claudhar's. The menu stays
     // the active applet and is woken when the page is closed (UpdateHomeMenuSession).
     if (last_system_launcher_slot == AppletSlot::HomeMenu &&
-        Claudhar::HomeMenu::GetSession().OpenApplet(
-            static_cast<u32>(applet_id),
-            applet_id != AppletId::Miiverse || IsMiiversePatched(system))) {
+        Claudhar::HomeMenu::GetSession().OpenApplet(static_cast<u32>(applet_id),
+                                                    applet_id != AppletId::Miiverse ||
+                                                        IsMiiversePatched(system))) {
         return ResultSuccess;
     }
 

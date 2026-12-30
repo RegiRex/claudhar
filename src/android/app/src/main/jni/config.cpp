@@ -510,8 +510,7 @@ void Config::LoadPerGameConfig(u64 title_id) {
 void Config::ApplyOnlineModules(u64 title_id) {
     constexpr u64 NIMBUS = 0x000400000D40D200;
     auto& modules = Settings::values.enable_required_online_lle_modules;
-    const bool has_own =
-        per_game_config && per_game_config->HasValue("System", modules.GetLabel());
+    const bool has_own = per_game_config && per_game_config->HasValue("System", modules.GetLabel());
     const bool needs_modules =
         for_home_menu || title_id == NIMBUS ||
         Claudhar::HomeMenu::PageForTitle(title_id) == Claudhar::HomeMenu::Page::Settings;

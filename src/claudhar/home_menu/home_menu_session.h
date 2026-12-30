@@ -38,16 +38,16 @@ enum class Page : int {
     GpuDrivers = 6,
     GameList = 7,
     // (8 was the Options page, which the games list leads to)
-    Brightness = 9,    ///< No page: the brightness was set, to the level in the title ID's place
-    Ready = 10,        ///< No page: the menu has started and is on screen
-    GameOptions = 11,  ///< The pop-up menu of a library game, over the menu
-    GamePaused = 12,   ///< No page: the game is paused and the menu opens beside it
-    GameResumed = 13,  ///< No page: the paused game is in use again
-    GameKept = 14,     ///< No page: the game did not let itself be paused and runs on
-    GameClosed = 15,   ///< No page: the game beside the menu has ended, the menu is in use
-    MenuFailed = 16,   ///< No page: the menu beside the game did not come, or not back
-    Picture = 17,      ///< No page: the menu saved a picture, the file given as the path
-    ConsoleReset = 18, ///< No page: the program restarts the console, which ends in the menu
+    Brightness = 9,     ///< No page: the brightness was set, to the level in the title ID's place
+    Ready = 10,         ///< No page: the menu has started and is on screen
+    GameOptions = 11,   ///< The pop-up menu of a library game, over the menu
+    GamePaused = 12,    ///< No page: the game is paused and the menu opens beside it
+    GameResumed = 13,   ///< No page: the paused game is in use again
+    GameKept = 14,      ///< No page: the game did not let itself be paused and runs on
+    GameClosed = 15,    ///< No page: the game beside the menu has ended, the menu is in use
+    MenuFailed = 16,    ///< No page: the menu beside the game did not come, or not back
+    Picture = 17,       ///< No page: the menu saved a picture, the file given as the path
+    ConsoleReset = 18,  ///< No page: the program restarts the console, which ends in the menu
     MiiverseSetup = 19, ///< Miiverse lacks Nimbus's patch, without which it reaches no server
 };
 
