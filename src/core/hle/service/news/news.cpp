@@ -218,11 +218,10 @@ void Module::Interface::SetNotificationHeader(Kernel::HLERequestContext& ctx) {
 
     // Claudhar: the update's notification is stored nowhere, see NewsView
     const auto view = MenuView();
-    const bool stored =
-        !view ||
-        !view->IsUpdate(notification_index, static_cast<u32>(news->GetTotalNotifications()));
-    const auto result = stored ? news->SetNotificationHeader(notification_index, &header, size)
-                               : ResultSuccess;
+    const bool stored = !view || !view->IsUpdate(notification_index,
+                                                 static_cast<u32>(news->GetTotalNotifications()));
+    const auto result =
+        stored ? news->SetNotificationHeader(notification_index, &header, size) : ResultSuccess;
 
     // TODO(DaniElectra): If flag_boss == 1, the original sysmodule updates the optout status of the
     // source program on SpotPass with the boss:P command 0x00040600C0 (possibly named
@@ -278,7 +277,8 @@ void Module::Interface::GetNewsDBHeader(Kernel::HLERequestContext& ctx) {
     if (const auto view = MenuView(); view && (result.Succeeded() || view->update)) {
         view->Show(header);
         result = std::min(sizeof(NewsDBHeader), static_cast<std::size_t>(size));
-        LOG_INFO(Service_NEWS, "Claudhar: HOME Menu told of {}", view->update ? "an update" : "no news");
+        LOG_INFO(Service_NEWS, "Claudhar: HOME Menu told of {}",
+                 view->update ? "an update" : "no news");
     }
 
     IPC::RequestBuilder rb = rp.MakeBuilder(2, 2);
@@ -310,8 +310,8 @@ void Module::Interface::GetNotificationHeader(Kernel::HLERequestContext& ctx) {
     // Claudhar: the stored ones are read, and the update's follows them
     if (const auto view = MenuView()) {
         if (view->IsUpdate(notification_index, static_cast<u32>(news->GetTotalNotifications()))) {
-            header = view->Update(
-                news->system.Kernel().GetSharedPageHandler().GetSystemTimeSince2000());
+            header =
+                view->Update(news->system.Kernel().GetSharedPageHandler().GetSystemTimeSince2000());
             result = std::min(sizeof(NotificationHeader), static_cast<std::size_t>(size));
         } else if (result.Succeeded()) {
             view->Show(header);
@@ -418,9 +418,8 @@ void Module::Interface::SetNotificationHeaderOther(Kernel::HLERequestContext& ct
 
     // Claudhar: as in SetNotificationHeader
     const auto view = MenuView();
-    const bool stored =
-        !view ||
-        !view->IsUpdate(notification_index, static_cast<u32>(news->GetTotalNotifications()));
+    const bool stored = !view || !view->IsUpdate(notification_index,
+                                                 static_cast<u32>(news->GetTotalNotifications()));
     const auto result = stored ? news->SetNotificationHeaderOther(notification_index, &header, size)
                                : ResultSuccess;
 

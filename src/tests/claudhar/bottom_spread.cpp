@@ -50,18 +50,20 @@ TEST_CASE("HOME Menu bottom screen: a touch finds what is shown there", "[core][
 
 TEST_CASE("HOME Menu bottom screen: whole, with its edges going on", "[core][home_menu]") {
     const auto parts = BottomSpread::WholeParts(1240.f, 1080.f);
-    REQUIRE(parts[0].top == 0.f);
-    REQUIRE(parts[0].bottom == Approx(parts[1].top));
-    REQUIRE(parts[1].bottom == Approx(parts[2].top));
+    REQUIRE((parts[0].bottom - parts[0].top) * 1080.f == Approx(930.f));
+    REQUIRE(parts[0].top * 1080.f == Approx(75.f));
+    REQUIRE(parts[1].top == 0.f);
     REQUIRE(parts[2].bottom == 1.f);
-    REQUIRE((parts[1].bottom - parts[1].top) * 1080.f == Approx(930.f));
-    // As much beyond the edge in the picture's measure as on the display
-    REQUIRE(parts[0].source_top * 930.f == Approx(-75.f));
+    // As much beyond the edge in the picture's measure as on the display, and everywhere over the
+    // same place of the picture itself
+    REQUIRE(parts[1].source_top * 930.f == Approx(-75.f));
     REQUIRE((parts[2].source_bottom - 1.f) * 930.f == Approx(75.f));
+    REQUIRE(parts[1].bottom * 1080.f == Approx(75.f + 930.f * 29.f / 240.f));
+    REQUIRE(parts[2].top * 1080.f == Approx(75.f + 930.f * 220.f / 240.f));
 
     const auto source = [](float y) { return BottomSpread::SourceOf(y, 1240.f, 1080.f, true); };
     REQUIRE(source(0.f) == 0.f);
     REQUIRE(source(0.5f) == Approx(0.5f));
     REQUIRE(source(1.f) == 1.f);
-    REQUIRE(source(parts[1].top + 0.1f) == Approx(0.1f * 1080.f / 930.f));
+    REQUIRE(source(parts[0].top + 0.1f) == Approx(0.1f * 1080.f / 930.f));
 }

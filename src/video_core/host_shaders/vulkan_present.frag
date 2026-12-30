@@ -17,6 +17,8 @@ layout (push_constant, std140) uniform DrawInfo {
     int screen_id_r;
     float output_rows;
     int reverse_interlaced;
+    float edge_sharpness;
+    float output_columns;
 };
 
 layout (set = 0, binding = 0) uniform sampler2D screen_textures[3];
@@ -47,31 +49,140 @@ vec4 GetScreen(int screen_id, vec2 coord) {
 #endif
 }
 
-// Claudhar: the colour beside the HOME Menu's bottom screen on a higher display: that of the
-// screen's edge, blurred along the edge the more the further away it is, so that the theme goes
-// on without a seam. The texture coordinate lies beyond the edge by the distance. (The screens lie
-// on their side: down the screen is along x here, 240 rows, and along it is y, 320 columns)
-vec4 BeyondEdge(int screen_id) {
+// Claudhar: what goes on above and below the HOME Menu's bottom screen on a higher display, drawn
+// over the screen itself with the rows of the buttons at that edge. The texture coordinate goes
+// beyond the edge by the distance. A button repeats its last row up to the display's edge, and what
+// is on it moves half as far, so that it is in the middle of the taller button. The theme beside
+// the buttons is blurred along the edge, the more the further away, so that it goes on without a
+// seam. The places are those of the menu's 320x240 picture, seen to be the same in every theme.
+// Whether the buttons are there is seen by their borders: a page without them is only blurred.
+const vec2 CONSOLE = vec2(320.0, 240.0);
+const float LEFT_END = 52.0;    // The upper left button with its border
+const float RIGHT_BEGIN = 268.0; // The upper right one
+
+// The colour at a column and row of the console's picture
+vec4 At(vec2 place) {
+    vec2 share = clamp(place / CONSOLE, 0.0, 1.0);
+    int turned = reverse_interlaced - 2;
+    share = vec2((turned & 2) != 0 ? 1.0 - share.x : share.x,
+                 (turned & 1) != 0 ? 1.0 - share.y : share.y);
+    // (The screens lie on their side: down the screen is along x here, and along it is y)
+    vec2 coord = screen_area.xy + share.yx * (screen_area.zw - screen_area.xy);
+    return GetScreen(screen_id_l, clamp(coord, screen_area.xy + 0.5 * image_size.zw,
+                                        screen_area.zw - 0.5 * image_size.zw));
+}
+
+float Difference(vec4 a, vec4 b) {
+    vec3 apart = abs(a.rgb - b.rgb);
+    return max(apart.r, max(apart.g, apart.b));
+}
+
+// Whether an upper corner has its button: the same colour at two plain places of a row, and a
+// light and a dark line at the button's side, in two of its rows
+bool HasUpperButton(vec2 plain, float side) {
+    for (float row = 7.5; row < 20.0; row += 10.0) {
+        vec4 fill = At(vec2(plain.x, row));
+        if (Difference(fill, At(vec2(plain.y, row))) > 0.1) {
+            return false;
+        }
+        float line = 0.0;
+        for (float column = -1.5; column < 2.0; column += 1.0) {
+            line = max(line, Difference(At(vec2(side + column, row)),
+                                        At(vec2(side + column + 1.0, row))));
+        }
+        if (line < 0.15) {
+            return false;
+        }
+    }
+    return true;
+}
+
+// Whether the lower bar is there: hardly a change of colour along the last row, but for the lines
+// between buttons, and a line where the bar begins
+bool HasLowerBar() {
+    int changes = 0;
+    vec4 last = At(vec2(10.0, 239.5));
+    for (float column = 30.0; column < 320.0; column += 20.0) {
+        vec4 next = At(vec2(column, 239.5));
+        changes += Difference(last, next) > 0.06 ? 1 : 0;
+        last = next;
+    }
+    if (changes > 3) {
+        return false;
+    }
+    for (float column = 60.0; column < 300.0; column += 140.0) {
+        float line = 0.0;
+        for (float row = 212.5; row < 219.0; row += 1.0) {
+            line = max(line, Difference(At(vec2(column, row)), At(vec2(column, row + 1.0))));
+        }
+        if (line < 0.06) {
+            return false;
+        }
+    }
+    return true;
+}
+
+// The theme beyond the edge, at `row` and blurred between two columns
+vec4 Blurred(float column, float row, float beyond, vec2 columns) {
     const int TAPS = 16; // To each side
-    vec2 edge = ScreenCoord();
-    vec2 size = screen_area.zw - screen_area.xy;
-    float rows = abs(frag_tex_coord.x - edge.x) / size.x * 240.0;
-    float reach = rows * 1.5 / 320.0 * size.y;
     vec4 sum = vec4(0.0);
     float weights = 0.0;
     for (int i = -TAPS; i <= TAPS; ++i) {
-        float place = float(i) / float(TAPS);
-        float weight = exp(-3.0 * place * place);
-        float along = clamp(edge.y + place * reach, screen_area.y + 0.5 * image_size.w,
-                            screen_area.w - 0.5 * image_size.w);
-        sum += weight * GetScreen(screen_id, vec2(edge.x, along));
+        float share = float(i) / float(TAPS);
+        float weight = exp(-3.0 * share * share);
+        sum += weight * At(vec2(clamp(column + share * beyond * 1.5, columns.x, columns.y), row));
         weights += weight;
     }
     return sum / weights;
 }
 
+vec4 BeyondEdge() {
+    vec2 share = ((frag_tex_coord - screen_area.xy) / (screen_area.zw - screen_area.xy)).yx;
+    int turned = reverse_interlaced - 2;
+    float column = ((turned & 2) != 0 ? 1.0 - share.x : share.x) * CONSOLE.x;
+    float row = ((turned & 1) != 0 ? 1.0 - share.y : share.y) * CONSOLE.y;
+    // The console's rows from the picture's edge to the display's: output_rows is this part's
+    // height on the display and output_columns the picture's width
+    bool upper = row < CONSOLE.y / 2.0;
+    float gap = output_rows * CONSOLE.x / output_columns - (upper ? 29.0 : 20.0);
+
+    if (upper) {
+        bool left = column < LEFT_END;
+        bool right = column >= RIGHT_BEGIN;
+        bool has_left = HasUpperButton(vec2(6.5, 46.5), 50.5);
+        bool has_right = HasUpperButton(vec2(316.5, 298.0), 268.5);
+        if ((left && has_left) || (right && has_right)) {
+            // A plain row below what is on the button; towards its inner side above the round
+            // corner there, by and by, as the button's colour changes from row to row
+            float inwards = min(column, CONSOLE.x - column);
+            float plain = mix(28.5, 23.5, clamp((inwards - 39.0) / 7.0, 0.0, 1.0));
+            if (row >= plain) {
+                discard;
+            }
+            return At(vec2(column, clamp(row + gap / 2.0, 0.5, plain)));
+        }
+        if (row >= 0.0) {
+            discard;
+        }
+        return Blurred(column, 0.5, -row,
+                       vec2(has_left ? LEFT_END + 1.5 : 0.0,
+                            has_right ? RIGHT_BEGIN - 1.5 : CONSOLE.x));
+    }
+    if (HasLowerBar()) {
+        // A plain row above the text; below the round corners at the bar's ends
+        float plain = column < 11.0 || column > 309.0 ? 222.5 : 220.5;
+        if (row <= plain) {
+            discard;
+        }
+        return At(vec2(column, clamp(row - gap / 2.0, plain, 239.5)));
+    }
+    if (row <= CONSOLE.y) {
+        discard;
+    }
+    return Blurred(column, 239.5, row - CONSOLE.y, vec2(0.0, CONSOLE.x));
+}
+
 void main() {
-    // (PresentUniformData::EDGE_BLUR)
-    color = reverse_interlaced == 2 ? BeyondEdge(screen_id_l)
-                                    : GetScreen(screen_id_l, ScreenCoord());
+    // (PresentUniformData::BEYOND_EDGE)
+    color = reverse_interlaced >= 2 ? BeyondEdge() : GetScreen(screen_id_l, ScreenCoord());
 }

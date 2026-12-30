@@ -6,7 +6,8 @@
 // 1240x1080: the menu's upper bar goes to the display's upper edge and its lower one to the lower
 // edge, the icons stay in the middle, and nothing is stretched but the rows of plain background
 // between them. If the theme is to keep its shape, the picture stays whole in the middle instead,
-// and the colours of its edges go on above and below it. The display draws the picture in these
+// and its edges go on above and below it: blurred, but for the buttons there, which are made taller
+// with what is on them in their middle. The display draws the picture in these
 // parts, and a touch goes back through the same parts to the place in the menu's own picture. Pure;
 // for the thread that composes the screens and the one that brings touches.
 
@@ -60,17 +61,24 @@ struct BottomSpread {
         }};
     }
 
-    /// The parts of a picture that stays whole: what is above it, itself and what is below. The
-    /// source of the outer two lies beyond the picture's edges, for the shader to see how far
-    /// from the edge it draws.
+    /// The rows at the upper and the lower edge that the menu's buttons take up, up to where a
+    /// button's own border begins: vulkan_present.frag moves what is on a button within them.
+    static constexpr float UPPER_BUTTON_ROWS = 29.f;
+    static constexpr float LOWER_BUTTON_ROWS = 20.f;
+
+    /// The parts of a picture that stays whole, in the order to draw them: itself, and over it
+    /// what goes on above and below, each with the rows of the buttons at that edge. The source
+    /// of those two begins beyond the picture's edge, for the shader to see how far it is.
     static constexpr std::array<SpreadPart, 3> WholeParts(float width, float height) {
         const float shown = ROWS * width / (COLUMNS * height);
         const float gap = std::max(0.f, (1.f - shown) / 2.f);
         const float beyond = gap / shown;
+        const float upper = UPPER_BUTTON_ROWS / ROWS;
+        const float lower = 1.f - LOWER_BUTTON_ROWS / ROWS;
         return {{
-            {-beyond, 0.f, 0.f, gap},
             {0.f, 1.f, gap, gap + shown},
-            {1.f, 1.f + beyond, gap + shown, 1.f},
+            {-beyond, upper, 0.f, gap + upper * shown},
+            {lower, 1.f + beyond, gap + lower * shown, 1.f},
         }};
     }
 
@@ -78,7 +86,7 @@ struct BottomSpread {
     /// shown, which is whole or in parts. A place beside the whole picture counts as its edge.
     static constexpr float SourceOf(float y, float width, float height, bool whole) {
         if (whole) {
-            const SpreadPart picture = WholeParts(width, height)[1];
+            const SpreadPart picture = WholeParts(width, height)[0];
             return std::clamp((y - picture.top) / (picture.bottom - picture.top), 0.f, 1.f);
         }
         const auto parts = Parts(width, height);

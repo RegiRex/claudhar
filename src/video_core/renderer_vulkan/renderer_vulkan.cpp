@@ -1376,7 +1376,7 @@ void RendererVulkan::DrawSingleScreen(u32 screen_id, float x, float y, float w, 
     } else {
         pipeline = ChoosePresentPipeline(screen_id, upright ? w : h, upright ? h : w);
         // Claudhar: only the plain shader knows how to go on beyond the screen's edge
-        if (draw_info.reverse_interlaced == PresentUniformData::EDGE_BLUR) {
+        if (draw_info.reverse_interlaced >= PresentUniformData::BEYOND_EDGE) {
             pipeline = 0;
             draw_info.screen_area = edge_area;
         }
@@ -1591,13 +1591,15 @@ void RendererVulkan::DrawBottomSpread(const Common::Rectangle<u32>& bottom_scree
         return;
     }
     const auto parts = Claudhar::HomeMenu::BottomSpread::WholeParts(width, height);
-    draw(parts[1]);
+    draw(parts[0]);
     edge_area = draw_info.screen_area;
-    // (The texture coordinates of these two lie beyond the picture, whose own area the shader keeps
+    // (The texture coordinates of these two go beyond the picture, whose own area the shader keeps
     // its samples to)
     const int interlaced =
-        std::exchange(draw_info.reverse_interlaced, PresentUniformData::EDGE_BLUR);
-    draw(parts[0]);
+        std::exchange(draw_info.reverse_interlaced, PresentUniformData::BEYOND_EDGE +
+                                                        (whole.top < whole.bottom ? 1 : 0) +
+                                                        (whole.right < whole.left ? 2 : 0));
+    draw(parts[1]);
     draw(parts[2]);
     draw_info.reverse_interlaced = interlaced;
 }

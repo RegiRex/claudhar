@@ -80,9 +80,11 @@ struct PresentUniformData {
     int screen_id_r = 0;
     /// The pixels of the frame the screen is drawn on, along its 240 and along its length
     float output_rows = 0.0f;
-    /// Claudhar: or EDGE_BLUR, for vulkan_present.frag to go on beyond the screen's edge
+    /// Claudhar: or BEYOND_EDGE, for vulkan_present.frag to go on beyond the HOME Menu's bottom
+    /// screen; 1 more if the console's rows go against the texture coordinate, 2 more if its
+    /// columns do
     int reverse_interlaced = 0;
-    static constexpr int EDGE_BLUR = 2;
+    static constexpr int BEYOND_EDGE = 2;
     /// Of the upscalers, from 0 to 2
     float edge_sharpness = 0.0f;
     float output_columns = 0.0f;
