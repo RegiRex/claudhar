@@ -1,8 +1,11 @@
 // Copyright 2024-2025 Citra Emulator Project / Azahar Emulator Project
 // Licensed under GPLv2 or any later version
 // Refer to the misc/licenses/gplv2.txt file included.
+// Modified by the Claudhar Project in 2026; changes are marked "Claudhar:".
 
 #pragma once
+#include "atomic"
+#include "chrono"
 #include "condition_variable"
 #include "cstring"
 #include "functional"
@@ -139,6 +142,24 @@ public:
         StopImpl(false);
     }
 
+    /// Claudhar: gives up what the client waits for, also while it connects: the calls that wait
+    /// return as failed soon, and no communication error is reported. Waits for nothing, so any
+    /// thread may call it; the thread that uses the client calls Stop() afterwards.
+    void Cancel() {
+        cancelled = true;
+    }
+
+    /// Claudhar: whether the connection is over, by Stop, Cancel or a communication error.
+    bool IsStopped() const {
+        return stopped || cancelled;
+    }
+
+    /// Claudhar: how long a request may go without a byte from the server before the connection
+    /// counts as lost. Set before Connect.
+    void SetResponseTimeout(std::chrono::milliseconds timeout) {
+        response_timeout = timeout;
+    }
+
     void SetCommunicationErrorCallback(const std::function<void(const std::string&)>& callback) {
         communication_error_callback = callback;
     }
@@ -190,6 +211,16 @@ private:
     std::mutex send_mutex;
 
     std::atomic<bool> stopped = false;
+    std::atomic<bool> cancelled = false; ///< Claudhar: see Cancel
+
+    // Claudhar: for the time limit of a request (Send). The console may work on one for a good
+    // while before it sends anything, so the limit is long
+    std::chrono::milliseconds response_timeout{60000};
+    std::atomic<std::chrono::steady_clock::time_point> last_response_data{};
+
+    // Claudhar: held while the handlers are made and while they are told to stop, which another
+    // thread may do at the same time
+    std::mutex handlers_mutex;
 
     std::atomic<std::chrono::time_point<std::chrono::steady_clock>> last_sent_request;
     std::thread ping_thread;
@@ -202,8 +233,9 @@ private:
 
     void PingFunction();
 
-    static bool ConnectWithTimeout(SocketHolder sockFD, void* server_addr, size_t server_addr_len,
-                                   int timeout_seconds);
+    // Claudhar: no longer static, it ends early once the connection is over
+    bool ConnectWithTimeout(SocketHolder sockFD, void* server_addr, size_t server_addr_len,
+                            int timeout_seconds);
     static bool SetNonBlock(SocketHolder sockFD, bool blocking);
     bool Read(SocketHolder sockFD, void* buffer, size_t size,
               const std::chrono::nanoseconds& timeout = std::chrono::nanoseconds(0));
@@ -215,7 +247,9 @@ private:
         const ArticBaseCommon::RequestPacket& req, bool expect_response,
         const std::vector<ArticBaseCommon::RequestParameter>& params,
         const std::chrono::nanoseconds& read_timeout = std::chrono::nanoseconds(0));
-    std::optional<std::string> SendSimpleRequest(const std::string& method);
+    std::optional<std::string> SendSimpleRequest(
+        const std::string& method,
+        const std::chrono::nanoseconds& read_timeout = std::chrono::seconds(10));
 
     std::vector<std::shared_ptr<UDPStream>> udp_streams;
 
@@ -228,8 +262,8 @@ private:
         void RunLoop();
 
         int id = 0;
-        bool should_run = true;
-        SocketHolder handler_socket = -1;
+        std::atomic<bool> should_run = true; // Claudhar: atomic, other threads clear it
+        std::atomic<SocketHolder> handler_socket = static_cast<SocketHolder>(-1);
         std::thread* thread = nullptr;
 
     private:

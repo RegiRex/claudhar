@@ -67,6 +67,7 @@ import org.citra.citra_emu.fragments.MessageDialogFragment
 import org.citra.citra_emu.fragments.UpdateDialogFragment
 import org.citra.citra_emu.model.Game
 import org.citra.citra_emu.ui.main.MainActivity
+import org.citra.citra_emu.utils.ArticLoad
 import org.citra.citra_emu.utils.BuildUtil
 import org.citra.citra_emu.utils.BundledMods
 import org.citra.citra_emu.utils.CitraDirectoryUtils
@@ -892,7 +893,10 @@ class EmulationActivity : AppCompatActivity() {
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
         // TODO: Move this check into native code - prevents crash if input pressed before starting emulation
         if (!NativeLibrary.isRunning()) {
-            return false
+            // Claudhar: Back gives up the loading from a 3DS, as the Cancel button does
+            return event.keyCode == KeyEvent.KEYCODE_BACK &&
+                event.action == KeyEvent.ACTION_UP &&
+                ArticLoad.state.value?.isCancellable == true && emulationFragment.cancelArticLoad()
         }
 
         if (emulationFragment.isDrawerOpen()) {

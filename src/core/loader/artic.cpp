@@ -1,10 +1,14 @@
 // Copyright 2024-2026 Citra Emulator Project / Azahar Emulator Project
 // Licensed under GPLv3 or any later version
 // Refer to the LICENSE.txt file included.
+// Modified by the Claudhar Project in 2026; changes are marked "Claudhar:".
 
 #include <algorithm>
+#include <chrono>
 #include <cstring>
 #include <memory>
+#include <string_view>
+#include <utility>
 #include <vector>
 #include <fmt/format.h>
 #include "common/literals.h"
@@ -379,6 +383,7 @@ void Apploader_Artic::EnsureClientConnected() {
             system.SetStatus(Core::System::ResultStatus::ErrorArticDisconnected,
                              "\nIncompatible Artic Setup Tool version.\nCheck for Artic Setup Tool "
                              "or Azahar updates.");
+            incompatible = true; // Claudhar
             client_connected = false;
             client->Stop();
         } else {
@@ -415,17 +420,9 @@ ResultStatus Apploader_Artic::Load(std::shared_ptr<Kernel::Process>& process) {
 
         // If there is already a console linked, check it's the same device.
         // Otherwise it could cause weird issues with account save data.
-        if (HW::UniqueData::IsFullConsoleLinked()) {
-            auto req = client->NewRequest("System_ReportDeviceID");
-            req.AddParameterU32(HW::UniqueData::GetOTP().GetDeviceID());
-
-            auto resp = client->Send(req);
-            if (!resp.has_value() || !resp->Succeeded())
-                return ResultStatus::ErrorArtic;
-
-            if (resp->GetMethodResult() != 0)
-                return ResultStatus::ErrorArtic;
-        }
+        // (Claudhar: in CheckLinkedConsole, as Prefetch asks first)
+        if (!CheckLinkedConsole())
+            return ResultStatus::ErrorArtic;
 
         auto cfg = system.ServiceManager().GetService<Service::CFG::CFG_U>("cfg:u");
         // Request console unique data
@@ -458,9 +455,7 @@ ResultStatus Apploader_Artic::Load(std::shared_ptr<Kernel::Process>& process) {
                 break;
             }
 
-            auto req = client->NewRequest("System_GetSystemFile");
-            req.AddParameterU8(static_cast<u8>(i));
-            auto resp = client->Send(req);
+            auto resp = GetSystemFile(static_cast<u8>(i)); // Claudhar
             if (!resp.has_value() || !resp->Succeeded())
                 return ResultStatus::ErrorArtic;
 
@@ -538,8 +533,7 @@ ResultStatus Apploader_Artic::Load(std::shared_ptr<Kernel::Process>& process) {
         apt->GetAppletManager()->SetDeliverArg(arg);
 
         // Load NIM
-        auto req = client->NewRequest("System_GetNIM");
-        auto resp = client->Send(req);
+        auto resp = GetNIM(); // Claudhar
         if (!resp.has_value() || !resp->Succeeded())
             return ResultStatus::ErrorArtic;
 
@@ -626,8 +620,131 @@ ResultStatus Apploader_Artic::IsExecutable(bool& out_executable) {
     return ResultStatus::Success;
 }
 
+// Claudhar: makes sure that a console linked before is this one, once. Emulation thread.
+bool Apploader_Artic::CheckLinkedConsole() {
+    if (linked_console_checked || !HW::UniqueData::IsFullConsoleLinked()) {
+        return true;
+    }
+    auto req = client->NewRequest("System_ReportDeviceID");
+    req.AddParameterU32(HW::UniqueData::GetOTP().GetDeviceID());
+    auto resp = client->Send(req);
+    linked_console_checked = resp.has_value() && resp->Succeeded() && resp->GetMethodResult() == 0;
+    return linked_console_checked;
+}
+
+// Claudhar: one of the console's system files, by the numbers Load gives them. Emulation thread.
+std::optional<Apploader_Artic::Response> Apploader_Artic::GetSystemFile(u8 index) {
+    if (prefetched_files[index].has_value()) {
+        return std::exchange(prefetched_files[index], std::nullopt);
+    }
+    auto req = client->NewRequest("System_GetSystemFile");
+    req.AddParameterU8(index);
+    return client->Send(req);
+}
+
+// Claudhar: the console's NIM module, which downloads the system titles. Emulation thread.
+std::optional<Apploader_Artic::Response> Apploader_Artic::GetNIM() {
+    if (prefetched_nim.has_value()) {
+        return std::exchange(prefetched_nim, std::nullopt);
+    }
+    auto req = client->NewRequest("System_GetNIM");
+    return client->Send(req);
+}
+
+// Claudhar: see the header.
+bool Apploader_Artic::Prefetch(const PrefetchProgress& progress) {
+    const bool done = PrefetchAll(progress);
+    code_progress = nullptr;
+    if (!done) {
+        if (incompatible) {
+            progress(PrefetchStage::Incompatible, 0, 0);
+        } else if (!client->IsStopped()) {
+            progress(PrefetchStage::Refused, 0, 0);
+        }
+        client->Stop();
+    }
+    return done;
+}
+
+// Claudhar: Prefetch's requests, in the order in which Load would make them. The log gets the
+// time of each and never what it brought, which identifies the console. Emulation thread.
+bool Apploader_Artic::PrefetchAll(const PrefetchProgress& progress) {
+    auto last = std::chrono::steady_clock::now();
+    const auto log_time = [&last](std::string_view what) {
+        const auto now = std::chrono::steady_clock::now();
+        LOG_INFO(Loader, "Claudhar: Artic {} took {} ms", what,
+                 std::chrono::duration_cast<std::chrono::milliseconds>(now - last).count());
+        last = now;
+    };
+    const auto succeeded = [](const std::optional<Response>& resp) {
+        return resp.has_value() && resp->Succeeded() && resp->GetMethodResult() == 0;
+    };
+
+    progress(PrefetchStage::Connecting, 0, 0);
+    EnsureClientConnected();
+    if (!client_connected) {
+        return false;
+    }
+    log_time("connection");
+
+    // The headers, and for the setup the console's files and NIM
+    const int steps = is_initial_setup ? 1 + NUM_SYSTEM_FILES + 1 : 1;
+    int step = 0;
+    progress(PrefetchStage::SystemData, step, steps);
+    u64 program_id{};
+    if (ReadProgramId(program_id) != ResultStatus::Success || !LoadExheader()) {
+        return false;
+    }
+    // (Without an icon the program starts as well)
+    std::vector<u8> icon;
+    ReadIcon(icon, false);
+    Service::FS::FS_USER::ProductInfo product_info{};
+    if (LoadProductInfo(product_info) != ResultStatus::Success) {
+        return false;
+    }
+    log_time("headers");
+    progress(PrefetchStage::SystemData, ++step, steps);
+
+    if (is_initial_setup) {
+        if (!CheckLinkedConsole()) {
+            return false;
+        }
+        for (u8 i = 0; i < NUM_SYSTEM_FILES; i++) {
+            auto file = GetSystemFile(i);
+            if (!succeeded(file)) {
+                return false;
+            }
+            prefetched_files[i] = std::move(file);
+            progress(PrefetchStage::SystemData, ++step, steps);
+        }
+        log_time("system files");
+        auto nim = GetNIM();
+        if (!succeeded(nim)) {
+            return false;
+        }
+        prefetched_nim = std::move(nim);
+        log_time("NIM");
+        progress(PrefetchStage::SystemData, ++step, steps);
+    }
+
+    code_progress = progress;
+    std::vector<u8> code;
+    if (ReadCode(code) != ResultStatus::Success) {
+        return false;
+    }
+    prefetched_code = std::move(code);
+    log_time(fmt::format("program code, {} KiB,", prefetched_code.size() / 1024));
+    progress(PrefetchStage::Starting, 0, 0);
+    return true;
+}
+
 ResultStatus Apploader_Artic::ReadCode(std::vector<u8>& buffer) {
     // Code is only read once, there is no need to cache it.
+    // Claudhar: but for Prefetch, which reads it ahead
+    if (!prefetched_code.empty()) {
+        buffer = std::exchange(prefetched_code, {});
+        return ResultStatus::Success;
+    }
 
     EnsureClientConnected();
     if (!client_connected)
@@ -658,6 +775,10 @@ ResultStatus Apploader_Artic::ReadCode(std::vector<u8>& buffer) {
         buffer.resize(read_amount + to_read);
         memcpy(buffer.data() + read_amount, code_buff->first, to_read);
         read_amount += to_read;
+        if (code_progress) { // Claudhar
+            code_progress(PrefetchStage::Program, static_cast<int>(read_amount / 1024),
+                          static_cast<int>(code_size / 1024));
+        }
     }
 
     return ResultStatus::Success;

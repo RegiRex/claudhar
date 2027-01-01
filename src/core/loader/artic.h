@@ -1,9 +1,12 @@
 // Copyright 2024-2026 Citra Emulator Project / Azahar Emulator Project
 // Licensed under GPLv3 or any later version
 // Refer to the LICENSE.txt file included.
+// Modified by the Claudhar Project in 2026; changes are marked "Claudhar:".
 
 #pragma once
 
+#include <array>
+#include <functional>
 #include <memory>
 #include "common/common_types.h"
 #include "common/swap.h"
@@ -27,6 +30,32 @@ public:
                     ArticInitMode init_mode);
 
     ~Apploader_Artic() override;
+
+    /// Claudhar: what Prefetch is doing, or why it failed. The app's text for each goes by these
+    /// numbers (ArticLoad.kt).
+    enum class PrefetchStage : int {
+        Connecting = 0,   ///< Reaching the 3DS, until it is ready
+        SystemData = 1,   ///< The console's files and the program's headers; for the setup only
+        Program = 2,      ///< The program's code
+        Starting = 3,     ///< All is there
+        Incompatible = 4, ///< Failed: Artic Setup Tool is of another version
+        Refused = 5,      ///< Failed: the 3DS answered with an error, which its screen shows
+    };
+    /// Told each step: the stage, what of it is done and what it has in all (0 for unknown).
+    using PrefetchProgress = std::function<void(PrefetchStage, int, int)>;
+
+    /**
+     * Claudhar: fetches all that Load needs from the 3DS, which took a minute in Load, with the
+     * display surfaces held and nothing on screen. Load then finds it here. Called by the
+     * emulation thread, before the surfaces are taken. Returns false if the 3DS can't be reached,
+     * refuses or is given up on (see GetClient); the connection is closed then.
+     */
+    bool Prefetch(const PrefetchProgress& progress);
+
+    /// Claudhar: the connection, for another thread to cancel while Prefetch runs.
+    std::shared_ptr<Network::ArticBase::Client> GetClient() const {
+        return client;
+    }
 
     /**
      * Returns the type of the file
@@ -116,6 +145,21 @@ private:
     ResultStatus LoadProductInfo(Service::FS::FS_USER::ProductInfo& out);
 
     void EnsureClientConnected();
+
+    // Claudhar: these ask the 3DS, or take what Prefetch has asked for already
+    using Response = Network::ArticBase::Client::Response;
+    bool PrefetchAll(const PrefetchProgress& progress);
+    bool CheckLinkedConsole();
+    std::optional<Response> GetSystemFile(u8 index);
+    std::optional<Response> GetNIM();
+
+    static constexpr u8 NUM_SYSTEM_FILES = 6;
+    bool linked_console_checked = false;
+    bool incompatible = false; ///< Artic Setup Tool's version is another
+    std::array<std::optional<Response>, NUM_SYSTEM_FILES> prefetched_files;
+    std::optional<Response> prefetched_nim;
+    std::vector<u8> prefetched_code;
+    PrefetchProgress code_progress; ///< Set while Prefetch reads the code
 
     ExHeader_Header program_exheader{};
     bool program_exheader_loaded = false;

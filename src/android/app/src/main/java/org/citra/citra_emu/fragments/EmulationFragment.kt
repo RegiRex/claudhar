@@ -42,6 +42,7 @@ import androidx.core.content.res.ResourcesCompat
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.get
+import androidx.core.view.isVisible
 import androidx.drawerlayout.widget.DrawerLayout
 import androidx.drawerlayout.widget.DrawerLayout.DrawerListener
 import androidx.fragment.app.Fragment
@@ -80,6 +81,7 @@ import org.citra.citra_emu.features.settings.model.IntSetting
 import org.citra.citra_emu.features.settings.ui.SettingsActivity
 import org.citra.citra_emu.features.settings.utils.SettingsFile
 import org.citra.citra_emu.model.Game
+import org.citra.citra_emu.utils.ArticLoad
 import org.citra.citra_emu.utils.DirectoryInitialization
 import org.citra.citra_emu.utils.DirectoryInitialization.DirectoryInitializationState
 import org.citra.citra_emu.utils.EmulationLifecycleUtil
@@ -480,6 +482,7 @@ class EmulationFragment :
             object : OnBackPressedCallback(true) {
                 override fun handleOnBackPressed() {
                     if (!emulationViewModel.emulationStarted.value) {
+                        cancelArticLoad() // Claudhar
                         return
                     }
 
@@ -498,8 +501,17 @@ class EmulationFragment :
         if (HomeMenu.isMenu(game.path)) {
             binding.loadingIndicator.visibility = View.GONE
         }
+        binding.loadingCancel.setOnClickListener { cancelArticLoad() } // Claudhar
 
         viewLifecycleOwner.lifecycleScope.apply {
+            // Claudhar: a program on a 3DS says what it is waiting for, and can be given up
+            if (ArticLoad.isArtic(game.path)) {
+                launch {
+                    repeatOnLifecycle(Lifecycle.State.CREATED) {
+                        ArticLoad.state.collectLatest { it?.let(::showArticLoad) }
+                    }
+                }
+            }
             launch {
                 repeatOnLifecycle(Lifecycle.State.CREATED) {
                     emulationViewModel.shaderProgress.collectLatest {
@@ -2040,6 +2052,36 @@ class EmulationFragment :
         }
     }
 
+    /** Claudhar: the loading card shows [state] of the loading from a 3DS. UI thread. */
+    private fun showArticLoad(state: ArticLoad.State) {
+        binding.loadingCancel.isVisible = state.isCancellable
+        if (!binding.loadingCancel.isEnabled) {
+            return // Cancelled, and the card says so
+        }
+        binding.loadingText.text = ArticLoad.text(requireContext(), state)
+        binding.loadingProgressText.isVisible = state.total > 0
+        binding.loadingProgressIndicator.isIndeterminate = state.total <= 0
+        if (state.total > 0) {
+            val percent = state.done * 100 / state.total
+            binding.loadingProgressText.text = String.format("%d%%", percent)
+            binding.loadingProgressIndicator.max = 100
+            binding.loadingProgressIndicator.progress = percent
+        }
+    }
+
+    /** Claudhar: gives up the loading from a 3DS; false if nothing is. UI thread. */
+    fun cancelArticLoad(): Boolean {
+        if (_binding == null || !binding.loadingCancel.isVisible) {
+            return false
+        }
+        binding.loadingCancel.isEnabled = false
+        binding.loadingText.setText(R.string.cancelling)
+        binding.loadingProgressText.isVisible = false
+        binding.loadingProgressIndicator.isIndeterminate = true
+        NativeLibrary.cancelArticLoad()
+        return true
+    }
+
     private fun celsiusToFahrenheit(celsius: Float): Float = (celsius * 9 / 5) + 32
 
     override fun surfaceCreated(holder: SurfaceHolder) {
@@ -2209,6 +2251,7 @@ class EmulationFragment :
                         GameDrivers.prepare(gameId)
                         // Claudhar: the library's games, if this is the 3DS HOME Menu
                         HomeMenu.prepareRun(gamePath)
+                        ArticLoad.reset() // Claudhar
                         NativeLibrary.run(gamePath)
                     }, "NativeEmulation").start()
                 }

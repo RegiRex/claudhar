@@ -1,6 +1,7 @@
 // Copyright 2024-2026 Citra Emulator Project / Azahar Emulator Project
 // Licensed under GPLv2 or any later version
 // Refer to the misc/licenses/gplv2.txt file included.
+// Modified by the Claudhar Project in 2026; changes are marked "Claudhar:".
 
 #include "artic_base_client.h"
 #include "common/assert.h"
@@ -243,6 +244,13 @@ bool Client::Connect() {
         return static_cast<int>(ul);
     };
 
+    // Claudhar: forgets the number too, which could belong to another file when Stop closes it
+    const auto close_main = [this] {
+        shutdown(main_socket, SHUT_RDWR);
+        closesocket(main_socket);
+        main_socket = static_cast<SocketHolder>(-1);
+    };
+
     struct addrinfo hints, *addrinfo;
     memset(&hints, 0, sizeof(hints));
     hints.ai_socktype = SOCK_STREAM;
@@ -264,8 +272,7 @@ bool Client::Connect() {
     }
 
     if (!SetNonBlock(main_socket, true)) {
-        shutdown(main_socket, SHUT_RDWR);
-        closesocket(main_socket);
+        close_main();
         LOG_ERROR(Network, "Cannot set non-blocking socket mode");
         SignalCommunicationError();
         return false;
@@ -278,8 +285,9 @@ bool Client::Connect() {
     freeaddrinfo(addrinfo);
     memcpy(last_sockaddr_in.data(), &servaddr, last_sockaddr_in.size());
 
-    if (!ConnectWithTimeout(main_socket, &servaddr, sizeof(servaddr), 10)) {
-        closesocket(main_socket);
+    // Claudhar: cancelled while it connected
+    if (!ConnectWithTimeout(main_socket, &servaddr, sizeof(servaddr), 10) || IsStopped()) {
+        close_main();
         LOG_ERROR(Network, "Failed to connect");
         SignalCommunicationError();
         return false;
@@ -289,16 +297,14 @@ bool Client::Connect() {
     if (version.has_value()) {
         int version_value = str_to_int(*version);
         if (version_value != SERVER_VERSION) {
-            shutdown(main_socket, SHUT_RDWR);
-            closesocket(main_socket);
+            close_main();
             LOG_ERROR(Network, "Incompatible server version: {}", version_value);
             SignalCommunicationError("\nIncompatible Artic Server version.\nCheck for updates "
                                      "to the Artic Server or Azahar.");
             return false;
         }
     } else {
-        shutdown(main_socket, SHUT_RDWR);
-        closesocket(main_socket);
+        close_main();
         LOG_ERROR(Network, "Couldn't fetch server version.");
         SignalCommunicationError();
         return false;
@@ -310,8 +316,7 @@ bool Client::Connect() {
         max_work_size_value = str_to_int(*max_work_size);
     }
     if (max_work_size_value < 0) {
-        shutdown(main_socket, SHUT_RDWR);
-        closesocket(main_socket);
+        close_main();
         LOG_ERROR(Network, "Couldn't fetch server work ram size");
         SignalCommunicationError();
         return false;
@@ -324,8 +329,7 @@ bool Client::Connect() {
         max_param_value = str_to_int(*max_params);
     }
     if (max_param_value < 0) {
-        shutdown(main_socket, SHUT_RDWR);
-        closesocket(main_socket);
+        close_main();
         LOG_ERROR(Network, "Couldn't fetch server max params");
         SignalCommunicationError();
         return false;
@@ -334,8 +338,7 @@ bool Client::Connect() {
 
     auto worker_ports = SendSimpleRequest("PORTS");
     if (!worker_ports.has_value()) {
-        shutdown(main_socket, SHUT_RDWR);
-        closesocket(main_socket);
+        close_main();
         LOG_ERROR(Network, "Couldn't fetch server worker ports");
         SignalCommunicationError();
         return false;
@@ -346,8 +349,7 @@ bool Client::Connect() {
     while (std::getline(ss_port, str_port, ',')) {
         int port_curr = str_to_int(str_port);
         if (port_curr < 0 || port_curr > static_cast<int>(USHRT_MAX)) {
-            shutdown(main_socket, SHUT_RDWR);
-            closesocket(main_socket);
+            close_main();
             LOG_ERROR(Network, "Couldn't parse server worker ports");
             SignalCommunicationError();
             return false;
@@ -355,8 +357,7 @@ bool Client::Connect() {
         ports.push_back(static_cast<u16>(port_curr));
     }
     if (ports.empty()) {
-        shutdown(main_socket, SHUT_RDWR);
-        closesocket(main_socket);
+        close_main();
         LOG_ERROR(Network, "Couldn't parse server worker ports");
         SignalCommunicationError();
         return false;
@@ -365,8 +366,7 @@ bool Client::Connect() {
     for (int i = 0; i < 101; i++) {
         auto ready_server = SendSimpleRequest("READY");
         if (!ready_server.has_value() || i == 100) {
-            shutdown(main_socket, SHUT_RDWR);
-            closesocket(main_socket);
+            close_main();
             LOG_ERROR(Network, "Couldn't fetch server readiness");
             SignalCommunicationError();
             return false;
@@ -374,6 +374,12 @@ bool Client::Connect() {
         if (*ready_server == "1")
             break;
         std::this_thread::sleep_for(100ms);
+    }
+
+    // Claudhar: a client that was stopped meanwhile would never end these threads
+    std::scoped_lock handlers_lock(handlers_mutex);
+    if (IsStopped()) {
+        return false;
     }
 
     ping_thread = std::thread(&Client::PingFunction, this);
@@ -418,8 +424,11 @@ void Client::StopImpl(bool from_error) {
         return;
 
     if (!from_error) {
-        SendSimpleRequest("STOP");
+        // Claudhar: two seconds for the answer, as nothing depends on it
+        SendSimpleRequest("STOP", std::chrono::seconds(2));
     }
+
+    std::scoped_lock handlers_lock(handlers_mutex); // Claudhar
 
     for (auto it = udp_streams.begin(); it != udp_streams.end(); it++) {
         it->get()->Stop();
@@ -435,9 +444,9 @@ void Client::StopImpl(bool from_error) {
     for (auto it = handlers.begin(); it != handlers.end(); it++) {
         Handler* handler = *it;
         handler->should_run = false;
-        // Shouldn't matter if the socket is shut down twice
+        // Claudhar: shut down only, which ends what the handler waits for; it closes the socket
+        // itself. Closed twice, the number could belong to another file by then
         shutdown(handler->handler_socket, SHUT_RDWR);
-        closesocket(handler->handler_socket);
     }
 
     // Close main socket
@@ -468,7 +477,7 @@ std::optional<std::pair<void*, size_t>> Client::Response::GetResponseBuffer(u32 
 }
 
 std::optional<Client::Response> Client::Send(Request& request) {
-    if (stopped)
+    if (IsStopped()) // Claudhar: or cancelled
         return std::nullopt;
 
     request.request_packet.parameterCount = static_cast<u32>(request.parameters.size());
@@ -486,8 +495,31 @@ std::optional<Client::Response> Client::Send(Request& request) {
         return std::nullopt;
     }
 
+    // Claudhar: it waited without an end, and hung for good where the server took the request but
+    // never answered. Now the connection is ended after response_timeout without a byte, or once
+    // cancelled. Even then the wait goes on until the handlers are done with resp, which is on
+    // this stack; they end soon and OnAllHandlersFinished wakes it.
+    const auto sent = std::chrono::steady_clock::now();
     std::unique_lock cv_lk(resp.cv_mutex);
-    resp.cv.wait(cv_lk, [&resp]() { return resp.is_done; });
+    while (!resp.cv.wait_for(cv_lk, 100ms, [&resp]() { return resp.is_done; })) {
+        if (stopped) {
+            continue;
+        }
+        const auto last = std::max(sent, last_response_data.load());
+        const bool timed_out = std::chrono::steady_clock::now() - last > response_timeout;
+        if (!cancelled && !timed_out) {
+            continue;
+        }
+        cv_lk.unlock();
+        if (cancelled) {
+            StopImpl(false);
+        } else {
+            LOG_ERROR(Network, "Claudhar: no answer to {} for {} ms", request.method_name,
+                      response_timeout.count());
+            SignalCommunicationError();
+        }
+        cv_lk.lock();
+    }
 
     return std::optional<Client::Response>(std::move(resp.response));
 }
@@ -501,6 +533,11 @@ void Client::LogOnServer(ArticBaseCommon::LogOnServerType log_type, const std::s
 }
 
 void Client::SignalCommunicationError(const std::string& msg) {
+    // Claudhar: cancelled by the user, which is no error and still tells the server to stop (by
+    // the thread that waits, or by Stop)
+    if (cancelled) {
+        return;
+    }
     StopImpl(true);
     LOG_CRITICAL(Network, "Communication error");
     if (communication_error_callback)
@@ -535,12 +572,15 @@ bool Client::ConnectWithTimeout(SocketHolder sockFD, void* server_addr, size_t s
     if (res == -1 && ((GET_ERRNO == ERRNO(EINPROGRESS) || GET_ERRNO == ERRNO(EWOULDBLOCK)))) {
         struct timeval tv;
         fd_set fdset;
-        FD_ZERO(&fdset);
-        FD_SET(sockFD, &fdset);
-
-        tv.tv_sec = timeout_seconds;
-        tv.tv_usec = 0;
-        int select_res = ::select(static_cast<int>(sockFD + 1), NULL, &fdset, NULL, &tv);
+        int select_res = 0;
+        // Claudhar: in tenths of a second, to see that the connection is given up
+        for (int i = 0; i < timeout_seconds * 10 && select_res == 0 && !IsStopped(); i++) {
+            FD_ZERO(&fdset);
+            FD_SET(sockFD, &fdset);
+            tv.tv_sec = 0;
+            tv.tv_usec = 100000;
+            select_res = ::select(static_cast<int>(sockFD + 1), NULL, &fdset, NULL, &tv);
+        }
 #ifdef _WIN32
         if (select_res == 0) {
             return false;
@@ -602,8 +642,9 @@ bool Client::Read(SocketHolder sockFD, void* buffer, size_t size,
     while (read_bytes != size) {
         int new_read =
             ::recv(sockFD, (char*)((uintptr_t)buffer + read_bytes), (int)(size - read_bytes), 0);
-        if (new_read < 0) {
-            if (GET_ERRNO == ERRNO(EWOULDBLOCK) &&
+        // Claudhar: 0 means that the server closed the connection; it was tried again for ever
+        if (new_read <= 0) {
+            if (new_read < 0 && GET_ERRNO == ERRNO(EWOULDBLOCK) && !(cancelled && !stopped) &&
                 (timeout == std::chrono::nanoseconds(0) ||
                  std::chrono::steady_clock::now() - before < timeout)) {
                 std::this_thread::sleep_for(100us);
@@ -612,7 +653,10 @@ bool Client::Read(SocketHolder sockFD, void* buffer, size_t size,
             read_bytes = 0;
             break;
         }
-        if (report_traffic_callback && new_read) {
+        if (sockFD != main_socket) {
+            last_response_data = std::chrono::steady_clock::now(); // Claudhar: see Send
+        }
+        if (report_traffic_callback) {
             report_traffic_callback(new_read);
         }
         read_bytes += new_read;
@@ -628,7 +672,7 @@ bool Client::Write(SocketHolder sockFD, const void* buffer, size_t size,
         int new_written = ::send(sockFD, (const char*)((uintptr_t)buffer + write_bytes),
                                  (int)(size - write_bytes), 0);
         if (new_written < 0) {
-            if (GET_ERRNO == ERRNO(EWOULDBLOCK) &&
+            if (GET_ERRNO == ERRNO(EWOULDBLOCK) && !(cancelled && !stopped) && // Claudhar
                 (timeout == std::chrono::nanoseconds(0) ||
                  std::chrono::steady_clock::now() - before < timeout)) {
                 std::this_thread::sleep_for(100us);
@@ -687,7 +731,8 @@ std::optional<ArticBaseCommon::DataPacket> Client::SendRequestPacket(
     return resp;
 }
 
-std::optional<std::string> Client::SendSimpleRequest(const std::string& method) {
+std::optional<std::string> Client::SendSimpleRequest(const std::string& method,
+                                                     const std::chrono::nanoseconds& read_timeout) {
     ArticBaseCommon::RequestPacket req{};
     req.requestID = GetNextRequestID();
     const std::string final_method = "$" + method;
@@ -695,7 +740,7 @@ std::optional<std::string> Client::SendSimpleRequest(const std::string& method) 
         return std::nullopt;
     }
     std::memcpy(req.method.data(), final_method.data(), final_method.size());
-    auto resp = SendRequestPacket(req, true, {}, std::chrono::seconds(10));
+    auto resp = SendRequestPacket(req, true, {}, read_timeout);
     if (!resp.has_value() || resp->requestID != req.requestID) {
         return std::nullopt;
     }
@@ -736,7 +781,7 @@ void Client::Handler::RunLoop() {
     servaddr.sin_addr.s_addr = static_cast<decltype(servaddr.sin_addr.s_addr)>(addr);
     servaddr.sin_port = htons(port);
 
-    if (!ConnectWithTimeout(handler_socket, &servaddr, sizeof(servaddr), 10)) {
+    if (!client.ConnectWithTimeout(handler_socket, &servaddr, sizeof(servaddr), 10)) {
         closesocket(handler_socket);
         LOG_ERROR(Network, "Failed to connect");
         client.SignalCommunicationError();
@@ -790,6 +835,9 @@ void Client::Handler::RunLoop() {
                     static_cast<size_t>(dataPacket.resp.bufferSize);
                 if (!client.Read(handler_socket, pending_response->response.resp_data_buffer,
                                  dataPacket.resp.bufferSize)) {
+                    // Claudhar: half an answer passed for a good one
+                    pending_response->response.articResult =
+                        ArticBaseCommon::ResponseMethod::ArticResult::METHOD_ERROR;
                     signal_error();
                 }
             }

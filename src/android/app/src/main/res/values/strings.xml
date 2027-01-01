@@ -456,9 +456,16 @@
     <string name="claudhar_home_menu_files_missing">The 3DS HOME Menu needs its system files, which come from your own 3DS. Set them up under Options, System Files. Until then Claudhar opens this games list.</string>
     <string name="claudhar_home_menu_files_reminder">The 3DS HOME Menu needs files from your own 3DS.</string>
     <string name="claudhar_setup_files_description">Opening the 3DS HOME Menu needs files from your own 3DS, copied once with Artic Setup Tool. Games also work without it.</string>
-    <string name="claudhar_setup_files_steps"><![CDATA[These files belong to your 3DS, so they can\'t be part of this download.<br/><br/>1. On a 3DS with custom firmware (Luma3DS), on the same Wi-Fi as this device, open <a href="https://github.com/azahar-emu/ArticSetupTool">Artic Setup Tool</a>. It shows an address.<br/>2. On the next page, press Connect to Artic Setup Tool, enter that address and choose Old 3DS Setup.<br/>3. When it is finished, do the same with New 3DS Setup.<br/>4. Go back to this setup.<br/><br/>The picture can stand still for a while after the two connect. Leave both devices on.]]></string>
+    <string name="claudhar_setup_files_steps"><![CDATA[These files belong to your 3DS, so they can\'t be part of this download.<br/><br/>1. On a 3DS with custom firmware (Luma3DS), on the same Wi-Fi as this device, open <a href="https://github.com/azahar-emu/ArticSetupTool">Artic Setup Tool</a>. It shows an address.<br/>2. On the next page, press Connect to Artic Setup Tool, enter that address and choose Old 3DS Setup.<br/>3. When it is finished, do the same with New 3DS Setup.<br/>4. Go back to this setup.<br/><br/>Connecting and loading can take a few minutes. Leave both devices on.]]></string>
     <string name="claudhar_setup_files_start">Set Up</string>
     <string name="claudhar_setup_files_later">Later</string>
+    <string name="claudhar_artic_connecting">Connecting to your 3DS…</string>
+    <string name="claudhar_artic_system_data">Reading system data from your 3DS…</string>
+    <string name="claudhar_artic_program">Loading the program from your 3DS…</string>
+    <string name="claudhar_artic_not_reached">Your 3DS could not be reached. Check that the Artic program is open on it, that the address is the one it shows and that both devices are on the same Wi-Fi. Then try again.</string>
+    <string name="claudhar_artic_lost">Your 3DS stopped answering. Close the Artic program on it, open it again and try once more.</string>
+    <string name="claudhar_artic_incompatible">The version of the Artic program on your 3DS does not fit this version of Claudhar. Check both for updates.</string>
+    <string name="claudhar_artic_refused">Your 3DS could not go on. Its screen may say why.</string>
     <string name="claudhar_home_menu_game_missing">This game\'s file could not be opened.</string>
     <string name="claudhar_home_menu_return">Return to the HOME Menu?</string>
     <string name="claudhar_default_apps">Default Apps</string>

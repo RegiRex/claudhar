@@ -1,4 +1,5 @@
 add_executable(tests
+    claudhar/artic_client.cpp
     claudhar/bottom_spread.cpp
     claudhar/home_menu_session.cpp
     claudhar/launcher_layout.cpp

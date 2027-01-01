@@ -211,6 +211,11 @@ online services (`Config::ApplyOnlineModules`).
 Since 0.3.3 first-time setup has a page that sends the user to Artic Setup Tool for the menu's
 files, passed over where they are there already (`HomeMenu.areFilesComplete`).
 
+Since 0.3.4 a program on a 3DS is fetched before the display surfaces are taken
+(`Apploader_Artic::Prefetch`), with each step and a Cancel button on the loading card. A request
+without a byte of answer for 60 seconds ends the connection; it was waited for without an end. The
+log has the time of each step, to see what the Retroid Pocket Duo's minute went into.
+
 ## Goals set by the owner
 
 - Android first. The desktop (Qt) build should keep working and get the same settings;

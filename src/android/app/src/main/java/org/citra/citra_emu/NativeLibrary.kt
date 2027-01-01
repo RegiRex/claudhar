@@ -32,6 +32,7 @@ import java.lang.ref.WeakReference
 import java.util.Date
 import org.citra.citra_emu.activities.EmulationActivity
 import org.citra.citra_emu.model.Game
+import org.citra.citra_emu.utils.ArticLoad
 import org.citra.citra_emu.utils.BuildUtil
 import org.citra.citra_emu.utils.FileUtil
 import org.citra.citra_emu.utils.GraphicsUtil
@@ -257,6 +258,17 @@ object NativeLibrary {
      * Stops emulation.
      */
     external fun stopEmulation()
+
+    /** Claudhar: gives up the loading of a program from a 3DS, see [onArticLoad]. */
+    external fun cancelArticLoad()
+
+    /**
+     * Claudhar: a step of the loading of a program from a 3DS (ArticLoad). Called by the core on
+     * the emulation thread.
+     */
+    @Keep
+    @JvmStatic
+    fun onArticLoad(stage: Int, done: Int, total: Int) = ArticLoad.update(stage, done, total)
 
     /**
      * Returns true if emulation is running (or is paused).
@@ -683,7 +695,7 @@ object NativeLibrary {
 
                 CoreError.ErrorArticDisconnected -> {
                     title = getString(R.string.artic_base)
-                    message = getString(R.string.artic_server_comm_error)
+                    message = ArticLoad.failure(requireContext()) // Claudhar: by how far it came
                 }
 
                 CoreError.ErrorN3DSApplication -> {

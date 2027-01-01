@@ -57,6 +57,7 @@
 #include "core/hle/service/fs/archive.h"
 #include "core/hle/service/nfc/nfc.h"
 #include "core/hw/unique_data.h"
+#include "core/loader/artic.h"
 #include "core/loader/loader.h"
 #include "core/savestate.h"
 #include "core/system_titles.h"
@@ -262,6 +263,55 @@ static void WaitForEmulationSurfaces(std::unique_lock<std::recursive_mutex>& sur
     surface_cv.wait(surface_lock, [] { return s_surface != nullptr; });
 }
 
+// Claudhar: the connection to a 3DS that is being loaded from, for CancelArticLoad. cancelled stays
+// set until the next load.
+static struct {
+    std::mutex mutex;
+    std::shared_ptr<Network::ArticBase::Client> client;
+    std::atomic<bool> cancelled;
+} artic_load;
+
+/// Claudhar: gives up the loading from a 3DS, if there is any. Waits for nothing. UI thread.
+static void CancelArticLoad() {
+    {
+        std::scoped_lock lock(artic_load.mutex);
+        if (!artic_load.client) {
+            return;
+        }
+        artic_load.cancelled = true;
+        artic_load.client->Cancel();
+    }
+    surface_cv.notify_all(); // See PrefetchArtic
+}
+
+/// Claudhar: fetches a program from a 3DS before the surfaces are taken, and tells the app each
+/// step (NativeLibrary.onArticLoad). Done with the surfaces held, as all other loading is, every
+/// callback of the user interface waited for the 3DS, until the system called the app frozen.
+/// Returns false if it failed or was cancelled. Emulation thread.
+static bool PrefetchArtic(Loader::Apploader_Artic& loader) {
+    {
+        std::scoped_lock lock(artic_load.mutex);
+        artic_load.cancelled = false;
+        artic_load.client = loader.GetClient();
+    }
+    JNIEnv* env = IDCache::GetEnvForThread();
+    const jclass library = IDCache::GetNativeLibraryClass();
+    const jmethodID on_artic_load = env->GetStaticMethodID(library, "onArticLoad", "(III)V");
+    const bool loaded = loader.Prefetch([&](auto stage, int done, int total) {
+        env->CallStaticVoidMethod(library, on_artic_load, static_cast<jint>(stage), done, total);
+    });
+    if (loaded) {
+        // The app may be in the background by now, without a surface, or even closed
+        std::unique_lock<std::recursive_mutex> surface_lock(surface_mutex);
+        while (!s_surface && !artic_load.cancelled) {
+            surface_cv.wait_for(surface_lock, std::chrono::milliseconds(200));
+        }
+    }
+    std::scoped_lock lock(artic_load.mutex);
+    artic_load.client.reset();
+    return loaded && !artic_load.cancelled;
+}
+
 static Core::System::ResultStatus RunCitra(const std::string& filepath) {
     Common::Checked::SetRole(Common::Checked::Role::Emulation);
     // Citra core only supports a single running instance
@@ -280,6 +330,18 @@ static Core::System::ResultStatus RunCitra(const std::string& filepath) {
 
     if (!inserted_cartridge.empty()) {
         system.InsertCartridge(inserted_cartridge);
+    }
+
+    // Claudhar: what a 3DS sends comes first, without the surfaces (see PrefetchArtic)
+    std::unique_ptr<Loader::AppLoader> artic_loader;
+    if (filepath.starts_with("artic")) {
+        artic_loader = Loader::GetLoader(filepath);
+        auto* const artic = dynamic_cast<Loader::Apploader_Artic*>(artic_loader.get());
+        if (artic && !PrefetchArtic(*artic)) {
+            // (A cancelled one ends like a program that was closed: back to where it was started)
+            return artic_load.cancelled ? Core::System::ResultStatus::ShutdownRequested
+                                        : Core::System::ResultStatus::ErrorArticDisconnected;
+        }
     }
 
     // Acquired for the whole window/renderer construction below (and released again once
@@ -320,7 +382,7 @@ static Core::System::ResultStatus RunCitra(const std::string& filepath) {
     // Load game-specific settings overlay if available
     u64 program_id{};
     FileUtil::SetCurrentRomPath(filepath);
-    auto app_loader = Loader::GetLoader(filepath);
+    auto app_loader = artic_loader ? std::move(artic_loader) : Loader::GetLoader(filepath);
     if (app_loader) {
         app_loader->ReadProgramId(program_id);
         system.RegisterAppLoaderEarly(app_loader);
@@ -1235,6 +1297,7 @@ void Java_org_citra_citra_1emu_NativeLibrary_pauseEmulation([[maybe_unused]] JNI
 
 void Java_org_citra_citra_1emu_NativeLibrary_stopEmulation([[maybe_unused]] JNIEnv* env,
                                                            [[maybe_unused]] jobject obj) {
+    CancelArticLoad(); // Claudhar: nothing runs yet while a 3DS is loaded from
     if (stop_run.exchange(true)) {
         // stop_run was already true
         return;
@@ -1247,6 +1310,12 @@ void Java_org_citra_citra_1emu_NativeLibrary_stopEmulation([[maybe_unused]] JNIE
         secondary_window->StopPresenting();
     }
     running_cv.notify_all();
+}
+
+// Claudhar: the Cancel button while a program is loaded from a 3DS. UI thread.
+void Java_org_citra_citra_1emu_NativeLibrary_cancelArticLoad([[maybe_unused]] JNIEnv* env,
+                                                             [[maybe_unused]] jobject obj) {
+    CancelArticLoad();
 }
 
 jboolean Java_org_citra_citra_1emu_NativeLibrary_isRunning([[maybe_unused]] JNIEnv* env,
