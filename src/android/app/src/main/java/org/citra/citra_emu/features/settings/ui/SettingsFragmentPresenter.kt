@@ -495,7 +495,7 @@ class SettingsFragmentPresenter(
                 R.string.claudhar_console_settings_description,
                 true,
                 0,
-                { HomeMenu.openConsoleSettings(settingsActivity) }
+                { HomeMenu.openAccountSettings(settingsActivity) }
             )
         )
     }

@@ -6,6 +6,7 @@ add_executable(tests
     claudhar/launcher_layout.cpp
     claudhar/menu_names.cpp
     claudhar/news_view.cpp
+    claudhar/nimbus_check.cpp
     claudhar/play_history.cpp
     claudhar/recompiler_room.cpp
     common/bit_field.cpp

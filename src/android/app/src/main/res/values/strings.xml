@@ -445,7 +445,13 @@
     <string name="claudhar_home_menu_online">HOME Menu Online Features</string>
     <string name="claudhar_home_menu_online_description">Runs the HOME Menu, Nimbus and the 3DS\'s own System Settings with your 3DS\'s system modules for online services, which Miiverse needs. Turn it off if the menu does not start. Takes effect the next time they start.</string>
     <string name="claudhar_console_settings">Nintendo Network ID Settings</string>
-    <string name="claudhar_console_settings_description">Opens the 3DS\'s own System Settings, where a Pretendo Network ID is linked under Nintendo Network ID Settings. Switch to Pretendo in Nimbus first.</string>
+    <string name="claudhar_console_settings_description">Opens the 3DS\'s own System Settings, where a Pretendo Network ID is linked under Nintendo Network ID Settings. Checks first that Nimbus has switched your 3DS to Pretendo.</string>
+    <string name="claudhar_nimbus_first">Switch to Pretendo first</string>
+    <string name="claudhar_nimbus_missing">Nintendo\'s own account service has closed, so an account is made with Pretendo Network, a fan-made service. Your 3DS has to be switched to it first, with Nimbus.\n\n1. Install Nimbus.\n2. Open it, choose Pretendo and let it restart.\n3. Open Nintendo Network ID Settings here again.</string>
+    <string name="claudhar_nimbus_not_switched">Your 3DS is not switched to Pretendo Network yet, and an account cannot be linked without it.\n\n1. Open Nimbus, choose Pretendo and let it restart.\n2. Open Nintendo Network ID Settings here again.\n\n\"Failed to apply Azahar configuration: 0\" is fine: Nimbus shows it even when it worked. Another number means that it failed.</string>
+    <string name="claudhar_nimbus_half_done">Nimbus shows Pretendo as chosen, but the switch was not finished, and linking an account would fail. To do it again:\n\n1. Open Nimbus, choose Nintendo and let it restart.\n2. Open Nimbus again, choose Pretendo and let it restart.\n3. Open Nintendo Network ID Settings here again.\n\n\"Failed to apply Azahar configuration: 0\" is fine: Nimbus shows it even when it worked. Another number means that it failed.</string>
+    <string name="claudhar_nimbus_open">Open Nimbus</string>
+    <string name="claudhar_nimbus_anyway">Go on anyway</string>
     <string name="claudhar_console_settings_in_game">Close the game first, then open this again.</string>
     <string name="claudhar_console_settings_missing">The 3DS\'s System Settings are not among your system files. Set them up under Options, System Files.</string>
     <string name="claudhar_miiverse">Miiverse needs Nimbus</string>

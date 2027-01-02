@@ -22,6 +22,7 @@
 #include "audio_core/dsp_interface.h"
 #include "claudhar/home_menu/home_menu_session.h" // Claudhar
 #include "claudhar/home_menu/launcher_layout.h"   // Claudhar
+#include "claudhar/home_menu/nimbus_check.h"      // Claudhar
 #include "common/arch.h"
 #include "common/checked.h"
 
@@ -861,6 +862,22 @@ jstring Java_org_citra_citra_1emu_NativeLibrary_getSystemSettingsPath(JNIEnv* en
     const std::string path = Service::AM::GetTitleContentPath(
         Service::FS::MediaType::NAND, 0x00040010'00000000 | titles.at(region));
     return ToJString(env, FileUtil::Exists(path) ? path : "");
+}
+
+// Claudhar: Nimbus's file on the emulated SD card, empty if it is not installed
+jstring Java_org_citra_citra_1emu_NativeLibrary_getNimbusPath(JNIEnv* env,
+                                                              [[maybe_unused]] jobject obj,
+                                                              jlong title_id) {
+    const std::string path =
+        Service::AM::GetTitleContentPath(Service::FS::MediaType::SDMC, static_cast<u64>(title_id));
+    return ToJString(env, FileUtil::Exists(path) ? path : "");
+}
+
+// Claudhar: how far Nimbus moved the console to Pretendo, a Claudhar::HomeMenu::NimbusState. Called
+// on an IO thread of the app.
+jint Java_org_citra_citra_1emu_NativeLibrary_getNimbusState([[maybe_unused]] JNIEnv* env,
+                                                            [[maybe_unused]] jobject obj) {
+    return static_cast<jint>(Claudhar::HomeMenu::CheckNimbus());
 }
 
 // Claudhar: the slot of the state saved when HOME is pressed, past those the user can pick.

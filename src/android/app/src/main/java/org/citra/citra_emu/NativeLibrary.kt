@@ -380,6 +380,12 @@ object NativeLibrary {
     /** Claudhar: the file of the 3DS's own System Settings in [region], or empty. */
     external fun getSystemSettingsPath(region: Int): String
 
+    /** Claudhar: the installed file of Nimbus, whose title is [titleId], or empty. */
+    external fun getNimbusPath(titleId: Long): String
+
+    /** Claudhar: the console's move to Pretendo, see HomeMenu.openAccountSettings. IO thread. */
+    external fun getNimbusState(): Int
+
     external fun getSystemTitleIds(systemType: Int, region: Int): LongArray
 
     external fun areSystemTitlesInstalled(): BooleanArray

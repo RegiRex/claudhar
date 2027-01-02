@@ -11,6 +11,8 @@ add_library(citra_core STATIC EXCLUDE_FROM_ALL
     ../claudhar/home_menu/menu_romfs.cpp
     ../claudhar/home_menu/menu_romfs.h
     ../claudhar/home_menu/news_view.h
+    ../claudhar/home_menu/nimbus_check.cpp
+    ../claudhar/home_menu/nimbus_check.h
     ../claudhar/play_history/play_history.cpp
     ../claudhar/play_history/play_history.h
     ../claudhar/recompiler_room/recompiler_room.cpp

@@ -9,8 +9,14 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.widget.Toast
+import androidx.appcompat.app.AppCompatActivity
+import androidx.lifecycle.lifecycleScope
 import androidx.preference.PreferenceManager
+import com.google.android.material.dialog.MaterialAlertDialogBuilder
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import org.citra.citra_emu.CitraApplication
 import org.citra.citra_emu.NativeLibrary
@@ -121,6 +127,12 @@ object HomeMenu {
         0x400, 0x500, 0xE00, 0x20000D00, 0x100, 0xB00, 0x20000300, 0x900, 0xD00, 0x300
     )
     private const val PREF_FILES_NOTICE = "ClaudharHomeMenuFilesNotice"
+
+    private const val NIMBUS = 0x000400000D40D200L
+
+    // Of Claudhar::HomeMenu::NimbusState
+    private const val NIMBUS_FINISHED = 0
+    private const val NIMBUS_HALF_DONE = 2
 
     // The kinds of title the menu lists as games: applications and demos
     private const val TITLE_HIGH_APPLICATION = 0x00040000L
@@ -250,13 +262,75 @@ object HomeMenu {
         (0 until REGIONS).any { NativeLibrary.getSystemSettingsPath(it) == path }
 
     /**
+     * Opens the page where a Nintendo Network ID is linked ([openConsoleSettings]) once Nimbus has
+     * moved the console to Pretendo in full, as an account made before that fails to link. What
+     * is missing is told first, with a way to Nimbus; the user may still go on. UI thread.
+     */
+    fun openAccountSettings(activity: AppCompatActivity) {
+        if (isGameInTheWay()) {
+            openConsoleSettings(activity) // Says so
+            return
+        }
+        activity.lifecycleScope.launch {
+            val (nimbus, state) = withContext(Dispatchers.IO) {
+                val path = NativeLibrary.getNimbusPath(NIMBUS)
+                val game = if (path.isEmpty()) null else findGame(NIMBUS, path)
+                Pair(game, NativeLibrary.getNimbusState())
+            }
+            if (state == NIMBUS_FINISHED) {
+                openConsoleSettings(activity)
+                return@launch
+            }
+            val message = when {
+                nimbus == null -> R.string.claudhar_nimbus_missing
+                state == NIMBUS_HALF_DONE -> R.string.claudhar_nimbus_half_done
+                else -> R.string.claudhar_nimbus_not_switched
+            }
+            val dialog = MaterialAlertDialogBuilder(activity)
+                .setTitle(R.string.claudhar_nimbus_first)
+                .setMessage(message)
+                .setNegativeButton(android.R.string.cancel, null)
+                .setNeutralButton(R.string.claudhar_nimbus_anyway) { _, _ ->
+                    openConsoleSettings(activity)
+                }
+            if (nimbus == null) {
+                dialog.setPositiveButton(R.string.claudhar_miiverse_install) { _, _ ->
+                    // (Asks again once it is there, now with the way to open it)
+                    Homebrew.choose(activity) { openAccountSettings(activity) }
+                }
+            } else {
+                dialog.setPositiveButton(R.string.claudhar_nimbus_open) { _, _ ->
+                    startFromMenu(activity, nimbus)
+                }
+            }
+            dialog.show()
+        }
+    }
+
+    /** Whether a game runs or is paused, which starting another program would end. UI thread. */
+    private fun isGameInTheWay(): Boolean =
+        beside == Beside.GAME_PAUSED || (NativeLibrary.isRunning() && !isRunning)
+
+    /** Starts [program] in place of [activity] and the menu, to which it returns. UI thread. */
+    private fun startFromMenu(activity: Activity, program: Game) {
+        // The menu behind this page must not start anew for it (onHomeMenuPageLeft)
+        openPage = null
+        activity.startActivity(
+            launchIntent(activity, program)
+                .putExtra(EXTRA_FROM_MENU, true)
+                .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+        )
+        activity.finish()
+    }
+
+    /**
      * Starts the 3DS's own System Settings, which the menu's button for them does not: a Nintendo
      * Network ID, which Pretendo's take the place of, is linked there. They end in the menu.
      * [activity] is closed. Tells the user where a game is in the way or the program is
      * missing. UI thread.
      */
     fun openConsoleSettings(activity: Activity) {
-        val inGame = beside == Beside.GAME_PAUSED || (NativeLibrary.isRunning() && !isRunning)
+        val inGame = isGameInTheWay()
         val program = systemProgram(
             systemPath { NativeLibrary.getSystemSettingsPath(it) },
             activity.getString(R.string.claudhar_console_settings)
@@ -270,14 +344,7 @@ object HomeMenu {
             Toast.makeText(activity, message, Toast.LENGTH_LONG).show()
             return
         }
-        // The menu behind this page must not start anew for it (onHomeMenuPageLeft)
-        openPage = null
-        activity.startActivity(
-            launchIntent(activity, program)
-                .putExtra(EXTRA_FROM_MENU, true)
-                .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
-        )
-        activity.finish()
+        startFromMenu(activity, program)
     }
 
     /** Whether [path] is the menu of any region. */

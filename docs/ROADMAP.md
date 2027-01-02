@@ -226,6 +226,10 @@ online modules while a Pretendo Network ID was created.
 Since 0.3.7 3DS programs are told this device's battery (`BatteryWatcher`, `battery_level.h`), at
 steps the owner chose; on Android it was always full and charging.
 
+Since 0.3.8 Nintendo Network ID Settings open only after a look at whether Nimbus has moved the
+console to Pretendo in full (`nimbus_check.h`), as a switch that stopped half-way shows as done in
+Nimbus. What is missing is told, with a way to Nimbus.
+
 ## Goals set by the owner
 
 - Android first. The desktop (Qt) build should keep working and get the same settings;
