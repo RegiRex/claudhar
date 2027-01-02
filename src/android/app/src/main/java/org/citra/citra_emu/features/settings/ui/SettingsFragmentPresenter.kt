@@ -321,10 +321,14 @@ class SettingsFragmentPresenter(
                 false,
                 0,
                 {
+                    val changed = {
+                        HomeMenu.noteNextStart(if (isPerApp) gameId else null)
+                        loadSettingsList()
+                    }
                     if (isPerApp) {
-                        GameDrivers.showPicker(settingsActivity, gameId) { loadSettingsList() }
+                        GameDrivers.showPicker(settingsActivity, gameId, changed)
                     } else {
-                        GameDrivers.showGlobalPicker(settingsActivity) { loadSettingsList() }
+                        GameDrivers.showGlobalPicker(settingsActivity, changed)
                     }
                 },
                 { GameDrivers.label(settingsActivity, if (isPerApp) gameId else null) }

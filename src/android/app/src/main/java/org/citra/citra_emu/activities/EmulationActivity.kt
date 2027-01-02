@@ -443,6 +443,11 @@ class EmulationActivity : AppCompatActivity() {
             }
         )
         when (page) {
+            HomeMenu.Page.GAME_PAUSED -> TurboHelper.onGamePaused()
+            HomeMenu.Page.GAME_RESUMED -> TurboHelper.onGameResumed()
+            else -> {} // Turbo is off by now, or the game never left
+        }
+        when (page) {
             HomeMenu.Page.GAME_KEPT -> {
                 homePressedAt = 0L
                 showToast(getString(R.string.claudhar_home_menu_kept))

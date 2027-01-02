@@ -20,13 +20,16 @@ private:
     std::unique_ptr<INIReader> per_game_config;
     std::string per_game_config_loc;
     bool for_home_menu{}; ///< Claudhar: these are the settings of the 3DS HOME Menu
+    bool while_running{}; ///< Claudhar: see the constructor
     inline static std::map<std::string, std::string> default_android_values;
 
     bool LoadINI(const std::string& default_contents = "", bool retry = true);
     void ReadValues();
 
 public:
-    Config(u64 title_id = 0L);
+    /// Claudhar: `while_running` is for settings changed while a program runs: those it takes only
+    /// at its start stay as they are in the core, and are read at the next start.
+    Config(u64 title_id = 0L, bool while_running = false);
     ~Config();
     static void AddDefaultSettingValue(const std::string& key, const std::string& value);
     void Reload();

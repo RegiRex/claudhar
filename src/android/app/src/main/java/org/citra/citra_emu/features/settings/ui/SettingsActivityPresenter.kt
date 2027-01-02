@@ -10,13 +10,17 @@ import android.os.Bundle
 import androidx.documentfile.provider.DocumentFile
 import org.citra.citra_emu.CitraApplication
 import org.citra.citra_emu.NativeLibrary
+import org.citra.citra_emu.features.settings.model.AbstractSetting
 import org.citra.citra_emu.features.settings.model.BooleanSetting
 import org.citra.citra_emu.features.settings.model.CitraSettings
+import org.citra.citra_emu.features.settings.model.IntSetting
 import org.citra.citra_emu.features.settings.model.SettingsViewModel
+import org.citra.citra_emu.features.settings.model.StringSetting
 import org.citra.citra_emu.features.settings.utils.SettingsFile
 import org.citra.citra_emu.utils.BundledMods
 import org.citra.citra_emu.utils.DirectoryInitialization
 import org.citra.citra_emu.utils.FileUtil
+import org.citra.citra_emu.utils.HomeMenu
 import org.citra.citra_emu.utils.Log
 import org.citra.citra_emu.utils.PermissionsHandler
 import org.citra.citra_emu.utils.SystemSaveGame
@@ -130,10 +134,37 @@ class SettingsActivityPresenter(
             } else {
                 SettingsFile.saveGlobalFile(editingSettings, activityView)
             }
+            if (changesWaitForStart()) {
+                HomeMenu.noteNextStart(editingSettings.gameId)
+            }
             // merge the edited settings back into the active settings
             CitraSettings.activeSettings.mergeSettings(editingSettings)
             NativeLibrary.reloadSettings()
             applyChangedSettings()
+        }
+    }
+
+    /**
+     * Claudhar: whether a setting was changed here that a running game does not take. Compared
+     * with the active settings, so before they are replaced. UI thread.
+     */
+    private fun changesWaitForStart(): Boolean {
+        val active = CitraSettings.activeSettings
+        val settings = listOf<List<AbstractSetting<*>>>(
+            BooleanSetting.entries,
+            IntSetting.entries,
+            StringSetting.entries
+        ).flatten()
+        return settings.any {
+            when {
+                it.isRuntimeEditable -> false
+
+                editingSettings.isPerApp() -> editingSettings.get(it) != active.get(it)
+
+                // (A value of the game's own hides the general one)
+                else -> !active.hasOverride(it) &&
+                    editingSettings.getGlobalOrDefault(it) != active.getGlobalOrDefault(it)
+            }
         }
     }
 

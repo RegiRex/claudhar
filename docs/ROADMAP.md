@@ -216,6 +216,13 @@ Since 0.3.4 a program on a 3DS is fetched before the display surfaces are taken
 without a byte of answer for 60 seconds ends the connection; it was waited for without an end. The
 log has the time of each step, to see what the Retroid Pocket Duo's minute went into.
 
+Since 0.3.6 the menu locks no setting: what a program takes only at its start is kept in the core
+while one runs (`Config`, `while_running`) and read at the next start. Turbo belongs to the game:
+it is off in the menu and comes back with Resume (`TurboHelper`). A 3DS program that jumps back to
+the one that opened it gets there, or to the menu (`PrepareToDoApplicationJump`). The recompilers
+give their address space back (`src/claudhar/recompiler_room`), which ran out with the console's
+online modules while a Pretendo Network ID was created.
+
 ## Goals set by the owner
 
 - Android first. The desktop (Qt) build should keep working and get the same settings;

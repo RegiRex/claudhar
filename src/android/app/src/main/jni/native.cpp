@@ -1458,7 +1458,8 @@ void Java_org_citra_citra_1emu_NativeLibrary_reloadSettings([[maybe_unused]] JNI
     if (system.IsPoweredOn()) {
         system.GetAppLoader().ReadProgramId(program_id);
     }
-    Config cfg(program_id);
+    // Claudhar: what a program takes only at its start is left as it is while one runs
+    Config cfg(program_id, system.IsPoweredOn());
     // Load game-specific settings overlay (if a game is running)
     {
         // Claudhar: the 3DS HOME Menu is open beside the game and keeps its own picture. Its own

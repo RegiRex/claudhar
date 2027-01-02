@@ -421,6 +421,7 @@ class EmulationFragment :
                 }
 
                 R.id.menu_settings -> {
+                    restartMenuAfterSettings() // Claudhar
                     SettingsActivity.launch(
                         requireContext(),
                         SettingsFile.FILE_NAME_CONFIG,
@@ -432,6 +433,7 @@ class EmulationFragment :
                 }
 
                 R.id.menu_application_settings -> {
+                    restartMenuAfterSettings() // Claudhar
                     val titleId = NativeLibrary.getRunningTitleId()
 
                     val gameId = String.format("%016X", titleId)
@@ -599,6 +601,17 @@ class EmulationFragment :
             { EmulationLifecycleUtil.closeGame() },
             HOME_MENU_SHUT_DOWN_MS
         )
+    }
+
+    /**
+     * Claudhar: the side menu opens the settings over the 3DS HOME Menu: it starts anew after
+     * them, as after its own System Settings, so that every change counts. A game paused behind
+     * it goes on. UI thread.
+     */
+    private fun restartMenuAfterSettings() {
+        if (HomeMenu.isRunning && HomeMenu.beside != HomeMenu.Beside.GAME_PAUSED) {
+            HomeMenu.openPage = HomeMenu.Page.SETTINGS
+        }
     }
 
     /** Claudhar: asks whether to close the game and go back to the 3DS HOME Menu. UI thread. */

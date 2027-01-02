@@ -156,7 +156,7 @@ class GamepadEventHandler(
     fun handleHotkeyRelease(bindedButton: Int): Boolean {
         Log.debug("Handling hotkey button release: " + bindedButton)
         if (bindedButton == Hotkey.TURBO_HOLD.button) {
-            TurboHelper.setTurboEnabled(false, false)
+            TurboHelper.holdTurbo(false)
         }
         return true
     }
@@ -175,7 +175,8 @@ class GamepadEventHandler(
 
             Hotkey.TURBO_TOGGLE.button -> TurboHelper.toggleTurbo(true)
 
-            Hotkey.TURBO_HOLD.button -> TurboHelper.setTurboEnabled(true, false)
+            // Claudhar: once, as a button still down in the 3DS HOME Menu is not for the menu
+            Hotkey.TURBO_HOLD.button -> if (firstPress) TurboHelper.holdTurbo(true)
 
             Hotkey.QUICKSAVE.button -> {
                 NativeLibrary.saveState(NativeLibrary.QUICKSAVE_SLOT)

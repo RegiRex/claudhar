@@ -1,6 +1,7 @@
 // Copyright 2023-2026 Citra Emulator Project / Azahar Emulator Project
 // Licensed under GPLv3 or any later version
 // Refer to the LICENSE.txt file included.
+// Modified by the Claudhar Project in 2026; changes are marked "Claudhar:".
 
 package org.citra.citra_emu.features.settings.model.view
 
@@ -8,6 +9,7 @@ import androidx.annotation.StringRes
 import org.citra.citra_emu.R
 import org.citra.citra_emu.activities.EmulationActivity
 import org.citra.citra_emu.features.settings.model.AbstractSetting
+import org.citra.citra_emu.utils.HomeMenu
 
 /**
  * ViewModel abstraction for an Item in the RecyclerView powering SettingsFragments.
@@ -25,7 +27,7 @@ abstract class SettingsItem(
 
     open val isEditable: Boolean
         get() {
-            if (!EmulationActivity.isRunning()) return true
+            if (!isLockedByGame) return true
             return setting?.isRuntimeEditable ?: false
         }
 
@@ -40,6 +42,15 @@ abstract class SettingsItem(
         }
 
     companion object {
+        /**
+         * Claudhar: whether a game in use locks the settings it cannot take while it runs. The
+         * 3DS HOME Menu is no such game, alone or beside one it paused: the core keeps what it
+         * started with (Config, `while_running`) and takes the change at its next start. Any
+         * thread.
+         */
+        val isLockedByGame: Boolean
+            get() = EmulationActivity.isRunning() && !HomeMenu.isRunning
+
         const val TYPE_HEADER = 0
         const val TYPE_SWITCH = 1
         const val TYPE_SINGLE_CHOICE = 2

@@ -42,6 +42,9 @@ object GpuDriverHelper {
     val BUILT_IN_DRIVER: Uri = Uri.parse("driver:built-in")
 
     private var isBuiltInDriverUsed = false
+
+    /** Claudhar: the built-in driver was chosen while a program ran, and is tried at the next. */
+    private var isBuiltInDriverDue = false
     private var fileRedirectionPath: String? = null
     var driverInstallationPath: String? = null
     private var hookLibPath: String? = null
@@ -156,10 +159,19 @@ object GpuDriverHelper {
     }
 
     /** Claudhar: loads the driver used for every game without its own; see [loadDriver]. */
-    fun loadGlobalDriver(waitForGame: Boolean = false): Int = if (isBuiltInDriverUsed) {
-        loadDriver(hookLibPath, builtInDriverData!!.libraryName, waitForGame = waitForGame)
-    } else {
-        loadDriver(driverInstallationPath, customDriverData.libraryName, waitForGame = waitForGame)
+    fun loadGlobalDriver(waitForGame: Boolean = false): Int {
+        if (isBuiltInDriverDue) {
+            isBuiltInDriverUsed = initializeBuiltInDriver(waitForGame)
+        }
+        return if (isBuiltInDriverUsed) {
+            loadDriver(hookLibPath, builtInDriverData!!.libraryName, waitForGame = waitForGame)
+        } else {
+            loadDriver(
+                driverInstallationPath,
+                customDriverData.libraryName,
+                waitForGame = waitForGame
+            )
+        }
     }
 
     /** Claudhar: the folder of the app's native libraries, where the app's own driver is. */
@@ -170,8 +182,13 @@ object GpuDriverHelper {
      * has to show that it works once per build of the app and of the system, and the outcome is
      * kept: a trial that is still noted as running when the app starts is one the app did not
      * survive.
+     *
+     * Claudhar: chosen in the settings over the 3DS HOME Menu, it cannot be loaded, as a program
+     * runs. That is no failure: it is used, and has its trial when the next program starts
+     * ([loadGlobalDriver]), where [waitForGame] waits for the one that ends.
      */
-    private fun initializeBuiltInDriver(): Boolean {
+    private fun initializeBuiltInDriver(waitForGame: Boolean = false): Boolean {
+        isBuiltInDriverDue = false
         val driver = builtInDriverData ?: return false
         if (customDriverData.name != null ||
             File(driverInstallationPath + SYSTEM_DRIVER_FILENAME).exists()
@@ -201,7 +218,20 @@ object GpuDriverHelper {
         }
         // Claudhar: through loadDriver, which records what is loaded.
         val loaded =
-            loadDriver(hookLibPath, driver.libraryName, force = true, probe = !isProven)
+            loadDriver(
+                hookLibPath,
+                driver.libraryName,
+                force = true,
+                waitForGame = waitForGame,
+                probe = !isProven
+            )
+        if (loaded == 0) {
+            if (!isProven) {
+                trial.delete()
+            }
+            isBuiltInDriverDue = true
+            return true
+        }
         val works = loaded == 2
         if (!isProven) {
             trial.writeText((if (works) "works " else "fails ") + build)

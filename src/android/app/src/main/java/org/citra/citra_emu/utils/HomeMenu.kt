@@ -153,6 +153,24 @@ object HomeMenu {
         isRunning = now != Beside.NO
     }
 
+    /**
+     * Tells the user that what was changed in the settings counts from the next start of the game
+     * paused behind the menu. Silent without such a game, and for the settings of another game
+     * ([gameId]; null for the general ones). UI thread.
+     */
+    fun noteNextStart(gameId: String?) {
+        if (beside != Beside.GAME_PAUSED ||
+            (!gameId.isNullOrEmpty() && gameId != CitraSettings.activeSettings.gameId)
+        ) {
+            return
+        }
+        Toast.makeText(
+            CitraApplication.appContext,
+            R.string.claudhar_home_menu_next_start,
+            Toast.LENGTH_LONG
+        ).show()
+    }
+
     /** The settings page opened over the menu, over a turn of the screen too. UI thread. */
     var openPage: Page? = null
 

@@ -429,6 +429,7 @@
     <string name="claudhar_home_menu_pause_description">In a game started from the 3DS HOME Menu, the HOME button pauses the game and opens the menu beside it, as on a 3DS. Off, it closes the game and starts the menu.</string>
     <string name="claudhar_home_menu_auto_state">Save State on HOME</string>
     <string name="claudhar_home_menu_auto_state_description">Saves a state each time HOME pauses a game, in a slot of its own. If the game closes or crashes, its next start offers to go on from there. Your own save states are not touched.</string>
+    <string name="claudhar_home_menu_next_start">Saved. Some of these changes take effect the next time the paused game starts.</string>
     <string name="claudhar_home_menu_kept">This game can\'t be paused right now.</string>
     <string name="claudhar_home_menu_failed">The HOME Menu did not open beside the game, so it starts on its own.</string>
     <string name="claudhar_home_menu_picture">Screenshot saved to Pictures/Claudhar</string>

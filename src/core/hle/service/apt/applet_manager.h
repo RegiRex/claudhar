@@ -382,6 +382,11 @@ public:
         return arg;
     }
     void SetDeliverArg(boost::optional<DeliverArg> arg) {
+        // Claudhar: this is how the program that jumped here is known after the restart that
+        // stands in for the jump
+        if (arg && arg->source_program_id != NO_TITLE) {
+            jump_source_title_id = arg->source_program_id;
+        }
         deliver_arg = std::move(arg);
     }
 
@@ -477,7 +482,11 @@ private:
     /// APT::Initialize.
     boost::optional<MessageParameter> delayed_parameter;
 
+    static constexpr u64 NO_TITLE = ~0ULL;
     ApplicationJumpParameters app_jump_parameters{};
+    /// Claudhar: the program that jumped to the one running, which may jump back to it without
+    /// naming it. Not in save states: without it the jump ends in the HOME Menu.
+    u64 jump_source_title_id = NO_TITLE;
     boost::optional<ApplicationStartParameters> app_start_parameters{};
     boost::optional<DeliverArg> deliver_arg{};
     boost::optional<SysMenuArg> sys_menu_arg{};

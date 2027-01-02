@@ -1427,9 +1427,6 @@ Result AppletManager::PrepareToDoApplicationJump(u64 title_id, FS::MediaType med
     // for the Application slot is already in use. The way this is implemented in hardware is to
     // launch the Home Menu and tell it to launch our desired application.
 
-    ASSERT_MSG(flags != ApplicationJumpFlags::UseStoredParameters,
-               "Unimplemented application jump flags 1");
-
     // Save the title data to send it to the Home Menu when DoApplicationJump is called.
     auto application_slot_data = GetAppletSlot(AppletSlot::Application);
     app_jump_parameters.current_title_id = application_slot_data->title_id;
@@ -1446,6 +1443,22 @@ Result AppletManager::PrepareToDoApplicationJump(u64 title_id, FS::MediaType med
     if (flags == ApplicationJumpFlags::UseCurrentParameters) {
         app_jump_parameters.next_title_id = app_jump_parameters.current_title_id;
         app_jump_parameters.next_media_type = app_jump_parameters.current_media_type;
+    } else if (flags == ApplicationJumpFlags::UseStoredParameters) {
+        // Claudhar: back to the program that jumped here, which was not implemented and stopped
+        // the emulator. Without one, or if it is not installed (a game run from its file),
+        // DoApplicationJump closes this program, which ends in the HOME Menu.
+        u64 source = jump_source_title_id;
+        const auto source_media = Service::AM::GetTitleMediaType(source);
+        if (source != NO_TITLE &&
+            !FileUtil::Exists(AM::GetTitleContentPath(source_media, source))) {
+            source = NO_TITLE;
+        }
+        app_jump_parameters.next_title_id = source;
+        app_jump_parameters.next_media_type = source_media;
+        LOG_INFO(
+            Service_APT,
+            "Claudhar: title {:016X} jumps back to the one that opened it, {:016X}, as {:016X}",
+            app_jump_parameters.current_title_id, jump_source_title_id, source);
     } else {
         app_jump_parameters.next_title_id = ConvertTitleID(system, title_id);
         app_jump_parameters.next_media_type = media_type;
@@ -1464,6 +1477,14 @@ Result AppletManager::DoApplicationJump(const DeliverArg& arg) {
     // we launch the new application directly. In the real APT service, the Home Menu must be
     // running to do this, otherwise error 0xC8A0CFF0 is returned.
 
+    // Claudhar: no program to go back to, see PrepareToDoApplicationJump
+    if (app_jump_parameters.flags == ApplicationJumpFlags::UseStoredParameters &&
+        app_jump_parameters.next_title_id == NO_TITLE) {
+        app_jump_parameters.Invalidate();
+        application_close_target = AppletSlot::HomeMenu;
+        return CloseApplication(nullptr, {});
+    }
+
     auto application_slot_data = GetAppletSlot(AppletSlot::Application);
     auto title_id = application_slot_data->title_id;
     application_slot_data->Reset();
@@ -1473,6 +1494,7 @@ Result AppletManager::DoApplicationJump(const DeliverArg& arg) {
     if (app_jump_parameters.flags != ApplicationJumpFlags::UseCurrentParameters) {
         // The source program ID is not updated when using flags 0x2.
         deliver_arg->source_program_id = title_id;
+        jump_source_title_id = title_id; // Claudhar
     }
 
     if (GetAppletSlot(AppletSlot::HomeMenu)->registered) {
@@ -1538,6 +1560,9 @@ Result AppletManager::PrepareToStartApplication(u64 title_id, FS::MediaType medi
     }
 
     title_id = ConvertTitleID(system, title_id);
+    if (!app_jump_parameters.Valid()) {
+        jump_source_title_id = NO_TITLE; // Claudhar: started by the user, not by a jump
+    }
 
     // Claudhar: a program the frontend takes over is not loaded into the HOME Menu's session, so
     // neither its file nor the memory mode it needs matters here.

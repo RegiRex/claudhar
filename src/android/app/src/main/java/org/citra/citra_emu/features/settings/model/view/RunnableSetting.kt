@@ -1,11 +1,11 @@
 // Copyright 2023-2026 Citra Emulator Project / Azahar Emulator Project
 // Licensed under GPLv2 or any later version
 // Refer to the misc/licenses/gplv2.txt file included.
+// Modified by the Claudhar Project in 2026; changes are marked "Claudhar:".
 
 package org.citra.citra_emu.features.settings.model.view
 
 import androidx.annotation.DrawableRes
-import org.citra.citra_emu.activities.EmulationActivity
 
 class RunnableSetting(
     titleId: Int,
@@ -18,6 +18,7 @@ class RunnableSetting(
 ) : SettingsItem(null, titleId, descriptionId) {
     override val type = TYPE_RUNNABLE
 
+    // Claudhar: the 3DS HOME Menu does not lock it, see SettingsItem
     override val isEditable: Boolean
-        get() = if (EmulationActivity.isRunning()) isRuntimeRunnable else true
+        get() = isRuntimeRunnable || !isLockedByGame
 }

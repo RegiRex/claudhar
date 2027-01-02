@@ -31,7 +31,7 @@
 #include "jni/default_ini.h"
 #include "jni/input_manager.h"
 
-Config::Config(u64 title_id) {
+Config::Config(u64 title_id, bool while_running_) : while_running{while_running_} {
     // TODO: Don't hardcode the path; let the frontend decide where to put the config files.
     android_config_loc = FileUtil::GetUserPath(FileUtil::UserPath::ConfigDir) + "config.ini";
     std::string ini_buffer;
@@ -114,6 +114,40 @@ void Config::ReadSetting(const std::string& group, Settings::Setting<Type, range
     };
     if (for_home_menu &&
         std::ranges::find(menu_picture, static_cast<const void*>(&setting)) != menu_picture.end()) {
+        return;
+    }
+    // Claudhar: the 3DS HOME Menu opens every setting to change, with itself and a paused game
+    // running. These are the ones the app lists as not editable while a game runs.
+    const std::array<const void*, 26> read_at_start{
+        &values.plugin_loader_enabled,
+        &values.allow_plugin_loader,
+        &values.async_shader_compilation,
+        &values.claudhar_coarse_fallback,
+        &values.claudhar_repeated_work,
+        &values.claudhar_early_completion,
+        &values.enable_required_online_lle_modules,
+        &values.is_new_3ds,
+        &values.lle_applets,
+        &values.toggle_unique_data_console_type,
+        &values.use_vsync,
+        &values.renderer_debug,
+        &values.use_cpu_jit,
+        &values.use_fastinterp,
+        &values.async_custom_loading,
+        &values.shaders_accurate_mul,
+        &values.use_artic_base_controller,
+        &values.compress_cia_installs,
+        &values.async_fs_operations,
+        &values.apply_region_free_patch,
+        &values.region_value,
+        &values.init_clock,
+        &values.graphics_api,
+        &values.stand_in_shaders,
+        &values.fps_mod,
+        &values.external_mods,
+    };
+    if (while_running && std::ranges::find(read_at_start, static_cast<const void*>(&setting)) !=
+                             read_at_start.end()) {
         return;
     }
     setting = GetSetting(group, setting);
@@ -514,7 +548,7 @@ void Config::ApplyOnlineModules(u64 title_id) {
     const bool needs_modules =
         for_home_menu || title_id == NIMBUS ||
         Claudhar::HomeMenu::PageForTitle(title_id) == Claudhar::HomeMenu::Page::Settings;
-    if (needs_modules && !has_own &&
+    if (needs_modules && !has_own && !while_running &&
         GetSettingFromKey<bool>("Renderer", Settings::Keys::claudhar_home_menu_online, true)) {
         modules = true;
     }
