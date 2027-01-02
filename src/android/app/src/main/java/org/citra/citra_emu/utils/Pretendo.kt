@@ -5,6 +5,10 @@
 package org.citra.citra_emu.utils
 
 import android.app.Activity
+import android.content.ActivityNotFoundException
+import android.content.Intent
+import android.net.Uri
+import android.widget.Toast
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.lifecycle.lifecycleScope
@@ -65,6 +69,9 @@ object Pretendo {
     /** The settings that were wrong when the user last chose to go on with them */
     private const val PREF_ACCEPTED = "ClaudharPretendoSettingsAccepted"
 
+    private const val PREF_HAS_ACCOUNT = "ClaudharPretendoHasAccount"
+    private const val WEBSITE = "https://pretendo.network/account/register"
+
     /** The settings of each program that makes up the way to Pretendo, where it has its own. */
     private fun programSettings(): List<CitraSettings> = HomeMenu.pretendoPrograms().map {
         CitraSettings().apply { SettingsFile.loadCustomSettings(this, String.format("%016X", it)) }
@@ -116,6 +123,57 @@ object Pretendo {
         }
         Log.info("[Pretendo] set ${wrong.joinToString { "${it.name}=${it.value}" }}")
         return describe(activity, wrong)
+    }
+
+    /**
+     * Once Nimbus is installed: how to go on to an account, and which settings were changed
+     * ([changes], may be empty). Calls [next] when it is closed. UI thread.
+     */
+    fun explainNextSteps(activity: Activity, changes: String, next: () -> Unit) {
+        val steps = activity.getString(
+            R.string.claudhar_pretendo_next_steps,
+            activity.getString(R.string.claudhar_pretendo_account_steps)
+        )
+        val message = if (changes.isEmpty()) {
+            steps
+        } else {
+            steps + "\n\n" + activity.getString(R.string.claudhar_pretendo_settings_set, changes)
+        }
+        MaterialAlertDialogBuilder(activity)
+            .setTitle(R.string.claudhar_pretendo_next_steps_title)
+            .setMessage(message)
+            .setPositiveButton(android.R.string.ok, null)
+            .setOnDismissListener { next() }
+            .show()
+    }
+
+    /**
+     * Before the page where an account is linked: that it is best made on Pretendo's website and
+     * confirmed first, as making it on the 3DS was seen to fail (022-2402). Calls [goOn], at once
+     * when the user has said before that there is an account. UI thread.
+     */
+    fun askForAccount(activity: Activity, goOn: () -> Unit) {
+        val preferences = PreferenceManager.getDefaultSharedPreferences(activity)
+        if (preferences.getBoolean(PREF_HAS_ACCOUNT, false)) {
+            goOn()
+            return
+        }
+        MaterialAlertDialogBuilder(activity)
+            .setTitle(R.string.claudhar_pretendo_account)
+            .setMessage(R.string.claudhar_pretendo_account_steps)
+            .setPositiveButton(R.string.claudhar_pretendo_account_have) { _, _ ->
+                preferences.edit().putBoolean(PREF_HAS_ACCOUNT, true).apply()
+                goOn()
+            }
+            .setNeutralButton(R.string.claudhar_pretendo_account_make) { _, _ ->
+                try {
+                    activity.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(WEBSITE)))
+                } catch (e: ActivityNotFoundException) {
+                    Toast.makeText(activity, WEBSITE, Toast.LENGTH_LONG).show()
+                }
+            }
+            .setNegativeButton(android.R.string.cancel, null)
+            .show()
     }
 
     /** One line for each of [needs], with what it has to be. */

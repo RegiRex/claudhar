@@ -130,14 +130,13 @@ object Homebrew {
             }
             // Nimbus is for Pretendo Network, which does not work with some settings
             val nimbus = activity.getString(App.NIMBUS.title)
-            val changes = if (App.NIMBUS in apps && failed.none { it.startsWith(nimbus) }) {
-                Pretendo.applySettings(activity)
-            } else {
-                ""
-            }
+            val hasNimbus = App.NIMBUS in apps && failed.none { it.startsWith(nimbus) }
+            val changes = if (hasNimbus) Pretendo.applySettings(activity) else ""
             val done = {
-                if (failed.size < apps.size) {
-                    tellChanges(activity, changes, installed)
+                if (hasNimbus) {
+                    Pretendo.explainNextSteps(activity, changes, installed)
+                } else if (failed.size < apps.size) {
+                    installed()
                 }
             }
             if (failed.isEmpty()) {
@@ -159,20 +158,6 @@ object Homebrew {
             .show()
         job.invokeOnCompletion { activity.runOnUiThread { dialog.dismiss() } }
         job.start()
-    }
-
-    /** Tells which settings were changed for Pretendo, if any, and calls [next]. UI thread. */
-    private fun tellChanges(activity: AppCompatActivity, changes: String, next: () -> Unit) {
-        if (changes.isEmpty()) {
-            next()
-            return
-        }
-        MaterialAlertDialogBuilder(activity)
-            .setTitle(R.string.claudhar_pretendo_settings)
-            .setMessage(activity.getString(R.string.claudhar_pretendo_settings_set, changes))
-            .setPositiveButton(android.R.string.ok, null)
-            .setOnDismissListener { next() }
-            .show()
     }
 
     /** Downloads and installs [app]'s newest release. Throws with a reason. IO thread. */

@@ -284,7 +284,9 @@ object HomeMenu {
             }
             if (state == NIMBUS_FINISHED) {
                 // (Settings that are changed count for the program that starts now)
-                val open = { openConsoleSettings(activity) }
+                val open = {
+                    Pretendo.askForAccount(activity) { openConsoleSettings(activity) }
+                }
                 Pretendo.checkSettings(activity, goOn = open, changed = open)
                 return@launch
             }
