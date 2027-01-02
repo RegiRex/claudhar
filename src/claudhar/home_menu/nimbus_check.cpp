@@ -107,4 +107,17 @@ NimbusState CheckNimbus() {
     return state;
 }
 
+bool IsConsoleRegistered() {
+    const std::string account = FileSys::GetSystemSaveDataContainerPath(
+                                    FileUtil::GetUserPath(FileUtil::UserPath::NANDDir)) +
+                                "00010032/00000000/2/account";
+    // The number is the 32 bits at 0x14 and never logged
+    for (s64 offset = 0x14; offset < 0x18; ++offset) {
+        if (ReadByte(account, offset) != 0) {
+            return true;
+        }
+    }
+    return false;
+}
+
 } // namespace Claudhar::HomeMenu

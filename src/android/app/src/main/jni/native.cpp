@@ -20,9 +20,10 @@
 
 #include <core/hle/service/cfg/cfg.h>
 #include "audio_core/dsp_interface.h"
-#include "claudhar/home_menu/home_menu_session.h" // Claudhar
-#include "claudhar/home_menu/launcher_layout.h"   // Claudhar
-#include "claudhar/home_menu/nimbus_check.h"      // Claudhar
+#include "claudhar/friends_sign_in/friends_sign_in.h" // Claudhar
+#include "claudhar/home_menu/home_menu_session.h"     // Claudhar
+#include "claudhar/home_menu/launcher_layout.h"       // Claudhar
+#include "claudhar/home_menu/nimbus_check.h"          // Claudhar
 #include "common/arch.h"
 #include "common/checked.h"
 
@@ -878,6 +879,39 @@ jstring Java_org_citra_citra_1emu_NativeLibrary_getNimbusPath(JNIEnv* env,
 jint Java_org_citra_citra_1emu_NativeLibrary_getNimbusState([[maybe_unused]] JNIEnv* env,
                                                             [[maybe_unused]] jobject obj) {
     return static_cast<jint>(Claudhar::HomeMenu::CheckNimbus());
+}
+
+// Claudhar: before a program runs, on its thread: the last registration with Pretendo is forgotten,
+// and Miiverse waits for a warning about settings if `warns`.
+void Java_org_citra_citra_1emu_NativeLibrary_pretendoPrepare([[maybe_unused]] JNIEnv* env,
+                                                             [[maybe_unused]] jobject obj,
+                                                             jboolean warns) {
+    Claudhar::FriendsSignIn::Reset();
+    Claudhar::HomeMenu::GetSession().SetMiiverseWarning(warns);
+}
+
+// Claudhar: how the registration with Pretendo goes, a Claudhar::FriendsSignIn::Status. UI thread.
+jint Java_org_citra_citra_1emu_NativeLibrary_getFriendsSignInStatus([[maybe_unused]] JNIEnv* env,
+                                                                    [[maybe_unused]] jobject obj) {
+    return static_cast<jint>(Claudhar::FriendsSignIn::GetStatus());
+}
+
+// Claudhar: the error code of a failed registration, or 0. UI thread.
+jint Java_org_citra_citra_1emu_NativeLibrary_getFriendsSignInError([[maybe_unused]] JNIEnv* env,
+                                                                   [[maybe_unused]] jobject obj) {
+    return static_cast<jint>(Claudhar::FriendsSignIn::LastError());
+}
+
+// Claudhar: a failed registration is tried again. UI thread.
+void Java_org_citra_citra_1emu_NativeLibrary_retryFriendsSignIn([[maybe_unused]] JNIEnv* env,
+                                                                [[maybe_unused]] jobject obj) {
+    Claudhar::FriendsSignIn::Retry();
+}
+
+// Claudhar: Miiverse, which waits behind a page of Claudhar's, starts after all. UI thread.
+void Java_org_citra_citra_1emu_NativeLibrary_homeMenuContinueApplet([[maybe_unused]] JNIEnv* env,
+                                                                    [[maybe_unused]] jobject obj) {
+    Claudhar::HomeMenu::GetSession().ContinueApplet();
 }
 
 // Claudhar: the slot of the state saved when HOME is pressed, past those the user can pick.

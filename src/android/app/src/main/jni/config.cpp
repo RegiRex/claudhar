@@ -13,6 +13,7 @@
 #include <unordered_map>
 #include <INIReader.h>
 #include <sys/system_properties.h>
+#include "claudhar/friends_sign_in/friends_sign_in.h"
 #include "claudhar/home_menu/home_menu_session.h"
 #include "common/file_util.h"
 #include "common/logging/backend.h"
@@ -539,7 +540,8 @@ void Config::LoadPerGameConfig(u64 title_id) {
 /// Claudhar: with HOME Menu Online Features the console's own system modules for its online
 /// services run with the 3DS HOME Menu, for Miiverse, and with the two programs that set up the
 /// account it needs: Nimbus and the 3DS's System Settings. A choice of its own in the program's
-/// Per-Application Settings wins. Takes effect when a program is loaded. Called where settings are
+/// Per-Application Settings wins. The console is registered with Pretendo Network under the same
+/// setting. Takes effect when a program is loaded. Called where settings are
 /// read for a program, on the emulation thread or the app's.
 void Config::ApplyOnlineModules(u64 title_id) {
     constexpr u64 NIMBUS = 0x000400000D40D200;
@@ -548,8 +550,13 @@ void Config::ApplyOnlineModules(u64 title_id) {
     const bool needs_modules =
         for_home_menu || title_id == NIMBUS ||
         Claudhar::HomeMenu::PageForTitle(title_id) == Claudhar::HomeMenu::Page::Settings;
-    if (needs_modules && !has_own && !while_running &&
-        GetSettingFromKey<bool>("Renderer", Settings::Keys::claudhar_home_menu_online, true)) {
+    if (while_running) {
+        return;
+    }
+    const bool is_online =
+        GetSettingFromKey<bool>("Renderer", Settings::Keys::claudhar_home_menu_online, true);
+    Claudhar::FriendsSignIn::SetEnabled(is_online);
+    if (needs_modules && !has_own && is_online) {
         modules = true;
     }
 }

@@ -20,6 +20,11 @@
 #include "core/hle/result.h"
 #include "core/hle/service/fs/archive.h"
 
+// Claudhar: see src/claudhar/friends_sign_in
+namespace Claudhar::FriendsSignIn {
+class SignIn;
+}
+
 namespace Core {
 class System;
 }
@@ -293,6 +298,7 @@ public:
         power_button = std::move(other.power_button);
         last_home_button_state = other.last_home_button_state;
         last_power_button_state = other.last_power_button_state;
+        friends_sign_in = std::move(other.friends_sign_in); // Claudhar: goes on as well
         is_device_reload_pending.store(other.is_device_reload_pending.load(),
                                        std::memory_order_relaxed);
     }
@@ -573,6 +579,12 @@ private:
     std::unique_ptr<Input::ButtonDevice> power_button;
     /// Claudhar: from PrepareToJumpToHomeMenu to JumpToHomeMenu: the menu was not loaded before
     bool home_menu_loaded_now = false;
+    /// Claudhar: registers the console with Pretendo Network; made on the first tick
+    std::shared_ptr<Claudhar::FriendsSignIn::SignIn> friends_sign_in;
+    /// Claudhar: what Miiverse was started with while it waits for the user (HoldMiiverse)
+    std::shared_ptr<Kernel::Object> held_applet_object;
+    std::vector<u8> held_applet_buffer;
+    bool starts_held_applet = false;
     bool last_home_button_state = false;
     bool last_power_button_state = false;
 

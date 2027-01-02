@@ -1,6 +1,10 @@
 add_library(citra_core STATIC EXCLUDE_FROM_ALL
     # Claudhar: the 3DS HOME Menu as Claudhar's main menu
     ../claudhar/battery/battery_level.h
+    ../claudhar/friends_sign_in/friends_sign_in.cpp
+    ../claudhar/friends_sign_in/friends_sign_in.h
+    ../claudhar/friends_sign_in/module_call.cpp
+    ../claudhar/friends_sign_in/module_call.h
     ../claudhar/home_menu/bottom_spread.h
     ../claudhar/home_menu/home_menu_session.cpp
     ../claudhar/home_menu/home_menu_session.h

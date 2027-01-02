@@ -84,6 +84,7 @@ import org.citra.citra_emu.utils.Homebrew
 import org.citra.citra_emu.utils.Log
 import org.citra.citra_emu.utils.NetPlayManager
 import org.citra.citra_emu.utils.PermissionsHandler
+import org.citra.citra_emu.utils.Pretendo
 import org.citra.citra_emu.utils.RefreshRateUtil
 import org.citra.citra_emu.utils.ThemeUtil
 import org.citra.citra_emu.utils.TurboHelper
@@ -528,6 +529,8 @@ class EmulationActivity : AppCompatActivity() {
 
                 HomeMenu.Page.MIIVERSE_SETUP -> explainMiiverse()
 
+                HomeMenu.Page.MIIVERSE_CHECK -> checkMiiverse()
+
                 HomeMenu.Page.MULTIPLAYER -> NetPlayDialog(this).apply {
                     setOnDismissListener { NativeLibrary.homeMenuPageClosed() }
                 }.show()
@@ -567,6 +570,28 @@ class EmulationActivity : AppCompatActivity() {
             .setNegativeButton(android.R.string.cancel, null)
             .setOnDismissListener { NativeLibrary.homeMenuPageClosed() }
             .show()
+    }
+
+    /**
+     * Claudhar: Miiverse was opened and waits: warns of settings Pretendo Network does not work
+     * with, then waits for the console's registration with it. Miiverse goes on, or the menu is
+     * woken; it starts anew with changed settings, unless a paused game would be lost. UI thread.
+     */
+    private fun checkMiiverse() {
+        val goBack = { NativeLibrary.homeMenuPageClosed() }
+        Pretendo.checkSettings(
+            this,
+            goOn = {
+                Pretendo.awaitSignIn(this, { NativeLibrary.homeMenuContinueApplet() }, goBack)
+            },
+            changed = {
+                if (HomeMenu.beside == HomeMenu.Beside.GAME_PAUSED || !startHomeMenu()) {
+                    showToast(getString(R.string.claudhar_pretendo_next_start))
+                    goBack()
+                }
+            },
+            cancelled = goBack
+        )
     }
 
     /**

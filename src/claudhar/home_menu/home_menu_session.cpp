@@ -301,12 +301,31 @@ bool Session::OpenApplet(u32 applet_id_, bool patched) {
     if (!IsActive() || page == Page::None) {
         return false;
     }
+    OpenAppletPage(applet_id_, page);
+    return true;
+}
+
+bool Session::HoldMiiverse(u32 applet_id_) {
+    if (!IsActive()) {
+        return false;
+    }
+    OpenAppletPage(applet_id_, Page::MiiverseCheck);
+    return true;
+}
+
+void Session::ContinueApplet() {
+    std::scoped_lock lock{mutex};
+    applet_continues = true;
+}
+
+void Session::OpenAppletPage(u32 applet_id_, Page page) {
     OpenCallback callback;
     {
         std::scoped_lock lock{mutex};
         state = State::Applet;
         state_ticks = 0;
         page_closed = false;
+        applet_continues = false;
         applet_id = applet_id_;
         callback = open;
     }
@@ -315,7 +334,6 @@ bool Session::OpenApplet(u32 applet_id_, bool patched) {
     if (callback) {
         callback(page, 0, {});
     }
-    return true;
 }
 
 void Session::SetBrightness(u32 level) {
@@ -444,6 +462,10 @@ Action Session::Tick(bool saving) {
         return state_ticks == HAND_OVER_TICKS ? Action::HandOver : Action::None;
     case State::Program:
     case State::Applet: {
+        if (std::exchange(applet_continues, false)) {
+            state = State::Menu; // As for an applet the menu starts itself
+            return Action::StartApplet;
+        }
         if (!page_closed || state_ticks < SLEEP_TICKS) {
             return Action::None;
         }

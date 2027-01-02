@@ -230,6 +230,13 @@ Since 0.3.8 Nintendo Network ID Settings open only after a look at whether Nimbu
 console to Pretendo in full (`nimbus_check.h`), as a switch that stopped half-way shows as done in
 Nimbus. What is missing is told, with a way to Nimbus.
 
+Since 0.3.9 a console Nimbus has moved to Pretendo is registered there without a game
+(`src/claudhar/friends_sign_in`): until its friends module has logged in once, Pretendo does not
+know the console and refuses Miiverse. Claudhar sends the module the requests an online game does,
+through a thread made in the module's own process (`ModuleCall`), and Run-Ahead waits for it. The
+settings Pretendo needs are kept in `Pretendo.kt`: set with Nimbus, and looked at before Miiverse
+and Nintendo Network ID Settings. Miiverse can be held for that (`HoldMiiverse`).
+
 ## Goals set by the owner
 
 - Android first. The desktop (Qt) build should keep working and get the same settings;

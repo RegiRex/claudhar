@@ -41,4 +41,8 @@ NimbusState JudgeNimbus(const NimbusFiles& files);
 /// Reads the files of the user folder and judges them. An IO thread of the app.
 NimbusState CheckNimbus();
 
+/// Whether the friends account Nimbus made has its number from Pretendo's server, which a console
+/// gets when it first goes online. An IO thread.
+bool IsConsoleRegistered();
+
 } // namespace Claudhar::HomeMenu

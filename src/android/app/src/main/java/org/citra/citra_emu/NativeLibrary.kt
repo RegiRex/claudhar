@@ -386,6 +386,24 @@ object NativeLibrary {
     /** Claudhar: the console's move to Pretendo, see HomeMenu.openAccountSettings. IO thread. */
     external fun getNimbusState(): Int
 
+    /**
+     * Claudhar: before a program runs, on its thread: forgets what came of the last registration
+     * with Pretendo. [warns] has Miiverse wait for a warning, see Pretendo.
+     */
+    external fun pretendoPrepare(warns: Boolean)
+
+    /** Claudhar: how the registration goes, a Claudhar::FriendsSignIn::Status. */
+    external fun getFriendsSignInStatus(): Int
+
+    /** Claudhar: the console's error code of a failed registration, 222402 for 022-2402, or 0. */
+    external fun getFriendsSignInError(): Int
+
+    /** Claudhar: has a failed registration tried again. */
+    external fun retryFriendsSignIn()
+
+    /** Claudhar: Miiverse, which waits behind a page of Claudhar's, starts after all. */
+    external fun homeMenuContinueApplet()
+
     external fun getSystemTitleIds(systemType: Int, region: Int): LongArray
 
     external fun areSystemTitlesInstalled(): BooleanArray

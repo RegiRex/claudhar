@@ -15,6 +15,7 @@
 #include <unordered_map>
 #include "audio_core/dsp_interface.h"
 #include "audio_core/hle/hle.h"
+#include "claudhar/friends_sign_in/friends_sign_in.h" // Claudhar
 #include "common/archives.h"
 #include "common/logging/log.h"
 #include "common/scope_exit.h"
@@ -249,6 +250,10 @@ bool RunAheadController::IsEligible() const {
     // Claudhar: RF never runs ahead with a 120 FPS mod. Here that is up to Run-Ahead with Mods.
     if (FileSys::BundledMods::RefreshMultiplier() > 1 &&
         !Settings::values.claudhar_run_ahead_with_mods.GetValue()) {
+        return false;
+    }
+    // Claudhar: its requests to the console's modules are on their way, and it goes online once
+    if (Claudhar::FriendsSignIn::IsRunning()) {
         return false;
     }
     if (system.movie.GetPlayMode() != Core::Movie::PlayMode::None) {

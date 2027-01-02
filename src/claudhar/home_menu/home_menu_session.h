@@ -49,6 +49,7 @@ enum class Page : int {
     Picture = 17,       ///< No page: the menu saved a picture, the file given as the path
     ConsoleReset = 18,  ///< No page: the program restarts the console, which ends in the menu
     MiiverseSetup = 19, ///< Miiverse lacks Nimbus's patch, without which it reaches no server
+    MiiverseCheck = 20, ///< Miiverse waits: something is in the way of Pretendo Network
 };
 
 /// Returns the page a system application's title ID opens: System Settings opens Claudhar's
@@ -71,6 +72,7 @@ enum class Action {
     HandOver,            ///< The menu took too long to wake the program: hand it over now
     WakeFromApplication, ///< Tell the menu that the program it started has ended
     WakeFromApplet,      ///< Tell the menu that the applet it started has ended
+    StartApplet,         ///< Start the applet that waited, see HoldMiiverse
     Restart,             ///< The menu did not come back: start it again
     ShutDown,            ///< Tell the menu that the console shuts down, so that it saves
     PauseGame,           ///< Tell the running game that HOME was pressed
@@ -200,6 +202,23 @@ public:
     /// thread.
     bool OpenApplet(u32 applet_id, bool patched = true);
 
+    /// The menu starts Miiverse, and something may be in the way of Pretendo Network: the frontend
+    /// tells the user while Miiverse waits, and then calls ContinueApplet or PageClosed. Returns
+    /// false without a session. Emulation thread.
+    bool HoldMiiverse(u32 applet_id);
+
+    /// The applet that waits is to start after all. Any thread; Tick says so.
+    void ContinueApplet();
+
+    /// Whether a setting is in the way of Pretendo Network, which the user is told when Miiverse
+    /// opens. Told by the frontend before the menu is loaded; outlives sessions. Any thread.
+    void SetMiiverseWarning(bool warns) {
+        miiverse_warning.store(warns, std::memory_order_relaxed);
+    }
+    bool HasMiiverseWarning() const {
+        return miiverse_warning.load(std::memory_order_relaxed);
+    }
+
     /// The menu set the screens' brightness, to a level from 1 to 5: the frontend is told, except
     /// while the menu starts, when it only restores what was set before. Emulation thread.
     void SetBrightness(u32 level);
@@ -248,6 +267,9 @@ private:
     /// Back to a menu that has just started, with a new fast start. Needs the mutex.
     void Reset();
 
+    /// The menu waits behind a page of the frontend's for an applet it started. Takes the mutex.
+    void OpenAppletPage(u32 applet_id, Page page);
+
     /// Leaves the paused or running game to itself and tells the frontend `page`. Takes the lock
     /// of the mutex, which is not held afterwards.
     void LeaveToGame(std::unique_lock<std::mutex>& lock, Page page);
@@ -256,6 +278,7 @@ private:
     std::atomic_bool pause_requested{};
     std::atomic_bool waking{};
     std::atomic_bool update_unseen{};
+    std::atomic_bool miiverse_warning{};
     std::atomic<s32> file_log_left{}; ///< What is left of FILE_LOG_LINES
     mutable std::mutex mutex;
     std::map<u64, std::string> library;
@@ -270,6 +293,7 @@ private:
     std::string picture; ///< The picture the menu wrote last, until the frontend has it
     u32 picture_ticks{}; ///< What is left of PICTURE_TICKS
     bool page_closed{};
+    bool applet_continues{}; ///< ContinueApplet was called
     bool shut_down{};
     u32 applet_id{};
     u64 program_title{};

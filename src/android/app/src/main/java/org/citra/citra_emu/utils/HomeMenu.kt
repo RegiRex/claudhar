@@ -66,7 +66,10 @@ object HomeMenu {
         CONSOLE_RESET(18),
 
         /** Miiverse lacks Nimbus's patch: what it needs is told over the menu */
-        MIIVERSE_SETUP(19);
+        MIIVERSE_SETUP(19),
+
+        /** Miiverse waits while the user is told what is in the way of Pretendo Network */
+        MIIVERSE_CHECK(20);
 
         companion object {
             fun fromInt(value: Int): Page? = entries.find { it.value == value }
@@ -108,6 +111,7 @@ object HomeMenu {
     // The menu's system save is 0002xxxx, after the middle of its title ID
     private const val SAVE_ID = 0x00020000
     private const val TITLE_HIGH_SYSTEM = 0x00040010L shl 32
+    private const val TITLE_HIGH_APPLET = 0x00040030L shl 32
     private val MENU_TITLE = Regex("/00040030/([0-9a-fA-F]{8})/")
 
     // The menu's title ID in each region, with the first ID of the region's applications
@@ -264,7 +268,8 @@ object HomeMenu {
     /**
      * Opens the page where a Nintendo Network ID is linked ([openConsoleSettings]) once Nimbus has
      * moved the console to Pretendo in full, as an account made before that fails to link. What
-     * is missing is told first, with a way to Nimbus; the user may still go on. UI thread.
+     * is missing is told first, with a way to Nimbus, as are settings Pretendo does not work with;
+     * the user may still go on. UI thread.
      */
     fun openAccountSettings(activity: AppCompatActivity) {
         if (isGameInTheWay()) {
@@ -278,7 +283,9 @@ object HomeMenu {
                 Pair(game, NativeLibrary.getNimbusState())
             }
             if (state == NIMBUS_FINISHED) {
-                openConsoleSettings(activity)
+                // (Settings that are changed count for the program that starts now)
+                val open = { openConsoleSettings(activity) }
+                Pretendo.checkSettings(activity, goOn = open, changed = open)
                 return@launch
             }
             val message = when {
@@ -306,6 +313,12 @@ object HomeMenu {
             dialog.show()
         }
     }
+
+    /** The title IDs of the programs on the way to Pretendo: Nimbus, the menu, System Settings. */
+    fun pretendoPrograms(): List<Long> =
+        listOf(NIMBUS) + MENU_REGIONS.flatMap { (menu, applications) ->
+            listOf(TITLE_HIGH_APPLET or menu.toLong(), TITLE_HIGH_SYSTEM or applications)
+        }
 
     /** Whether a game runs or is paused, which starting another program would end. UI thread. */
     private fun isGameInTheWay(): Boolean =
@@ -379,6 +392,12 @@ object HomeMenu {
     fun prepareRun(path: String) {
         beside = Beside.NO
         isRunning = isMenu(path)
+        Pretendo.prepareRun(isRunning || startsFromMenu)
+        if (isConsoleSettings(path)) {
+            NativeLibrary.sEmulationActivity.get()?.let { activity ->
+                activity.runOnUiThread { Pretendo.watchSignIn(activity) }
+            }
+        }
         if (!isRunning) {
             // (The console's settings end by restarting it, which has to lead to the menu)
             val menu = if (startsFromMenu &&

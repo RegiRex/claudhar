@@ -105,6 +105,21 @@ TEST_CASE("HOME Menu session wakes the menu when a page is closed", "[core][home
         REQUIRE(TickUntilDue(session, 1000, ticks) == Action::WakeFromApplet);
         REQUIRE(session.AppletId() == 0x117);
     }
+    SECTION("Miiverse waits for the user, who goes on") {
+        REQUIRE(session.HoldMiiverse(0x117));
+        REQUIRE(opened == std::vector<Opened>{{Page::MiiverseCheck, 0, ""}});
+        REQUIRE(TickUntilDue(session, 1000, ticks) == Action::None);
+        session.ContinueApplet();
+        REQUIRE(session.Tick() == Action::StartApplet);
+        REQUIRE(session.AppletId() == 0x117);
+        REQUIRE(TickUntilDue(session, 1000, ticks) == Action::None);
+    }
+    SECTION("Miiverse waits for the user, who goes back") {
+        REQUIRE(session.HoldMiiverse(0x117));
+        session.PageClosed();
+        REQUIRE(TickUntilDue(session, 1000, ticks) == Action::WakeFromApplet);
+        REQUIRE(session.AppletId() == 0x117);
+    }
     SECTION("System Settings, closed at once") {
         session.BeginProgram(0x0004001000021000, "");
         REQUIRE(session.HandOver());

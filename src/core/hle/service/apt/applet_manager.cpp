@@ -4,7 +4,8 @@
 // Modified by the Claudhar Project in 2026; changes are marked "Claudhar:".
 
 #include <utility>
-#include "claudhar/home_menu/home_menu_session.h" // Claudhar
+#include "claudhar/friends_sign_in/friends_sign_in.h" // Claudhar
+#include "claudhar/home_menu/home_menu_session.h"     // Claudhar
 #include "claudhar/play_history/play_history.h"
 #include "common/archives.h"
 #include "common/file_util.h"
@@ -921,6 +922,21 @@ Result AppletManager::StartSystemApplet(AppletId applet_id, std::shared_ptr<Kern
                                                     applet_id != AppletId::Miiverse ||
                                                         IsMiiversePatched(system))) {
         return ResultSuccess;
+    }
+    // Claudhar: Miiverse waits while the user is told what is in the way of Pretendo Network. It
+    // starts with what is kept here, or the menu is woken (UpdateHomeMenuSession).
+    if (applet_id == AppletId::Miiverse && last_system_launcher_slot == AppletSlot::HomeMenu &&
+        !starts_held_applet) {
+        using Claudhar::FriendsSignIn::Status;
+        auto& session = Claudhar::HomeMenu::GetSession();
+        const Status status = Claudhar::FriendsSignIn::GetStatus();
+        if ((session.HasMiiverseWarning() || status == Status::Running ||
+             status == Status::Failed) &&
+            session.HoldMiiverse(static_cast<u32>(applet_id))) {
+            held_applet_object = std::move(object);
+            held_applet_buffer = buffer;
+            return ResultSuccess;
+        }
     }
 
     auto source_applet_id = AppletId::Application;
@@ -1952,6 +1968,14 @@ void AppletManager::ButtonUpdateEvent(std::uintptr_t user_data, s64 cycles_late)
 
     UpdateHomeMenuSession(); // Claudhar
 
+    // Claudhar: (what went to a server cannot be undone, as above)
+    if (!system.IsRunAheadSpeculating()) {
+        if (!friends_sign_in) {
+            friends_sign_in = std::make_shared<Claudhar::FriendsSignIn::SignIn>(system);
+        }
+        friends_sign_in->Tick();
+    }
+
     // Reschedule recurrent event
     system.CoreTiming().ScheduleEvent(usToCycles(button_update_interval_us) - cycles_late,
                                       button_update_event);
@@ -1988,6 +2012,15 @@ void AppletManager::UpdateHomeMenuSession() {
     case Action::WakeFromApplet:
         wake_menu(static_cast<AppletId>(session.AppletId()));
         break;
+    case Action::StartApplet: {
+        const auto object = std::exchange(held_applet_object, nullptr);
+        const auto buffer = std::exchange(held_applet_buffer, {});
+        last_system_launcher_slot = AppletSlot::HomeMenu;
+        starts_held_applet = true;
+        StartSystemApplet(static_cast<AppletId>(session.AppletId()), object, buffer);
+        starts_held_applet = false;
+        break;
+    }
     case Action::Restart:
         system.RequestReset();
         break;
