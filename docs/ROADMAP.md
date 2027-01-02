@@ -223,6 +223,9 @@ the one that opened it gets there, or to the menu (`PrepareToDoApplicationJump`)
 give their address space back (`src/claudhar/recompiler_room`), which ran out with the console's
 online modules while a Pretendo Network ID was created.
 
+Since 0.3.7 3DS programs are told this device's battery (`BatteryWatcher`, `battery_level.h`), at
+steps the owner chose; on Android it was always full and charging.
+
 ## Goals set by the owner
 
 - Android first. The desktop (Qt) build should keep working and get the same settings;

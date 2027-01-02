@@ -3,6 +3,8 @@
 // Refer to the LICENSE.txt file included.
 // Modified by the Claudhar Project in 2026; changes are marked "Claudhar:".
 
+#include <cmath>
+#include "claudhar/battery/battery_level.h"
 #include "claudhar/play_history/play_history.h"
 #include "common/archives.h"
 #include "common/common_paths.h"
@@ -397,10 +399,10 @@ void Module::UpdateSharedPage() {
     case Settings::BatteryLevelSource::System:
         // NOTE: The 3DS battery levels are not linear:
         // 1: 5~1%, 2: 10~6%, 3: 30~11%, 4: 60~31%, 5: 100~61%
-        // However, this is not practical for modern devices,
-        // so we deliberately use a linear mapping here.
-        charge_level =
-            static_cast<ChargeLevels>(InputCommon::GetSystemBatteryState().percentage * 4 + 1);
+        // However, this is not practical for modern devices.
+        // Claudhar: the owner's steps, in place of a linear mapping that was full at 100% alone
+        charge_level = static_cast<ChargeLevels>(Claudhar::Battery::LevelForPercent(
+            static_cast<int>(std::lround(InputCommon::GetSystemBatteryState().percentage * 100))));
         break;
     case Settings::BatteryLevelSource::Fixed:
         charge_level = static_cast<ChargeLevels>(

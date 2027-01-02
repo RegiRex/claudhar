@@ -68,6 +68,7 @@ import org.citra.citra_emu.fragments.UpdateDialogFragment
 import org.citra.citra_emu.model.Game
 import org.citra.citra_emu.ui.main.MainActivity
 import org.citra.citra_emu.utils.ArticLoad
+import org.citra.citra_emu.utils.BatteryWatcher
 import org.citra.citra_emu.utils.BuildUtil
 import org.citra.citra_emu.utils.BundledMods
 import org.citra.citra_emu.utils.CitraDirectoryUtils
@@ -159,6 +160,7 @@ class EmulationActivity : AppCompatActivity() {
         requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_LOCKED
 
         super.onCreate(savedInstanceState)
+        lifecycle.addObserver(BatteryWatcher(this)) // Claudhar: for the 3DS's battery icon
 
         isActivityRecreated = savedInstanceState != null
         if (!isActivityRecreated) processGame = null

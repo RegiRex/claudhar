@@ -1,6 +1,7 @@
 // Copyright 2017-2026 Citra Emulator Project / Azahar Emulator Project
 // Licensed under GPLv3 or any later version
 // Refer to the LICENSE.txt file included.
+// Modified by the Claudhar Project in 2027; changes are marked "Claudhar:".
 
 #pragma once
 
@@ -52,6 +53,9 @@ struct BatteryState {
 };
 
 BatteryState GetSystemBatteryState();
+
+/// Claudhar: the app says how the battery is where SDL cannot, as on Android. Any thread.
+void SetSystemBatteryState(const BatteryState& state);
 
 namespace Polling {
 

@@ -206,6 +206,9 @@ object NativeLibrary {
     /** Claudhar: the next run() is any other program. Called on run()'s thread. */
     external fun homeMenuStop()
 
+    /** Claudhar: this device's battery, [charge] from 0 to 1. Called by BatteryWatcher. */
+    external fun setBatteryState(charge: Float, pluggedIn: Boolean)
+
     /** Claudhar: the page the 3DS HOME Menu opened is closed; the menu is woken. */
     external fun homeMenuPageClosed()
 

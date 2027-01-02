@@ -1,7 +1,9 @@
 // Copyright 2017-2026 Citra Emulator Project / Azahar Emulator Project
 // Licensed under GPLv3 or any later version
 // Refer to the LICENSE.txt file included.
+// Modified by the Claudhar Project in 2027; changes are marked "Claudhar:".
 
+#include <atomic>
 #include <iostream>
 #include <memory>
 #include <thread>
@@ -241,13 +243,21 @@ void ReloadInputDevices() {
     udp->ReloadUDPClient();
 }
 
+// Claudhar: what the app said last. Written on its UI thread, read on the emulation thread.
+static std::atomic<BatteryState> app_battery_state{BatteryState{}};
+
+void SetSystemBatteryState(const BatteryState& state) {
+    app_battery_state = state;
+}
+
 BatteryState GetSystemBatteryState() {
 #ifdef HAVE_SDL2
     BatteryState new_state{};
     sdl->GetSystemBatteryState(new_state.percentage, new_state.charging);
     return new_state;
 #else
-    return BatteryState{};
+    // Claudhar: was a full battery on its charger, always
+    return app_battery_state;
 #endif
 }
 

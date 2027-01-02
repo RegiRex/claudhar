@@ -61,6 +61,7 @@
 #include "core/loader/loader.h"
 #include "core/savestate.h"
 #include "core/system_titles.h"
+#include "input_common/main.h" // Claudhar
 #include "jni/android_common/android_common.h"
 #include "jni/applets/mii_selector.h"
 #include "jni/applets/swkbd.h"
@@ -1003,6 +1004,13 @@ void Java_org_citra_citra_1emu_NativeLibrary_homeMenuStop([[maybe_unused]] JNIEn
         beside_game.reset();
     }
     Claudhar::HomeMenu::GetSession().Stop();
+}
+
+// Claudhar: this device's battery, for the 3DS's battery icon. UI thread.
+void Java_org_citra_citra_1emu_NativeLibrary_setBatteryState([[maybe_unused]] JNIEnv* env,
+                                                             [[maybe_unused]] jobject obj,
+                                                             jfloat charge, jboolean plugged_in) {
+    InputCommon::SetSystemBatteryState({charge, plugged_in == JNI_TRUE});
 }
 
 // Claudhar: the page the 3DS HOME Menu opened is closed, so the menu is woken. UI thread.
