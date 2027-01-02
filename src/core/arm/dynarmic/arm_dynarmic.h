@@ -1,12 +1,15 @@
 // Copyright 2014-2026 Citra Emulator Project / Azahar Emulator Project
 // Licensed under GPLv2 or any later version
 // Refer to the misc/licenses/gplv2.txt file included.
+// Modified by the Claudhar Project in 2027; changes are marked "Claudhar:".
 
 #pragma once
 
 #include <map>
 #include <memory>
+#include <vector>
 #include <dynarmic/interface/A32/a32.h>
+#include "claudhar/recompiler_room/recompiler_room.h"
 #include "common/common_types.h"
 #include "core/arm/arm_interface.h"
 #include "core/arm/dynarmic/arm_dynarmic_cp15.h"
@@ -58,6 +61,7 @@ public:
     void DumpRecompiledCode(std::FILE* out) const override;
     void ClearExclusiveState() override;
     void SetPageTable(const std::shared_ptr<Memory::PageTable>& page_table) override;
+    void ForgetPageTable(const std::shared_ptr<Memory::PageTable>& page_table) override;
     bool SyncRunAheadJitMode(bool enable) override;
 
     bool HasSingleInstructionBreakAccuracy() override {
@@ -76,7 +80,15 @@ private:
     std::unique_ptr<DynarmicUserCallbacks> cb;
     /// Hands the code this core's recompilers produce to the title's code cache, if it has one
     std::unique_ptr<DynarmicCodeCache> code_cache;
-    std::unique_ptr<Dynarmic::A32::Jit> MakeJit();
+    /// Claudhar: a recompiler and its permission to have tables of code by address, which goes
+    /// back after the recompiler is gone (members are destroyed last to first)
+    struct Recompiler {
+        Claudhar::RecompilerRoom::Share tables;
+        std::unique_ptr<Dynarmic::A32::Jit> jit;
+    };
+    Recompiler MakeJit();
+    /// Claudhar: ends the recompilers of processes that have ended, except one still in use
+    void DropEnded();
     /// Whether the recompilers made here turn loads from read-only code memory into constants
     /// (Dynarmic::A32::UserConfig::fold_read_only_loads): what the callbacks answer by
     bool fold_read_only_loads = false;
@@ -88,7 +100,9 @@ private:
 
     Dynarmic::A32::Jit* jit = nullptr;
     std::shared_ptr<Memory::PageTable> current_page_table = nullptr;
-    std::map<std::shared_ptr<Memory::PageTable>, std::unique_ptr<Dynarmic::A32::Jit>> jits;
+    std::map<std::shared_ptr<Memory::PageTable>, Recompiler> jits;
+    /// Claudhar: of processes that have ended, while this core still has their recompiler
+    std::vector<std::shared_ptr<Memory::PageTable>> ended;
 };
 
 } // namespace Core

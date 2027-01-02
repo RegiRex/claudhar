@@ -1,6 +1,7 @@
 // Copyright 2015-2026 Citra Emulator Project / Azahar Emulator Project
 // Licensed under GPLv2 or any later version
 // Refer to the misc/licenses/gplv2.txt file included.
+// Modified by the Claudhar Project in 2027; changes are marked "Claudhar:".
 
 #include <algorithm>
 #include <memory>
@@ -134,6 +135,12 @@ void KernelSystem::TerminateProcess(std::shared_ptr<Process> process) {
 
     process->Exit();
     std::erase(process_list, process);
+
+    // Claudhar: what the recompilers keep for it takes a lot of address space, which a system
+    // module, an applet or an application that starts later may need
+    for (u32 core = 0; core < Core::GetNumCores(); core++) {
+        GetThreadManager(core).ForgetPageTable(process->vm_manager.page_table);
+    }
 }
 
 void Process::ParseKernelCaps(const u32* kernel_caps, std::size_t len) {

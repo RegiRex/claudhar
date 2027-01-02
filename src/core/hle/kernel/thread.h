@@ -1,6 +1,7 @@
 // Copyright 2014-2026 Citra Emulator Project / Azahar Emulator Project
 // Licensed under GPLv3 or any later version
 // Refer to the LICENSE.txt file included.
+// Modified by the Claudhar Project in 2027; changes are marked "Claudhar:".
 
 // PPSSPP Project
 // Licensed under GPLv2 or any later version
@@ -192,6 +193,10 @@ public:
     void SetCPU(Core::ARM_Interface& cpu_) {
         cpu = &cpu_;
     }
+
+    /// Claudhar: a process has ended: this core's emulated processor drops what it keeps for it.
+    /// Emulation thread.
+    void ForgetPageTable(const std::shared_ptr<Memory::PageTable>& page_table);
 
     void SetScheduleMode(Core1ScheduleMode mode);
 

@@ -6,6 +6,7 @@ add_executable(tests
     claudhar/menu_names.cpp
     claudhar/news_view.cpp
     claudhar/play_history.cpp
+    claudhar/recompiler_room.cpp
     common/bit_field.cpp
     common/file_util.cpp
     common/param_package.cpp

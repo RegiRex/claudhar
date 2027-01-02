@@ -1,6 +1,7 @@
 // Copyright 2016-2026 Citra Emulator Project / Azahar Emulator Project
 // Licensed under GPLv2 or any later version
 // Refer to the misc/licenses/gplv2.txt file included.
+// Modified by the Claudhar Project in 2027; changes are marked "Claudhar:".
 
 #include <algorithm>
 #include <array>
@@ -453,6 +454,31 @@ private:
     u64 cp15_base;
 };
 
+#if CITRA_ARCH(arm64) && defined(__linux__)
+namespace {
+/// Claudhar: what the process with this page table is, by the memory it is given. Emulation
+/// thread, when a recompiler is made. An unknown one is that of a save state being loaded, whose
+/// processes come after its processors: mostly a game.
+Claudhar::ProgramKind KindOf(Core::System& system,
+                             const std::shared_ptr<Memory::PageTable>& page_table) {
+    for (const auto& process : system.Kernel().GetProcessList()) {
+        if (process->vm_manager.page_table != page_table) {
+            continue;
+        }
+        switch (process->flags.memory_region) {
+        case Kernel::MemoryRegion::APPLICATION:
+            return Claudhar::ProgramKind::Application;
+        case Kernel::MemoryRegion::BASE:
+            return Claudhar::ProgramKind::Module;
+        default:
+            return Claudhar::ProgramKind::System;
+        }
+    }
+    return Claudhar::ProgramKind::Application;
+}
+} // Anonymous namespace
+#endif
+
 ARM_Dynarmic::ARM_Dynarmic(Core::System& system_, Memory::MemorySystem& memory_, u32 core_id_,
                            std::shared_ptr<Core::Timing::Timer> timer_,
                            Core::ExclusiveMonitor& exclusive_monitor_)
@@ -672,7 +698,7 @@ void ARM_Dynarmic::PrepareReschedule() {
 
 void ARM_Dynarmic::ClearInstructionCache() {
     for (const auto& j : jits) {
-        j.second->ClearCache();
+        j.second.jit->ClearCache();
     }
 }
 
@@ -683,8 +709,9 @@ void ARM_Dynarmic::InvalidateCacheRange(u32 start_address, std::size_t length) {
 }
 
 void ARM_Dynarmic::DumpBlockLocations(std::FILE* out) const {
-    for (const auto& [page_table, table_jit] : jits) {
-        for (const Dynarmic::A32::Jit::BlockLocation& block : table_jit->GetBlockLocations()) {
+    for (const auto& [page_table, recompiler] : jits) {
+        for (const Dynarmic::A32::Jit::BlockLocation& block :
+             recompiler.jit->GetBlockLocations()) {
             fmt::print(out, "{:x} {:x} {:x} {:x}\n", GetID(), block.host_address, block.host_size,
                        block.location);
         }
@@ -693,8 +720,9 @@ void ARM_Dynarmic::DumpBlockLocations(std::FILE* out) const {
 
 void ARM_Dynarmic::DumpRecompiledCode(std::FILE* out) const {
     const auto write = [out](const auto& value) { std::fwrite(&value, sizeof(value), 1, out); };
-    for (const auto& [page_table, table_jit] : jits) {
-        for (const Dynarmic::A32::Jit::BlockLocation& block : table_jit->GetBlockLocations()) {
+    for (const auto& [page_table, recompiler] : jits) {
+        for (const Dynarmic::A32::Jit::BlockLocation& block :
+             recompiler.jit->GetBlockLocations()) {
             write(u32{0x4B4C4252}); // "RBLK"
             write(static_cast<u32>(GetID()));
             write(static_cast<u64>(block.host_address));
@@ -726,6 +754,7 @@ void ARM_Dynarmic::SetPageTable(const std::shared_ptr<Memory::PageTable>& page_t
     if (!page_table) {
         current_page_table = nullptr;
         jit = nullptr;
+        DropEnded();
         return;
     }
     // The table that is set already means the same recompiler with the registers it has:
@@ -742,15 +771,43 @@ void ARM_Dynarmic::SetPageTable(const std::shared_ptr<Memory::PageTable>& page_t
 
     auto iter = jits.find(current_page_table);
     if (iter != jits.end()) {
-        jit = iter->second.get();
+        jit = iter->second.jit.get();
         LoadContext(ctx);
+        DropEnded();
         return;
     }
 
     auto new_jit = MakeJit();
-    jit = new_jit.get();
+    jit = new_jit.jit.get();
     LoadContext(ctx);
     jits.emplace(current_page_table, std::move(new_jit));
+    DropEnded();
+}
+
+// Claudhar: recompilers used to stay until the whole system was started anew, each with at least
+// 16 GiB of address space, and the page table they are kept by with a 12 GiB view of its memory.
+void ARM_Dynarmic::ForgetPageTable(const std::shared_ptr<Memory::PageTable>& page_table) {
+    if (jits.contains(page_table)) {
+        ended.push_back(page_table);
+        DropEnded();
+    }
+}
+
+void ARM_Dynarmic::DropEnded() {
+    // The current one may be running the very kernel call that ended its process, and holds the
+    // registers until another takes over: it goes at the next switch after that. Nearly always
+    // there is nothing here, and this is reached at every switch between processes.
+    std::erase_if(ended, [this](const std::shared_ptr<Memory::PageTable>& page_table) {
+        const auto it = jits.find(page_table);
+        if (it == jits.end()) {
+            return true;
+        }
+        if (it->second.jit.get() == jit || it->second.jit->IsExecuting()) {
+            return false;
+        }
+        jits.erase(it);
+        return true;
+    });
 }
 
 bool ARM_Dynarmic::SyncRunAheadJitMode(bool enable) {
@@ -770,7 +827,7 @@ bool ARM_Dynarmic::SyncRunAheadJitMode(bool enable) {
     jits.clear();
     if (had_active_jit && current_page_table) {
         auto new_jit = MakeJit();
-        jit = new_jit.get();
+        jit = new_jit.jit.get();
         LoadContext(ctx);
         jits.emplace(current_page_table, std::move(new_jit));
     }
@@ -783,8 +840,11 @@ void ARM_Dynarmic::ServeBreak([[maybe_unused]] int signal) {
 #endif
 }
 
-std::unique_ptr<Dynarmic::A32::Jit> ARM_Dynarmic::MakeJit() {
+ARM_Dynarmic::Recompiler ARM_Dynarmic::MakeJit() {
     Dynarmic::A32::UserConfig config;
+    // Claudhar: what has ended gives its address space back before more is asked for
+    DropEnded();
+    Claudhar::RecompilerRoom::Share tables;
     config.callbacks = cb.get();
     const bool run_ahead_enabled = Settings::values.run_ahead_frames.GetValue() > 0;
     jit_built_for_run_ahead = run_ahead_enabled;
@@ -863,10 +923,21 @@ std::unique_ptr<Dynarmic::A32::Jit> ARM_Dynarmic::MakeJit() {
 
 #if CITRA_ARCH(arm64) && defined(__linux__)
     config.translate_directly = true;
+    // Claudhar: tables of code by address only while there is room for all of them, applications
+    // first. Without them the recompiler makes other code, so it neither takes nor gives any of
+    // what the recompilers with tables share: code translated ahead is thrown away whenever a
+    // recompiler of the other kind asks for it, and kept blocks do not say which kind they are.
+    tables = Claudhar::RecompilerRoom::Instance().Ask(KindOf(system, current_page_table));
+    config.tables_of_code_by_address = static_cast<bool>(tables);
+    if (!tables) {
+        config.code_cache = nullptr;
+    }
+    LOG_INFO(Core_ARM11, "Recompiler on core {}: {} tables of code, {} have them", GetID(),
+             tables ? "with" : "without", Claudhar::RecompilerRoom::Instance().Holders());
     config.direct_translation_without =
         (Common::TraceMarkers::Experiments4() & Common::TraceMarkers::TranslationWithout) / 256;
     if (AheadTranslation* const ahead = system.GetAheadTranslation();
-        ahead && config.translate_directly && !run_ahead_enabled) {
+        ahead && tables && config.translate_directly && !run_ahead_enabled) {
         config.translated_ahead = &ahead->Translated();
     }
 #ifdef CITRA_ENABLE_TRACE_MARKERS
@@ -895,7 +966,7 @@ std::unique_ptr<Dynarmic::A32::Jit> ARM_Dynarmic::MakeJit() {
     config.processor_id = GetID();
     config.global_monitor = &exclusive_monitor.monitor;
 
-    return std::make_unique<Dynarmic::A32::Jit>(config);
+    return {std::move(tables), std::make_unique<Dynarmic::A32::Jit>(config)};
 }
 
 } // namespace Core

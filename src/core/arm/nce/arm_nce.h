@@ -1,6 +1,7 @@
 // Copyright 2026 Azahar Emulator Project
 // Licensed under GPLv2 or any later version
 // Refer to the misc/licenses/gplv2.txt file included.
+// Modified by the Claudhar Project in 2027; changes are marked "Claudhar:".
 
 #pragma once
 
@@ -72,6 +73,8 @@ public:
     void InvalidateCacheRange(u32 start_address, std::size_t length) override;
     void ClearExclusiveState() override;
     void SetPageTable(const std::shared_ptr<Memory::PageTable>& page_table) override;
+    /// Claudhar: the JIT beside the runner keeps a recompiler for each process
+    void ForgetPageTable(const std::shared_ptr<Memory::PageTable>& page_table) override;
 
     bool HasSingleInstructionBreakAccuracy() override {
         return false;

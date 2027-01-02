@@ -1,6 +1,7 @@
 // Copyright 2026 Azahar Emulator Project
 // Licensed under GPLv2 or any later version
 // Refer to the misc/licenses/gplv2.txt file included.
+// Modified by the Claudhar Project in 2027; changes are marked "Claudhar:".
 
 #include "core/arm/nce/arm_nce.h"
 
@@ -1194,6 +1195,11 @@ void ARM_Native::SetPageTable(const std::shared_ptr<Memory::PageTable>& page_tab
         session.Attach(page_table);
         code_changed = true;
     }
+}
+
+// Claudhar: see ARM_Dynarmic::ForgetPageTable
+void ARM_Native::ForgetPageTable(const std::shared_ptr<Memory::PageTable>& page_table) {
+    jit->ForgetPageTable(page_table);
 }
 
 } // namespace Core

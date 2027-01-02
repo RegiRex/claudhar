@@ -1,6 +1,7 @@
 // Copyright 2014-2026 Citra Emulator Project / Azahar Emulator Project
 // Licensed under GPLv2 or any later version
 // Refer to the misc/licenses/gplv2.txt file included.
+// Modified by the Claudhar Project in 2027; changes are marked "Claudhar:".
 
 #pragma once
 
@@ -117,6 +118,10 @@ public:
 
     /// Notify CPU emulation that page tables have changed
     virtual void SetPageTable(const std::shared_ptr<Memory::PageTable>& page_table) = 0;
+
+    /// Claudhar: a process has ended and its code never runs again: whatever is kept for it can
+    /// go. Emulation thread, possibly from within a kernel call of this very process.
+    virtual void ForgetPageTable(const std::shared_ptr<Memory::PageTable>& /*page_table*/) {}
 
     /// Rebuilds JIT state if Run-Ahead was toggled on/off live while a game is already running so
     /// fastmem fallback blocks never bypass AddressSpaceView write protection.

@@ -1,6 +1,7 @@
 // Copyright 2014-2026 Citra Emulator Project / Azahar Emulator Project
 // Licensed under GPLv3 or any later version
 // Refer to the LICENSE.txt file included.
+// Modified by the Claudhar Project in 2027; changes are marked "Claudhar:".
 
 #include <algorithm>
 #include <climits>
@@ -770,6 +771,12 @@ ThreadManager::ThreadManager(Kernel::KernelSystem& kernel, u32 core_id)
     if (core_id == 1) {
         single_time_limiter.Initialize(true);
         multi_time_limiter.Initialize(false);
+    }
+}
+
+void ThreadManager::ForgetPageTable(const std::shared_ptr<Memory::PageTable>& page_table) {
+    if (cpu) {
+        cpu->ForgetPageTable(page_table);
     }
 }
 
